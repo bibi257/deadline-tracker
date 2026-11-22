@@ -273,3 +273,25 @@ test('隠れた件数が無ければ「ほか」の行は出ない', () => {
   assert.doesNotMatch(content, /ほか \d+ 件 ·/);
   assert.doesNotMatch(content, /-# ほか/);
 });
+
+test('オフセット付きの日時（Discord 取り込みの +09:00 など）も、Z の形と同じ時刻として朝の一覧・夜の再通知・週次レビューに出る', async () => {
+  const { buildEvening, buildWeekly } = await import('../../worker/src/review.js');
+  const { parsable, ep } = await import('../../worker/src/digest.js');
+  assert.equal(parsable('2026-01-30T18:00:00+09:00'), true);
+  assert.equal(ep('2026-01-30T18:00:00+09:00'), ep('2026-01-30T09:00:00Z'), '+09:00 は9時間前の Z と同じ時刻');
+  assert.equal(ep('2026-01-30T09:00:00.500Z'), ep('2026-01-30T09:00:00Z'), 'ミリ秒は切り捨てる');
+  assert.equal(parsable('2026-01-30T18:00'), false, 'オフセットも Z も無い形は、従来どおり読めないものとして扱う');
+  const data = { items: [
+    { id: 'z', title: 'Z の締切', due: '2026-01-30T09:00:00.000Z', cat: '課題' },
+    { id: 'o', title: 'オフセットの締切', due: '2026-01-30T18:00:00+09:00', cat: '課題', allDay: false },
+  ] };
+  const now = parseNow('2026-01-30 06:47');
+  const { content, warnings } = buildDigest(data, { now, ...cfg });
+  assert.deepEqual(warnings, [], '読めない項目として外さない');
+  assert.match(content, /オフセットの締切[\s\S]*1\/30（金） 18:00/);
+  const night = buildEvening(data, { now: parseNow('2026-01-30 12:00'), ...cfg });
+  assert.match(night, /オフセットの締切/);
+  assert.match(night, /今日 18:00 まで/);
+  const [first] = buildWeekly(data, { now: parseNow('2026-01-29 20:23'), ...cfg });
+  assert.match(first, /オフセットの締切/);
+});

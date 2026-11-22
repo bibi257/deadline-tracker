@@ -11,7 +11,7 @@ import { addRep } from './recurrence.js';
 import { dateStr, diffDays, isObj, jpDay, jstDow, jstParts } from './time.js';
 
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const REP_LABEL = { weekly: '毎週', biweekly: '隔週', monthly: '毎月', yearly: '毎年' };
 const LIMIT = 1850; // Discord の本文上限(2000)に、余裕を持たせた値
 const LATER_MAX = 10;
@@ -24,10 +24,10 @@ export const count = (total, auto) => (auto ? `${total - auto}件＋自動完了
 export const clean = (v) => String(v).replace(/[\n\r\u001f]/g, ' ');
 const pad2 = (n) => String(n).padStart(2, '0');
 
-/** 締切日時として読めるか（jq の fromdateiso8601 と同じく、末尾 Z の形だけ） */
+/** 締切日時として読めるか（秒まである ISO8601 で、末尾が Z か +09:00 のようなオフセット。Discord 取り込みはオフセット付きで書く） */
 export const parsable = (s) => typeof s === 'string' && ISO.test(s) && !Number.isNaN(Date.parse(s));
 /** ISO8601 を epoch 秒に（ミリ秒は捨てる） */
-export const ep = (s) => Math.floor(Date.parse(s.replace(/\.\d+Z$/, 'Z')) / 1000);
+export const ep = (s) => Math.floor(Date.parse(s) / 1000);
 
 /** 繰り返しを n 回分進める（epoch 秒）。weekly / biweekly / monthly / yearly 以外は動かさない（jq の add_rep と同じ） */
 function addRepSec(sec, rep, n, anchor) {
