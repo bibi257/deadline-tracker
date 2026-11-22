@@ -1,17 +1,19 @@
-// Discord に送る締切一覧の文面を作る。deadline-data の send_digest.sh（bash + jq）と同じ規則・同じ文面。
+// Discord に送る締切一覧の文面を作る。旧環境の send_digest.sh（bash + jq。削除済み）から移した規則・文面で、
+// test/expected/digest-*.txt（その出力を固定した正解）と1文字まで同じになるようにしている。
 //
 //   - 期限切れ・今日が締切・N日以内・定期予定（次回）・それ以降の予定を、近い順に並べる
 //   - 期限切れ・今日が締切の行に「✅完了」リンク（アプリURL?done=ID）を付ける
 //   - 2000文字を超えるときは「## 」の見出し単位で分けて、何通かに送る
 //   - 返信ではなく本文のメンションだけを許可する（allowed_mentions）
 //
-// jq の関数（ep・add_rep・next_occ）は、秒単位の整数で計算する。次回の計算は send_digest.sh の next_occ に合わせてある
+// 日時は秒単位の整数で計算する（旧スクリプトの ep・add_rep・next_occ と同じ）。次回の計算は旧スクリプトの next_occ に合わせてある
 // （feed の expand とは、取りやめた回・回数の数え方が少し違う）。
+// 旧スクリプトと違う点：締切日時は、末尾が Z の形に加えて +09:00 のようなオフセット付きの形も読む（Discord 取り込みがこの形で書くため）。
 import { addRep } from './recurrence.js';
 import { dateStr, diffDays, isObj, jpDay, jstDow, jstParts } from './time.js';
 
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/; // オフセットは -23:59〜+23:59
 const REP_LABEL = { weekly: '毎週', biweekly: '隔週', monthly: '毎月', yearly: '毎年' };
 const LIMIT = 1850; // Discord の本文上限(2000)に、余裕を持たせた値
 const LATER_MAX = 10;
@@ -24,10 +26,10 @@ export const count = (total, auto) => (auto ? `${total - auto}件＋自動完了
 export const clean = (v) => String(v).replace(/[\n\r\u001f]/g, ' ');
 const pad2 = (n) => String(n).padStart(2, '0');
 
-/** 締切日時として読めるか（jq の fromdateiso8601 と同じく、末尾 Z の形だけ） */
+/** 締切日時として読めるか（秒まである ISO8601 で、末尾が Z か +09:00 のようなオフセット。Discord 取り込みはオフセット付きで書く） */
 export const parsable = (s) => typeof s === 'string' && ISO.test(s) && !Number.isNaN(Date.parse(s));
 /** ISO8601 を epoch 秒に（ミリ秒は捨てる） */
-export const ep = (s) => Math.floor(Date.parse(s.replace(/\.\d+Z$/, 'Z')) / 1000);
+export const ep = (s) => Math.floor(Date.parse(s) / 1000);
 
 /** 繰り返しを n 回分進める（epoch 秒）。weekly / biweekly / monthly / yearly 以外は動かさない（jq の add_rep と同じ） */
 function addRepSec(sec, rep, n, anchor) {
@@ -36,7 +38,7 @@ function addRepSec(sec, rep, n, anchor) {
   return addRep(sec * 1000, rep, n, anchor) / 1000;
 }
 
-/** 基準時刻 t 以降で最初の回。取りやめた回(skip)は飛ばす。無ければ null（send_digest.sh の next_occ） */
+/** 基準時刻 t 以降で最初の回。取りやめた回(skip)は飛ばす。無ければ null（旧スクリプトの next_occ と同じ数え方） */
 export function nextOcc(it, t) {
   const base = ep(it.due);
   const rep = alt(it.rep, 'none');
@@ -53,12 +55,12 @@ export function nextOcc(it, t) {
   return null;
 }
 
-/** jq の @uri と同じ（英数字と -_.~ 以外をパーセント表記にする） */
+/** 英数字と -_.~ 以外をパーセント表記にする（旧スクリプトの jq の @uri と同じ） */
 export const uriEncode = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 /**
  * 締切一覧の本文を作る。now はミリ秒。
- * 読めない締切は除き、その旨を warnings に入れて返す（send_digest.sh は標準エラーに出していたもの）。
+ * 読めない締切は除き、その旨を warnings に入れて返す。
  */
 export function buildDigest(data, { now, windowDays = 7, appUrl = '', mentionUserId = '', doneLinks = true }) {
   const nowS = Math.floor(now / 1000);

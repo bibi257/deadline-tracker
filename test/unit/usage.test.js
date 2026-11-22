@@ -42,3 +42,11 @@ test('usage token configuration is required and must differ from APP_KEY', async
   assert.equal((await setup({ USAGE_TOKEN: undefined }).call('GET', '/api/usage')).status, 503);
   assert.equal((await setup({ USAGE_TOKEN: APP }).call('GET', '/api/usage')).status, 503);
 });
+
+test('usage: 日時はオフセット付き（+09:00 など）も受け付ける。Z もオフセットも無い形は 400（締切の日時と同じ読み方）', async () => {
+  const { call } = setup();
+  const offset = { ...codex, resetsAt: '2026-12-01T09:00:00+09:00' };
+  assert.equal((await call('PUT', '/api/usage', { body: { codex: offset } })).body.ok, true);
+  assert.equal((await call('GET', '/api/usage')).body.usage.codex.resetsAt, offset.resetsAt);
+  assert.equal((await call('PUT', '/api/usage', { body: { codex: { ...codex, resetsAt: '2026-12-01T09:00:00' } } })).status, 400);
+});

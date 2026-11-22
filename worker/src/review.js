@@ -1,4 +1,5 @@
-// 夜の再通知と週次レビューの文面を作る。deadline-data-template の send_digest.sh（DIGEST_MODE=evening / weekly）と同じ規則・同じ文面。
+// 夜の再通知と週次レビューの文面を作る。旧環境の send_digest.sh（DIGEST_MODE=evening / weekly）から移した規則・文面で、
+// test/expected/review/*.txt（その出力を固定した正解）と1文字まで同じになるようにしている。
 //
 //   - 夜の再通知: 期限切れと今日が締切（繰り返しの今日の回を含む）だけ。0 件なら作らない（null）
 //   - 週次レビュー: 来週7日間の見通し・この1週間の達成・繰り返しの調子・負荷予報・月初めの支出まとめ。2通分の本文を返す

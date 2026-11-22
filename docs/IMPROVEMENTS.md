@@ -152,7 +152,7 @@
 | 41 | アプリで消した・日付を変えた取り込みの締切が、次の CSV 取り込みでまた候補に出る | 中 | バグ | 完了（PR #132） |
 | 42 | 取り込みのプレビュー中に自動の取り込みが走ると、締切の更新が消える・二重に登録される | 中 | バグ | 完了（PR #132） |
 | 43 | 新しい版の自動再読み込みが、入力中の画面（登録・編集・CSV のプレビュー）を消す | 中 | 使いやすさ | 完了（PR #133） |
-| 44 | 受け取ったデータを反映する処理が4か所に重複している（1つの関数にまとめてテストする） | 低 | 保守性 | 未着手 |
+| 44 | 受け取ったデータを反映する処理が4か所に重複している（1つの関数にまとめてテストする） | 低 | 保守性 | 完了（PR #134） |
 | 45 | ドキュメントの食い違い（CLAUDE.md・38 の指示文・40 の状態） | 低 | ドキュメント | 完了 |
 
 おすすめの着手順（第1回）：1 → 3 → 2 → 4 → 7 → 5 → 9 → 6 → 8 → 10 以降。
@@ -262,6 +262,7 @@ Cron の本数を増やさず、時刻をまとめて3本に減らす（1本で�
 > 目的：旧環境の bash スクリプトにある「夜の再通知」と「週次レビュー」を、Cloudflare Worker（`worker/src/`、外部依存なし）に移植する。文面は旧スクリプトと1文字まで同じにする。Cron Triggers の本数は増やさない。
 > 対象ファイル：`worker/src/digest.js`（朝の一覧 `buildDigest`、分割 `splitForDiscord`、送信 `postDiscord`）、`worker/src/jobs.js`（Cron の振り分け `runScheduled`）、`worker/src/index.js`（確認用 API）、`wrangler.jsonc`（`triggers.crons`）、`test/unit/digest.test.js`・`test/unit/jobs.test.js`、`test/expected/`、`docs/cloudflare-migration.md`。正解の文面の元は `deadline-data-template/.github/scripts/send_digest.sh`（`DIGEST_MODE=evening` と `send_weekly_review`）。
 > やること：
+> （当時の手順。`deadline-data-template/` は 2026-11-22 に削除済みで、正解のファイルは固定したスナップショットとして使う。作り直す必要があるときは git の履歴から取り出す）
 > 1. 正解の文面を作る。`DATA_FILE=test/fixtures/data.json DRY_RUN=1 NOW="<JST の日時>" DIGEST_MODE=evening bash deadline-data-template/.github/scripts/send_digest.sh` のように実行して、標準出力を `test/expected/digest-evening.txt` に保存する。週次は `DIGEST_MODE=weekly` で日曜の日時を使い `test/expected/digest-weekly.txt` に保存する。支出まとめの節を確かめるため、月の1〜7日の日曜の分も作る。`test/fixtures/data-long.json` でも作る。メンション・APP_URL は既存の `digest-daily.txt` を作ったときと同じ設定にそろえる（`test/unit/digest.test.js` の冒頭を参照）。bash と jq が必要
 > 2. `worker/src/digest.js` に `buildEvening(data, opts)`（0件なら null）と `buildWeekly(data, opts)`（2通分の本文の配列）を足す。閾値 `LOAD_WARN=6`・`CAT_WARN=3`、支出のカテゴリ「サブスクなど」は定数にする。完了の記録（`data.completions`）と `expCarry` の扱いは bash 版の jq と同じ規則にする
 > 3. `worker/src/jobs.js` で、`23 11 * * *`（JST 20:23）のときは、メールの送信のあとに、JST の曜日が日曜なら週次レビュー、それ以外なら夜の再通知を送る。`23 20 * * *`（JST 5:23）のときは、メールのあとに `runMaintenance` を実行する。`10 18 * * *` はやめる。どれかが失敗しても残りは実行し、最後に例外を投げる
@@ -2130,7 +2131,7 @@ Worker で、アプリが隔離する条件と同じものを確かめ、合わ�
 
 - 重大度：低
 - 分類：保守性
-- 状態：未着手
+- 状態：完了（PR #134。`adoptIncoming` に集約し、4か所から呼ぶ。テストは `test/unit/cf-sync.test.js`）
 
 **問題の内容と該当箇所**
 

@@ -22,7 +22,7 @@ GitHub Pages + 非公開リポジトリ（`deadline-data`）の構成から、Cl
    - 3a: 繰り返しの計算・feed・`.ics`（購読 URL `/ics/<トークン>.ics` を含む）— Python 版の出力と1文字まで一致することをテストで確認
    - 3b: Discord の締切一覧と Cron（毎朝 6:47 の送信）。`send_digest.sh` の出力と1文字まで一致することをテストで確認。Webhook（`DISCORD_WEBHOOK_URL`）が未設定の間は何も送らないので、旧環境（ルーティンの投稿）と二重にならない
    - 3c: Gmail API で自分宛てにメール送信（20:23 に翌日分、5:23 に当日分）。本文は `send_feed_mail.py` の出力と一致することをテストで確認。Google の設定が未設定の間は何も送らない
-   - 3d: 夜の再通知と週次レビュー（`worker/src/review.js`）。旧環境の `send_digest.sh`（`DIGEST_MODE=evening` / `weekly`）の出力と1文字まで一致することをテストで確認。Cron の本数を増やさず、時刻を3本にまとめる（下の表）。次の2点は旧環境から変えた
+   - 3d: 夜の再通知と週次レビュー（`worker/src/review.js`）。旧環境の `send_digest.sh`（`DIGEST_MODE=evening` / `weekly`）の出力と1文字まで一致することをテストで確認。Cron の本数を増やさず、時刻を3本にまとめる（今の表は README の [定時処理（Cron Triggers）](../README.md#定時処理cron-triggers)）。次の2点は旧環境から変えた
      - 時刻: 夜の再通知は 20:47 から 20:23 に、週次レビューは日曜 21:45 から 20:23 に早まる
      - 月曜の `data.json` の添付（`send_backup`）は移植しない。世代バックアップが D1 にあり、メモを含む全データを毎週 Discord に置かないため（持ち主に確認済み）
      - 自動完了の予定は、夜の見出しの件数と負荷予報に数えない（アプリのカレンダー・朝の一覧と同じ）。旧環境のスクリプトにも同じ規則を入れた
@@ -43,39 +43,11 @@ GitHub Pages + 非公開リポジトリ（`deadline-data`）の構成から、Cl
 3. `deadline-data`: 非公開リポジトリのままアーカイブする（Settings → General → Archive this repository）。`archive/pre-cloudflare-2026-10-23/`（移行前のバックアップ）は残る
 4. （任意）Discord の Webhook を作り直す。履歴の扱いは `deadline-data` の TODO に従う
 
-## Cron Triggers（UTC。無料プランはアカウント全体で5本まで。このWorkerは3本）
+## 今の設定・運用（README に一本化）
 
-1つの仕事が失敗しても、同じ Cron の残りは実行し、最後にまとめて失敗として投げる（Cloudflare の Cron の履歴に残る）。
+移行のあとの Cron・API・シークレットの説明は、README にまとめた（ここには経緯だけを残す）。
 
-| Cron（UTC） | JST | する仕事 |
-|---|---|---|
-| `47 21 * * *` | 毎日 6:47 | 朝の締切一覧を Discord へ |
-| `23 11 * * *` | 毎日 20:23 | 翌日分のメールを自分宛てに ＋ 月〜土は夜の再通知、日曜は週次レビューを Discord へ |
-| `23 20 * * *` | 毎日 5:23 | 当日分のメールを自分宛てに ＋ 世代バックアップの間引きと掃除 |
-
-## 動作確認用の API（アクセスキーが要る）
-
-| 呼び方 | 内容 |
-| --- | --- |
-| `GET /api/mail` | 締切のメールの件名と本文を作って返す（送らない）。`?target=today|tomorrow|auto` |
-| `POST /api/mail` | 締切のメールを今すぐ自分宛てに送る |
-| `GET /api/digest` | Discord に送る文面を作って返す（送らない）。設定の有無（`config`）も返す。`?kind=morning`（朝の一覧。既定）`evening`（夜の再通知）`weekly`（週次レビュー） |
-| `POST /api/digest` | 今すぐ Discord に送る。`?kind=` は同じ |
-| `GET /api/feed`、`GET /api/ics` | feed と `.ics` |
-
-## Cloudflare 側の設定（手作業）
-
-- Worker `deadline-tracker` を GitHub 連携（Workers Builds）で作成し、このリポジトリの `main` につなぐ
-- シークレット `APP_KEY`（24文字以上のランダムな値）を Worker の設定に登録する
-- 設定はすべて **「シークレット」の種類**で登録する（Cloudflare の「変数」〔テキスト〕は、Wrangler の設定に書いていないと、次のデプロイで消えることがあるため）
-- Gmail API でのメール送信（段階4で登録する。登録するまでメールは送らない）
-  - シークレット `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: Google Cloud の OAuth クライアント（デスクトップアプリ）
-  - シークレット `GOOGLE_REFRESH_TOKEN`: スコープ `https://www.googleapis.com/auth/gmail.send` で取得したリフレッシュトークン。OAuth 同意画面を「本番」にしておく（「テスト」のままだと7日で切れる）
-  - シークレット `MAIL_TO`: 送り先のメールアドレス（自分）。`MAIL_FROM`（任意）は送信元で、省略すると `MAIL_TO` と同じ
-- Discord の送信（段階4で登録する。登録するまで朝の Cron・夜の再通知・週次レビューは何も送らない）
-  - シークレット `DISCORD_WEBHOOK_URL`: Discord の Webhook の URL
-  - シークレット `DISCORD_USER_ID`: 毎朝メンションするユーザーの ID（任意。空ならメンションなし）
-  - シークレット `APP_URL`: 締切一覧のリンクに入れるアプリの URL（例: `https://<Worker名>.<サブドメイン>.workers.dev/`）
-  - シークレット `DONE_LINKS`（任意）: `0` にすると「✅完了」リンクを付けない（任意）
-- シークレット `FEED_TOKEN`（購読用 `.ics` の URL に入れる、24文字以上のランダムな値。`APP_KEY` とは別の値）。未設定の間、`/ics/…` は 404 を返す
+- Cron と通知の内容：README 7章の [定時処理（Cron Triggers）](../README.md#定時処理cron-triggers)
+- 動作確認用の API（`/api/mail`・`/api/digest`・`/api/feed`・`/api/ics`）：README 7章の [API エンドポイント一覧](../README.md#api-エンドポイント一覧)
+- Cloudflare 側の設定とシークレット：README 5章の [Cloudflare のシークレット一覧](../README.md#cloudflare-のシークレット一覧)
 - D1：本番 `deadline-tracker`、プレビュー `deadline-tracker-preview`（ID は `wrangler.jsonc`）
