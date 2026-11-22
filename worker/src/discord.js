@@ -230,6 +230,7 @@ export async function collect(env, nowMs, { since = null, raw = false } = {}) {
   const shapes = [];
   const cursors = {};
   const channels = [];
+  const channelOf = {}; // 中間データのメッセージID → チャンネルID（中間データには入れない。続きの位置を決めるときだけ使う）
   let human = 0;
   let withText = 0;
   for (const ch of cfg.channels) {
@@ -252,6 +253,7 @@ export async function collect(env, nowMs, { since = null, raw = false } = {}) {
       if (it) items.push(it);
     }
     const paired = pairComments(items);
+    for (const it of paired) channelOf[it.message_id] = ch.id;
     messages.push(...paired);
     channels.push({ name: ch.name, fetched: got.length, used: paired.length, truncated, from: saved[ch.id] ? 'cursor' : since === null ? 'first-run' : 'since' });
   }
@@ -262,5 +264,5 @@ export async function collect(env, nowMs, { since = null, raw = false } = {}) {
   if (human > 0 && withText === 0) {
     warnings.push('取得したメッセージの本文がすべて空です。開発者ポータルの Bot の設定で Message Content Intent がオンか確かめてください');
   }
-  return { ok: true, messages, cursors, channels, warnings, ...(raw ? { shapes } : {}) };
+  return { ok: true, messages, cursors, channels, channelOf, warnings, ...(raw ? { shapes } : {}) };
 }
