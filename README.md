@@ -255,6 +255,9 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 | `USAGE_TOKEN` | `/api/usage` 専用トークン（`APP_KEY` と別値必須） | 使用量連携時 | `/api/usage` が `503` |
 | `FEED_TOKEN` | 購読用 `.ics` の URL トークン（24 文字以上、`APP_KEY` と別値） | 任意 | `/ics/…` が `404` |
 | `DISCORD_WEBHOOK_URL` | Discord 通知先の Webhook URL | 任意 | Discord 通知を送らない |
+| `DISCORD_BOT_TOKEN` | 転送メッセージを読む Bot のトークン（[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md)） | 任意 | Discord からの取り込みをしない |
+| `DISCORD_CHANNELS` | 転送用チャンネル。`ID:表示名` をカンマ区切り | 任意 | 同上 |
+| `DISCORD_SERVERS` | 元のサーバーの対応表。`ID:表示名` をカンマ区切り | 任意 | サーバー名の代わりに ID を出す |
 | `DISCORD_USER_ID` | 通知冒頭でメンションする Discord ユーザー ID | 任意 | メンションなし |
 | `APP_URL` | 通知内のリンク（「アプリを開く」「✅完了」）に使う URL | 任意 | リンクを出さない |
 | `DONE_LINKS` | `0` を指定すると「✅完了」リンクを非表示 | 任意 | リンクを付与する |
@@ -420,6 +423,7 @@ deadline-tracker（Public）
 | `GET /api/mail` / `POST /api/mail` | 締切メールのプレビュー生成（`GET`）／即時送信（`POST`）。`?target=today|tomorrow|auto` |
 | `GET /api/digest` / `POST /api/digest` | Discord 通知文面のプレビュー生成（`GET`）／即時送信（`POST`）。`?kind=morning|evening|weekly` |
 | `GET /api/notify-log` | 定期通知の最新成功時刻と直近 7 日間の失敗履歴を取得 |
+| `GET /api/discord/preview` | Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。保存・投稿はしない）。`?hours=48` で直近 N 時間分、`?raw=1` で API の応答の欄の名前も返す |
 
 ### 定時処理（Cron Triggers）
 
