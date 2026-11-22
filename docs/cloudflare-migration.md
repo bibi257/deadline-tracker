@@ -22,7 +22,7 @@ GitHub Pages + 非公開リポジトリ（`deadline-data`）の構成から、Cl
    - 3a: 繰り返しの計算・feed・`.ics`（購読 URL `/ics/<トークン>.ics` を含む）— Python 版の出力と1文字まで一致することをテストで確認
    - 3b: Discord の締切一覧と Cron（毎朝 6:47 の送信）。`send_digest.sh` の出力と1文字まで一致することをテストで確認。Webhook（`DISCORD_WEBHOOK_URL`）が未設定の間は何も送らないので、旧環境（ルーティンの投稿）と二重にならない
    - 3c: Gmail API で自分宛てにメール送信（20:23 に翌日分、5:23 に当日分）。本文は `send_feed_mail.py` の出力と一致することをテストで確認。Google の設定が未設定の間は何も送らない
-   - 3d: 夜の再通知と週次レビュー（`worker/src/review.js`）。旧環境の `send_digest.sh`（`DIGEST_MODE=evening` / `weekly`）の出力と1文字まで一致することをテストで確認。Cron の本数を増やさず、時刻を3本にまとめる（下の表）。次の2点は旧環境から変えた
+   - 3d: 夜の再通知と週次レビュー（`worker/src/review.js`）。旧環境の `send_digest.sh`（`DIGEST_MODE=evening` / `weekly`）の出力と1文字まで一致することをテストで確認。Cron の本数を増やさず、時刻を3本にまとめる（今の表は README の [定時処理（Cron Triggers）](../README.md#定時処理cron-triggers)）。次の2点は旧環境から変えた
      - 時刻: 夜の再通知は 20:47 から 20:23 に、週次レビューは日曜 21:45 から 20:23 に早まる
      - 月曜の `data.json` の添付（`send_backup`）は移植しない。世代バックアップが D1 にあり、メモを含む全データを毎週 Discord に置かないため（持ち主に確認済み）
      - 自動完了の予定は、夜の見出しの件数と負荷予報に数えない（アプリのカレンダー・朝の一覧と同じ）。旧環境のスクリプトにも同じ規則を入れた
@@ -47,7 +47,7 @@ GitHub Pages + 非公開リポジトリ（`deadline-data`）の構成から、Cl
 
 移行のあとの Cron・API・シークレットの説明は、README にまとめた（ここには経緯だけを残す）。
 
-- Cron と通知の内容：README「7. 技術仕様・リポジトリ構成」の「定時処理（Cron Triggers）」
-- 動作確認用の API（`/api/mail`・`/api/digest`・`/api/feed`・`/api/ics`）：README の「API エンドポイント一覧」
-- Cloudflare 側の設定とシークレット：README「5. セットアップ手順」の「Cloudflare のシークレット一覧」
+- Cron と通知の内容：README 7章の [定時処理（Cron Triggers）](../README.md#定時処理cron-triggers)
+- 動作確認用の API（`/api/mail`・`/api/digest`・`/api/feed`・`/api/ics`）：README 7章の [API エンドポイント一覧](../README.md#api-エンドポイント一覧)
+- Cloudflare 側の設定とシークレット：README 5章の [Cloudflare のシークレット一覧](../README.md#cloudflare-のシークレット一覧)
 - D1：本番 `deadline-tracker`、プレビュー `deadline-tracker-preview`（ID は `wrangler.jsonc`）

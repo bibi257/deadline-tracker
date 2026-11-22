@@ -1,7 +1,9 @@
 // 夜の再通知と週次レビュー。正解（test/expected/review/*.txt）と1文字まで同じになるかを確かめる。正解は、旧環境の
 // send_digest.sh（DIGEST_MODE=evening / weekly、DRY_RUN=1）にテスト用データを読ませて作り、固定したもの（スクリプト自体は削除済み）
-// （メンションのユーザーIDとアプリの URL は、テスト用の固定値）。テンプレートには、Worker と同じ2つの規則を入れてある:
+// （メンションのユーザーIDとアプリの URL は、テスト用の固定値）。作ったときのスクリプトには、Worker と同じ2つの規則を入れてあった:
 // 自動完了の予定は件数に数えない（夜の見出し・負荷予報）、リンクは <> で囲む。
+// 正解は固定したスナップショット。作ったスクリプト（旧環境の send_digest.sh）は削除済みなので、作り直しはしない。
+// 文面をわざと変えたときは、変更後の Worker の出力で正解のファイルを書き換え、差分が意図した変更だけかを確かめてからコミットする。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -92,4 +94,12 @@ test('どちらの本文も、Discord の上限（2000文字）に収まる大�
     assert.ok(Array.from(b.content).length <= 2000);
     assert.deepEqual(b.allowed_mentions, { parse: [], users: [UID] });
   }
+});
+
+test('夜の再通知・週次レビュー: オフセット付きの締切（Discord 取り込みの +09:00 など）も、Z の形と同じ時刻として出す', () => {
+  const data = { items: [{ id: 'o', title: 'オフセットの締切', due: '2026-01-30T18:00:00+09:00', cat: '課題' }] };
+  const night = evening(data, '2026-01-30 12:00');
+  assert.match(night, /オフセットの締切/);
+  assert.match(night, /今日 18:00 まで/);
+  assert.match(weekly(data, '2026-01-29 20:23')[0], /オフセットの締切/);
 });

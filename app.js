@@ -2260,7 +2260,7 @@ function renderDone(){
   list.forEach(function(i){ main.appendChild(cardOf(i)); });
 }
 
-/* 週の負荷の閾値。週次レビューの負荷予報（deadline-data の send_digest.sh）と同じ値にそろえる */
+/* 週の負荷の閾値。週次レビューの負荷予報（worker/src/review.js の LOAD_WARN / CAT_WARN）と同じ値にそろえる。変えるときは両方を直す */
 var LOAD_WARN=6, CAT_WARN=3;
 /* 負荷の集計：日ごとの「締切」の一覧。完了済みと、自動完了の予定（締切を過ぎると自動で完了になる予定）は数えない */
 function buildLoadByDay(items){
@@ -2321,7 +2321,7 @@ function renderCal(){
   }
 
   // 負荷：その日が締切の未完了の件数（定期予定の回も含む。自動完了の予定は数えない。帯の表示設定には左右されない）。
-  // 週の合計と1カテゴリの件数は、週次レビューの負荷予報（send_digest.sh の LOAD_WARN / CAT_WARN）と同じ閾値で ⚠ を付ける
+  // 週の合計と1カテゴリの件数は、週次レビューの負荷予報（worker/src/review.js の LOAD_WARN / CAT_WARN）と同じ閾値で ⚠ を付ける
   var loadByDay=buildLoadByDay(items);
   var wkN=0, wkCats=Object.create(null);
 

@@ -1,10 +1,12 @@
-// Discord の締切一覧。deadline-data の send_digest.sh（bash + jq）が作った出力と、1文字まで同じになるかを確かめる。
-// test/expected/digest-*.txt は、send_digest.sh に DRY_RUN=1 でテスト用データを読ませて作った正解
+// Discord の締切一覧。正解（test/expected/digest-*.txt）と1文字まで同じになるかを確かめる。正解は、旧環境の
+// send_digest.sh（bash + jq）に DRY_RUN=1 でテスト用データを読ませて作ったもの
 // （メンションのユーザーIDとアプリの URL は、テスト用の固定値に差し替えてある）。
+// 正解は固定したスナップショット。作ったスクリプト（旧環境の send_digest.sh）は削除済みなので、作り直しはしない。
+// 文面をわざと変えたときは、変更後の Worker の出力で正解のファイルを書き換え、差分が意図した変更だけかを確かめてからコミットする。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildDigest, discordBodies, postDiscord, splitForDiscord } from '../../worker/src/digest.js';
+import { buildDigest, discordBodies, ep, parsable, postDiscord, splitForDiscord } from '../../worker/src/digest.js';
 import { parseNow } from '../../worker/src/time.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -12,7 +14,7 @@ const UID = '100000000000000001';
 const APP = 'https://example.com/app/';
 const cfg = { appUrl: APP, mentionUserId: UID };
 
-/** send_digest.sh の DRY_RUN の表示と同じ形にする */
+/** 正解のファイルと同じ形（旧スクリプトの DRY_RUN の表示）にする */
 const dryRun = (bodies) => bodies.map((b) => `----- [DRY_RUN] 送信内容 -----\n${b.content}\n`).join('');
 const len = (s) => Array.from(s).length;
 
@@ -274,24 +276,30 @@ test('隠れた件数が無ければ「ほか」の行は出ない', () => {
   assert.doesNotMatch(content, /-# ほか/);
 });
 
-test('オフセット付きの日時（Discord 取り込みの +09:00 など）も、Z の形と同じ時刻として朝の一覧・夜の再通知・週次レビューに出る', async () => {
-  const { buildEvening, buildWeekly } = await import('../../worker/src/review.js');
-  const { parsable, ep } = await import('../../worker/src/digest.js');
-  assert.equal(parsable('2026-01-30T18:00:00+09:00'), true);
-  assert.equal(ep('2026-01-30T18:00:00+09:00'), ep('2026-01-30T09:00:00Z'), '+09:00 は9時間前の Z と同じ時刻');
-  assert.equal(ep('2026-01-30T09:00:00.500Z'), ep('2026-01-30T09:00:00Z'), 'ミリ秒は切り捨てる');
-  assert.equal(parsable('2026-01-30T18:00'), false, 'オフセットも Z も無い形は、従来どおり読めないものとして扱う');
+test('日時の読み取り: 末尾が Z か ±HH:MM のオフセットの形を読む（ミリ秒は切り捨て）。範囲外のオフセットと、Z もオフセットも無い形は読めない', () => {
+  const base = ep('2026-01-30T09:00:00Z');
+  for (const s of ['2026-01-30T09:00:00.500Z', '2026-01-30T18:00:00+09:00', '2026-01-30T18:00:00.250+09:00', '2026-01-30T04:00:00-05:00']) {
+    assert.equal(parsable(s), true, s);
+    assert.equal(ep(s), base, s);
+  }
+  for (const s of ['2026-01-30T18:00:00+24:00', '2026-01-30T18:00:00+09:60', '2026-01-30T18:00:00+99:99', '2026-01-30T18:00:00', '2026-01-30T18:00', '2026-01-30']) {
+    assert.equal(parsable(s), false, s);
+  }
+});
+
+test('朝の一覧: オフセット付きの締切も、日本時間の日付で分類する（UTC では前日になる時刻・期間つき・繰り返しと取りやめた回）', () => {
   const data = { items: [
-    { id: 'z', title: 'Z の締切', due: '2026-01-30T09:00:00.000Z', cat: '課題' },
-    { id: 'o', title: 'オフセットの締切', due: '2026-01-30T18:00:00+09:00', cat: '課題', allDay: false },
+    { id: 'a', title: '今日の夕方', due: '2026-01-30T18:00:00+09:00', cat: '課題' },
+    { id: 'b', title: '明日の朝', due: '2026-01-31T08:00:00+09:00', cat: '課題' }, // UTC では 1/30 23:00
+    { id: 'c', title: '期間つき', start: '2026-01-29T09:00:00+09:00', due: '2026-02-02T00:00:00.000Z', cat: '課題' },
+    { id: 'd', title: '毎週', due: '2026-01-23T10:00:00+09:00', rep: 'weekly', skip: ['2026-01-30'], autoComplete: true, cat: '課題' },
   ] };
-  const now = parseNow('2026-01-30 06:47');
-  const { content, warnings } = buildDigest(data, { now, ...cfg });
+  const { content, warnings } = buildDigest(data, { now: parseNow('2026-01-30 06:47'), ...cfg });
   assert.deepEqual(warnings, [], '読めない項目として外さない');
-  assert.match(content, /オフセットの締切[\s\S]*1\/30（金） 18:00/);
-  const night = buildEvening(data, { now: parseNow('2026-01-30 12:00'), ...cfg });
-  assert.match(night, /オフセットの締切/);
-  assert.match(night, /今日 18:00 まで/);
-  const [first] = buildWeekly(data, { now: parseNow('2026-01-29 20:23'), ...cfg });
-  assert.match(first, /オフセットの締切/);
+  const today = content.split('## ⚡ 今日が締切')[1].split('\n## ')[0];
+  assert.match(today, /今日の夕方/);
+  assert.doesNotMatch(today, /明日の朝/, 'UTC の日付（1/30）ではなく、日本時間の日付（1/31）で分ける');
+  assert.match(content, /明日の朝[\s\S]*?1\/31（土） 08:00/);
+  assert.match(content, /期間つき[\s\S]*?1\/29（木） 09:00 〜 2\/2（月） 09:00/, 'オフセット付きの開始と Z の締切が混ざっても読める');
+  assert.match(content, /毎週[\s\S]*?次は 2\/6（金） 10:00/, '取りやめた回（1/30）を飛ばす');
 });

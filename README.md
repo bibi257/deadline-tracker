@@ -224,7 +224,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 シークレットを登録するまで外部送信は一切行われません。
 
 * **Discord**：対象チャンネルの「連携サービス」→「ウェブフック」で URL を発行し、シークレット `DISCORD_WEBHOOK_URL`（および任意で `DISCORD_USER_ID`・`APP_URL`）に登録します。
-* **Gmail**：Google Cloud で OAuth クライアント（種類は「デスクトップアプリ」）を作成し、`gmail.send` スコープのみのリフレッシュトークンを取得して `GOOGLE_*` と `MAIL_TO` に登録します（OAuth 同意画面は必ず「本番」にしてください。「テスト」のままだと 7 日で失効します）。
+* **Gmail**：Google Cloud で OAuth クライアント（種類は「デスクトップアプリ」）を作成し、`gmail.send` スコープ（`https://www.googleapis.com/auth/gmail.send`）のみのリフレッシュトークンを取得して `GOOGLE_*` と `MAIL_TO` に登録します（OAuth 同意画面は必ず「本番」にしてください。「テスト」のままだと 7 日で失効します）。
 * **動作確認**：設定画面の「Discordへ今すぐ送信」または `GET /api/digest`・`GET /api/mail` で文面を確認できます。
 
 ### Step 4：アプリ内の初期設定
@@ -307,9 +307,9 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX �
 
 * **`APP_KEY` の変更**：Cloudflare 側で新しい 24 文字以上のシークレットを保存・デプロイしたあと、各端末の設定画面で新しいキーを入れ直します（キーを変えても D1 内のデータは失われません）。
 * **`FEED_TOKEN` の変更（URL 漏洩時）**：
-1. `openssl rand -base64 24 | tr -d '/+='` 等で新しいトークンを生成し、Cloudflare の `FEED_TOKEN` を上書きデプロイします。
-2. 旧 URL（`https://<Worker>/ics/<旧トークン>.ics`）が `404` になることを確認します。
-3. 各端末のカレンダーアプリから**古い照会カレンダーを必ず削除**し、アプリ設定の「カレンダーで購読する」から新しい URL を登録し直します（古い購読が残ると同名カレンダーが重複し、Scriptable ウィジェットが古い方を参照する原因になります）。
+   1. `openssl rand -base64 24 | tr -d '/+='` 等で新しいトークンを生成し、Cloudflare の `FEED_TOKEN` を上書きデプロイします。
+   2. 旧 URL（`https://<Worker>/ics/<旧トークン>.ics`）が `404` になることを確認します。
+   3. 各端末のカレンダーアプリから**古い照会カレンダーを必ず削除**し、アプリ設定の「カレンダーで購読する」から新しい URL を登録し直します（古い購読が残ると同名カレンダーが重複し、Scriptable ウィジェットが古い方を参照する原因になります）。
 
 ### 6.4 祝日データの更新
 
@@ -322,8 +322,8 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX �
 * **繰り返し予定の編集場所**：カレンダー画面に表示される繰り返しの回は表示用複製のため、「この回は休み」のみ操作できます。本体の編集・完了は「定期予定」一覧から行ってください。
 * **同期は全体上書き方式**：項目単位の差分マージは行いません。他端末の更新がある場合は「読み込み」または「バックアップ付き上書き」を選択します。
 * **アクセスキー暗号化と厳格な CSP**：
-* 保存されたアクセスキーは、IndexedDB 上に生成した取り出し不能な鍵（WebCrypto `extractable: false`）で暗号化し、暗号文のみを `localStorage` に保存します（WebCrypto 非対応環境では平文保存せず都度入力となります）。
-* XSS 対策として厳格な CSP（`script-src 'self'`、`style-src-attr 'none'`）を適用しており、HTML 内のインラインスクリプトや `style="..."` 属性は使用していません（動的なスタイルは `data-st` 属性経由で CSSOM から適用）。
+  * 保存されたアクセスキーは、IndexedDB 上に生成した取り出し不能な鍵（WebCrypto `extractable: false`）で暗号化し、暗号文のみを `localStorage` に保存します（WebCrypto 非対応環境では平文保存せず都度入力となります）。
+  * XSS 対策として厳格な CSP（`script-src 'self'`、`style-src-attr 'none'`）を適用しており、HTML 内のインラインスクリプトや `style="..."` 属性は使用していません（動的なスタイルは `data-st` 属性経由で CSSOM から適用）。
 
 ### 6.6 動作確認チェックリスト
 
