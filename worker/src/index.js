@@ -41,7 +41,7 @@ import { DISCORD_IMPORT_SCHEMA, getPending, postImport } from './discord-import.
 const MIN_KEY_LENGTH = 24;
 // D1 の1行の上限は 2,000,000 バイト。日本語は1文字3バイトなので、文字数ではなくバイト数で測る（余裕を残した値）
 const MAX_DATA_BYTES = 1_900_000;
-const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'cat', 'rep', 'pick', 'wc', 'wcDue']; // 項目の中で、あれば文字列でなければならない値
+const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt']; // 項目の中で、あれば文字列でなければならない値
 const SNAPSHOT_INTERVAL = 30 * 60; // 世代バックアップを残す間隔（秒）。自動同期の連続保存で増えすぎないようにする
 const SNAPSHOT_LIST_LIMIT = 200;
 const AUTH_MISS_MAX = 10; // 認証の失敗を許す回数（IP ごと）
@@ -221,7 +221,7 @@ function checkItemValues(it) {
   for (const k of ['repCount', 'repDay', 'seq']) if (!unset(it[k]) && !Number.isInteger(it[k])) throw bad(k);
   if (!unset(it.skip) && (!Array.isArray(it.skip) || it.skip.some((s) => typeof s !== 'string' || !DAY_KEY.test(s)))) throw bad('skip');
   if (!unset(it.pick) && (typeof it.pick !== 'string' || !DAY_KEY.test(it.pick))) throw bad('pick');
-  for (const k of ['done', 'allDay', 'autoComplete', 'calHide']) if (!unset(it[k]) && typeof it[k] !== 'boolean') throw bad(k);
+  for (const k of ['done', 'allDay', 'autoComplete', 'calHide', 'unverified']) if (!unset(it[k]) && typeof it[k] !== 'boolean') throw bad(k);
 }
 
 /** 文字列の UTF-8 でのバイト数。3倍しても上限以下なら、数えずに済ませる（CPU 時間の節約） */
@@ -305,6 +305,36 @@ async function putData(env, request, url) {
   return json({ ok: true, rev, savedAt: t });
 }
 
+/**
+ * 締切データに項目を足す（Discord の取り込み用。既存の項目は書き換えない）。
+ * build(data) が足す項目を返す（重複を除くのは build の役目）。版が衝突したら読み直して、数回やり直す。
+ * 足した項目の配列を返す。保存の前の内容は、putData と同じ間隔で世代バックアップに残す
+ */
+async function appendItems(env, build) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const cur = await env.DB.prepare('SELECT json, rev FROM docs WHERE id = ?').bind(DOC_ID).first();
+    if (!cur) throw new HttpError(409, '締切データがまだありません。アプリで一度保存してください');
+    const data = JSON.parse(cur.json);
+    const add = build(data);
+    if (!add.length) return [];
+    data.items = [...(Array.isArray(data.items) ? data.items : []), ...add];
+    const t = now(env);
+    data.updatedAt = new Date(t * 1000).toISOString();
+    checkData(data);
+    const text = JSON.stringify(data);
+    if (utf8Bytes(text, MAX_DATA_BYTES) > MAX_DATA_BYTES) throw new HttpError(413, '締切データが大きすぎます');
+    const last = await env.DB.prepare('SELECT MAX(at) AS at FROM snapshots').first('at');
+    const stmts = [];
+    if (last === null || t - last >= SNAPSHOT_INTERVAL) stmts.push(env.DB.prepare('INSERT INTO snapshots (at, rev, json) VALUES (?, ?, ?)').bind(t, cur.rev, cur.json));
+    const upd = env.DB.prepare('UPDATE docs SET json = ?, rev = rev + 1, updated_at = ?, saved_at = ? WHERE id = ? AND rev = ?')
+      .bind(text, data.updatedAt, t, DOC_ID, cur.rev);
+    const results = await env.DB.batch([...stmts, upd]);
+    if (results[results.length - 1].meta.changes === 1) return add;
+    // アプリからの保存とぶつかった。読み直して、重複を除き直してから足す
+  }
+  throw new HttpError(409, '締切データの保存が他の端末の更新と何度もぶつかりました。次の回にやり直します');
+}
+
 async function listSnapshots(env) {
   const { results } = await env.DB.prepare('SELECT id, at, rev, LENGTH(json) AS size FROM snapshots ORDER BY id DESC LIMIT ?')
     .bind(SNAPSHOT_LIST_LIMIT).all();
@@ -317,6 +347,12 @@ async function getSnapshot(env, id) {
   // GET /api/data と同じく、保存してある JSON の文字列（putData が JSON.stringify したもの）をそのまま埋め込む。
   // 上限に近い大きさの世代バックアップでも、解析と再変換で Worker の CPU 時間（無料プランは 10ms）を使わないため
   return jsonText(`{"ok":true,"id":${row.id},"at":${row.at},"rev":${row.rev},"data":${row.json}}`);
+}
+
+/** 保存してある締切データ（時刻の書き換えをしない、そのままの形）。なければ null */
+async function loadRaw(env) {
+  const row = await env.DB.prepare('SELECT json FROM docs WHERE id = ?').bind(DOC_ID).first();
+  return row ? JSON.parse(row.json) : null;
 }
 
 async function loadData(env) {
@@ -451,11 +487,11 @@ async function route(env, request) {
   // Discord 取り込みのタスク（AI 処理）とのやり取りは、取り込み専用の鍵だけで通す（APP_KEY では通さない）
   if (path === '/api/discord/pending' && method === 'GET') {
     await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
-    return json(await getPending(env, now(env), url));
+    return json(await getPending(env, now(env), url, () => loadRaw(env)));
   }
   if (path === '/api/discord/import' && method === 'POST') {
     await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
-    const r = await postImport(env, now(env), url, await readJson(request, 200_000));
+    const r = await postImport(env, now(env), url, await readJson(request, 200_000), { appendItems: (build) => appendItems(env, build), loadDoc: () => loadRaw(env) });
     return json(r, r.valid === false ? 422 : 200); // 形が合わないときは 422（タスクは problems を見て1回だけ作り直す）
   }
   const usageRoute = path === '/api/usage' && ['GET', 'PUT'].includes(method);

@@ -8,13 +8,17 @@
 //   ・続きの位置は Worker が決める（AI から受け取った値では動かさない）
 //   ・受け取る JSON は形と長さを厳しく検査する
 import { HttpError } from './http.js';
-import { collect } from './discord.js';
+import { collect, saveCursors } from './discord.js';
+import { postDiscord } from './digest.js';
+import { readConfig } from './jobs.js';
 import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
 import { dateStr, jstDow, timeStr } from './time.js';
 
 export const DISCORD_IMPORT_SCHEMA = [
   // 受付番号ごとに、渡したメッセージ（ID と元メッセージID）と、取り込みが成功したら進める続きの位置を持つ
   'CREATE TABLE IF NOT EXISTS discord_batch (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, status TEXT NOT NULL, ids TEXT NOT NULL, cursors TEXT NOT NULL)',
+  // 振り返りを投稿し終えたメッセージ。締切の追加だけが失敗して次の回にやり直すとき、同じ振り返りを二度投稿しないために使う
+  'CREATE TABLE IF NOT EXISTS discord_reviewed (message_id TEXT PRIMARY KEY, at INTEGER NOT NULL)',
 ];
 
 export const BATCH_TTL = 6 * 3600; // 受付番号の有効期間（秒）
@@ -61,11 +65,20 @@ const randomId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) =>
 /** 実行日（日本時間）の表し方。AI が相対的な日付を計算する基準の一つ */
 const runDate = (ms) => ({ date: dateStr(ms), weekday: '日月火水木金土'[jstDow(ms)], now: `${dateStr(ms)} ${timeStr(ms)}` });
 
-/** GET /api/discord/pending */
-export async function getPending(env, nowSec, url) {
+export const DEFAULT_CATEGORIES = ['仕事', '提出物', '課題', '支払い', 'プライベート', 'その他'];
+
+/** アプリのカテゴリー一覧（AI はこの中から選ぶ）。データがない・壊れているときはアプリの既定 */
+export function categoriesOf(data) {
+  const list = data && Array.isArray(data.categories) ? data.categories.filter((c) => isStr(c) && c.trim()) : [];
+  return list.length ? list : DEFAULT_CATEGORIES;
+}
+
+/** GET /api/discord/pending。loadDoc は保存してある締切データ（なければ null）を返す */
+export async function getPending(env, nowSec, url, loadDoc = async () => null) {
+  const categories = categoriesOf(await loadDoc());
   // ?sample=1 は架空のテストデータ（フェーズ3の確認用）。記録はせず、import でも dry=1 でしか受け付けない
   if (url.searchParams.get('sample') === '1') {
-    return { ok: true, batch: SAMPLE_BATCH, sample: true, ...runDate(SAMPLE_NOW), count: SAMPLE_MESSAGES.length, more: false, messages: SAMPLE_MESSAGES.map(forAi), warnings: [] };
+    return { ok: true, batch: SAMPLE_BATCH, sample: true, ...runDate(SAMPLE_NOW), categories, count: SAMPLE_MESSAGES.length, more: false, messages: SAMPLE_MESSAGES.map(forAi), warnings: [] };
   }
   let r;
   try {
@@ -95,7 +108,7 @@ export async function getPending(env, nowSec, url) {
     env.DB.prepare("INSERT INTO discord_batch (id, created_at, status, ids, cursors) VALUES (?, ?, 'pending', ?, ?)")
       .bind(batch, nowSec, JSON.stringify(ids), JSON.stringify(cursors)),
   ]);
-  return { ok: true, batch, ...runDate(nowSec * 1000), count: picked.length, more, messages: picked, warnings: r.warnings };
+  return { ok: true, batch, ...runDate(nowSec * 1000), categories, count: picked.length, more, messages: picked, warnings: r.warnings };
 }
 
 const isStr = (v) => typeof v === 'string';
@@ -106,7 +119,7 @@ const realDate = (s) => DAY_KEY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:
  * AI の出力の形を検査する。問題をすべて並べて返す（タスクはそれを見て1回だけ作り直す）。
  * ids は受付番号で渡したメッセージ（message_id → 元メッセージID）
  */
-export function validateResult(res, ids) {
+export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
   const p = [];
   const strArr = (v, name) => {
     if (!Array.isArray(v)) return p.push(`${name} は文字列の配列にしてください`);
@@ -139,6 +152,7 @@ export function validateResult(res, ids) {
       if (!isStr(d.title) || !d.title.trim() || d.title.length > 80) p.push(`${at}.title は80文字までの空でない文字列にしてください`);
       if (!isStr(d.due_date) || !realDate(d.due_date)) p.push(`${at}.due_date は実在する "YYYY-MM-DD" にしてください`);
       if (d.due_time !== null && !(isStr(d.due_time) && HHMM.test(d.due_time))) p.push(`${at}.due_time は "HH:MM" か null にしてください`);
+      if (!isStr(d.category) || !categories.includes(d.category)) p.push(`${at}.category は categories のどれかにしてください（${categories.join('・')}）`);
       if (!CONF.includes(d.confidence)) p.push(`${at}.confidence は high・medium・low のどれかにしてください`);
       if (!isStr(d.evidence) || !d.evidence.trim() || d.evidence.length > MAX_TEXT) p.push(`${at}.evidence は${MAX_TEXT}文字までの空でない文字列にしてください`);
       for (const k of ['sender', 'origin_server', 'note']) {
@@ -150,13 +164,31 @@ export function validateResult(res, ids) {
   return p;
 }
 
-/** 検査を通った期日つき項目を、締切データの項目の形にする（フェーズ4で追加する形。ここでは確認用に返すだけ） */
+const itemId = () => `dc${Date.now().toString(36)}${[...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+
+/** メモ欄（アプリの一覧で、送り主・元のサーバー・根拠が見えるように） */
+function memoOf(d) {
+  return [
+    d.sender ? `送り主：${d.sender}` : '',
+    d.origin_server ? `サーバー：${d.origin_server}` : '',
+    `根拠：${d.evidence.trim()}`,
+    d.note ? `補足：${d.note}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/** 検査を通った期日つき項目を、締切データの項目の形にする */
 export function toItems(res, ids, nowSec) {
   return res.deadlines.map((d) => ({
+    id: itemId(),
     title: d.title.trim(),
-    due: d.due_time ? `${d.due_date}T${d.due_time}:00+09:00` : `${d.due_date}T23:59:00+09:00`,
+    // 時刻がなければ終日（アプリと同じく、その日の 23:59 に置く）
+    due: new Date(`${d.due_date}T${d.due_time || '23:59'}:00+09:00`).toISOString(),
     allDay: !d.due_time,
-    cat: 'その他',
+    cat: d.category,
+    rep: 'none',
+    repCount: 0,
+    memo: memoOf(d),
+    done: false,
     src: 'discord-ai',
     unverified: true,
     // 重複防止の印は、AI の値ではなく受付番号の記録から決める（元メッセージIDを優先し、なければ転送用チャンネル上のID）
@@ -168,6 +200,57 @@ export function toItems(res, ids, nowSec) {
     ...(d.note ? { aiNote: d.note } : {}),
     addedAt: new Date(nowSec * 1000).toISOString(),
   }));
+}
+
+/** すでに取り込んだ（または削除して「再び追加しない」にした）元メッセージID。一覧・ごみ箱・削除の記録（dcDropped）から集める */
+export function knownDmids(data) {
+  const set = new Set();
+  for (const list of [data && data.items, data && data.trash]) {
+    if (Array.isArray(list)) for (const it of list) if (it && isStr(it.dmid)) set.add(it.dmid);
+  }
+  if (data && Array.isArray(data.dcDropped)) for (const x of data.dcDropped) if (isStr(x)) set.add(x);
+  return set;
+}
+
+/** 足す項目から、取り込み済みの元メッセージのものを除く（同じ回の中で1つのメッセージから2件作ったものは、どちらも足す） */
+export const newOnly = (items, data) => {
+  const known = knownDmids(data);
+  return items.filter((it) => !known.has(it.dmid));
+};
+
+const LIMIT = 1900;
+/** 行の区切りで、Discord の上限（2000文字）に収まるように分ける。1行が長すぎるときは途中で切る */
+export function splitLines(text, limit = LIMIT) {
+  const out = [];
+  let cur = '';
+  for (let line of text.split('\n')) {
+    while (Array.from(line).length > limit) {
+      if (cur) { out.push(cur); cur = ''; }
+      out.push(Array.from(line).slice(0, limit).join(''));
+      line = Array.from(line).slice(limit).join('');
+    }
+    const next = cur ? `${cur}\n${line}` : line;
+    if (Array.from(next).length > limit) { out.push(cur); cur = line; } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+const bullet = (list) => list.map((s) => `- ${String(s).replace(/\s+/g, ' ').trim()}`);
+
+/** 振り返りの本文 */
+export function buildReview(res, { date, added, skipped, count }) {
+  const [y, m, d] = date.split('-').map(Number);
+  const dow = '日月火水木金土'[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const head = `## 📬 Discord の振り返り（${m}/${d}（${dow}））`;
+  if (!count) return `${head}\n本日の転送はありません`;
+  const sm = res.summary;
+  const lines = [head];
+  if (sm.highlights.length) lines.push('**要点**', ...bullet(sm.highlights));
+  if (sm.action_needed.length) lines.push('**返信・対応が必要**', ...bullet(sm.action_needed.map((a) => a.text)));
+  if (sm.info_only.length) lines.push('**情報のみ**', ...bullet(sm.info_only));
+  lines.push(`締切トラッカーに **${added}件** 追加しました（未確認）${skipped ? `。取り込み済みの ${skipped}件は追加していません` : ''}`);
+  return lines.join('\n');
 }
 
 /** 架空データの期待どおりか（フェーズ3の確認用）。ケースごとに合否と理由を返す */
@@ -185,25 +268,94 @@ export function checkSample(res) {
   });
 }
 
-/** POST /api/discord/import */
-export async function postImport(env, nowSec, url, body) {
+/**
+ * POST /api/discord/import。deps は Worker の本体から渡す（締切データの読み込みと、項目の追加）。
+ * 本番の取り込みの順番（途中で失敗しても、締切データと続きの位置がずれないように）:
+ *   1. 受付番号を「取り込み中」にする（同じ受付番号で二重に取り込まないための札。失敗したら failed にし、次の回は pending から取り直す）
+ *   2. 振り返りを投稿する（ここで失敗したら、締切データも続きの位置も変えない）
+ *   3. 締切を足す（取り込み済みの元メッセージは除く。版が衝突したら読み直す）
+ *   4. 続きの位置を進め、受付番号を「済み」にする
+ * 3 や 4 で失敗しても、次の回に同じメッセージを読み直すだけ（重複は 3 で除かれる）。
+ * 振り返りを投稿したメッセージは discord_reviewed に記録し、読み直したときは振り返りを投稿し直さず、短い知らせだけにする
+ */
+export async function postImport(env, nowSec, url, body, deps = {}) {
   const dry = url.searchParams.get('dry') === '1';
   if (!body || typeof body !== 'object' || !isStr(body.batch)) throw new HttpError(400, 'batch（受付番号）がありません');
+  const doc = deps.loadDoc ? await deps.loadDoc() : null;
+  const categories = categoriesOf(doc);
   let ids;
+  let row = null;
   const sample = body.batch === SAMPLE_BATCH;
   if (sample) {
     if (!dry) throw new HttpError(400, '架空のテストデータは ?dry=1 でしか受け付けません');
     ids = Object.fromEntries(SAMPLE_MESSAGES.map((m) => [m.message_id, m.origin_message_id]));
   } else {
-    const row = await env.DB.prepare('SELECT status, created_at, ids FROM discord_batch WHERE id = ?').bind(body.batch).first();
+    row = await env.DB.prepare('SELECT status, created_at, ids, cursors FROM discord_batch WHERE id = ?').bind(body.batch).first();
     if (!row) throw new HttpError(404, '受付番号が見つかりません');
-    if (row.status !== 'pending') throw new HttpError(409, row.status === 'done' ? 'この受付番号は取り込み済みです' : 'この受付番号は新しい受付番号に置き換えられました。pending から取り直してください');
+    if (row.status !== 'pending') {
+      const why = { done: 'この受付番号は取り込み済みです', importing: 'この受付番号は取り込み中です', failed: 'この受付番号は取り込みに失敗しました。pending から取り直してください' }[row.status];
+      throw new HttpError(409, why || 'この受付番号は新しい受付番号に置き換えられました。pending から取り直してください');
+    }
     if (nowSec - row.created_at > BATCH_TTL) throw new HttpError(409, '受付番号の有効期限が切れました。pending から取り直してください');
     ids = JSON.parse(row.ids);
   }
-  const problems = validateResult(body.result, ids);
+  const problems = validateResult(body.result, ids, categories);
   if (problems.length) return { ok: false, valid: false, problems: problems.slice(0, 30) };
-  if (!dry) throw new HttpError(501, '取り込み（投稿と締切の追加）はフェーズ4で使えるようになります。今は ?dry=1 で試してください');
   const items = toItems(body.result, ids, nowSec);
-  return { ok: true, valid: true, dry: true, wouldAdd: items, ...(sample ? { sample: checkSample(body.result) } : {}) };
+  const count = Object.keys(ids).length;
+  if (dry) {
+    const fresh = doc ? newOnly(items, doc) : items;
+    return {
+      ok: true, valid: true, dry: true, wouldAdd: fresh, skipped: items.length - fresh.length,
+      wouldPost: splitLines(buildReview(body.result, { date: body.result.date, added: fresh.length, skipped: items.length - fresh.length, count })),
+      ...(sample ? { sample: checkSample(body.result) } : {}),
+    };
+  }
+  const cfg = readConfig(env);
+  if (!cfg.webhook) throw new HttpError(400, 'DISCORD_WEBHOOK_URL が未設定か、Discord の URL の形ではありません');
+  const claimed = await env.DB.prepare("UPDATE discord_batch SET status = 'importing' WHERE id = ? AND status = 'pending'").bind(body.batch).run();
+  if (claimed.meta.changes !== 1) throw new HttpError(409, 'この受付番号は取り込み中か、取り込み済みです');
+  const opts = { fetchFn: env.FETCH ?? fetch, ...(env.SLEEP ? { sleep: env.SLEEP } : {}) };
+  const fail = async (status, msg, notify) => {
+    await env.DB.prepare("UPDATE discord_batch SET status = 'failed' WHERE id = ?").bind(body.batch).run();
+    // 失敗したことだけを短く知らせる（メッセージの本文は含めない）
+    if (notify) await postDiscord(cfg.webhook, [{ content: `⚠️ ${notify}`, allowed_mentions: { parse: [] } }], opts).catch(() => {});
+    throw new HttpError(status, msg);
+  };
+  const fresh = doc ? newOnly(items, doc) : items;
+  // 前の回に振り返りだけ投稿して締切の追加が失敗したメッセージは、振り返りを投稿し直さない（全部が投稿済みのときだけ省く）
+  const msgIds = Object.keys(ids);
+  let already = 0;
+  for (let i = 0; i < msgIds.length; i += 50) {
+    const part = msgIds.slice(i, i + 50);
+    const { results } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM discord_reviewed WHERE message_id IN (${part.map(() => '?').join(',')})`).bind(...part).all();
+    already += results[0].n;
+  }
+  const reposting = count > 0 && already === msgIds.length;
+  const text = reposting
+    ? `🔁 前の回に追加できなかった締切を、もう一度追加します（${fresh.length}件・未確認）`
+    : buildReview(body.result, { date: body.result.date, added: fresh.length, skipped: items.length - fresh.length, count });
+  let posted;
+  try {
+    posted = await postDiscord(cfg.webhook, splitLines(text).map((c) => ({ content: c, allowed_mentions: { parse: [] } })), opts);
+  } catch (e) {
+    return fail(502, e.message, null); // webhook に届かないので、知らせる手段もない（タスクの報告で分かる）
+  }
+  if (msgIds.length) {
+    await env.DB.batch([
+      ...msgIds.map((m) => env.DB.prepare('INSERT OR IGNORE INTO discord_reviewed (message_id, at) VALUES (?, ?)').bind(m, nowSec)),
+      env.DB.prepare('DELETE FROM discord_reviewed WHERE at < ?').bind(nowSec - 30 * 86400),
+    ]);
+  }
+  let added = [];
+  if (items.length) {
+    try {
+      added = await deps.appendItems((data) => newOnly(items, data));
+    } catch (e) {
+      return fail(e instanceof HttpError ? e.status : 500, `締切の追加に失敗しました（${e.message}）`, 'Discord の取り込みで、締切の追加に失敗しました。次の回にやり直します');
+    }
+  }
+  await saveCursors(env, JSON.parse(row.cursors), nowSec);
+  await env.DB.prepare("UPDATE discord_batch SET status = 'done' WHERE id = ?").bind(body.batch).run();
+  return { ok: true, valid: true, posted, reposting, added: added.length, skipped: items.length - added.length };
 }
