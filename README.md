@@ -11,22 +11,21 @@
  └─ アクセスキーで同期           ├─ Cron ──→ Discord（朝・夜の再通知・日曜は週次レビュー）
                                  ├─ Cron ──→ 自分宛ての Gmail（モーニングブリーフ用）
                                  └─ /ics/<トークン>.ics ──→ カレンダーの購読（メモなし）
-
 ```
 
-> **旧環境について**：GitHub Pages ＋ 非公開リポジトリ `deadline-data` ＋ GitHub Actions による運用は終了しました。アプリ側の GitHub 同期および Discord への直接送信コードは v4.0 で削除済みです（詳細は「[旧環境（終了）](https://www.google.com/search?q=%23%E6%97%A7%E7%92%B0%E5%A2%83%E7%B5%82%E4%BA%86)」および `docs/cloudflare-migration.md` を参照）。
+> **旧環境について**：GitHub Pages ＋ 非公開リポジトリ `deadline-data` ＋ GitHub Actions による運用は終了しました。アプリ側の GitHub 同期および Discord への直接送信コードは v4.0 で削除済みです（経緯は `docs/cloudflare-migration.md` を参照）。
 
 ---
 
 ## 目次
 
-1. [設計の考え方](https://www.google.com/search?q=%231-%E8%A8%AD%E8%A8%88%E3%81%AE%E8%80%83%E3%81%88%E6%96%B9)
-2. [主な機能](https://www.google.com/search?q=%232-%E4%B8%BB%E3%81%AA%E6%A9%9F%E8%83%BD)
-3. [通知・外部連携](https://www.google.com/search?q=%233-%E9%80%9A%E7%9F%A5%E5%A4%96%E9%83%A8%E9%80%A3%E6%90%BA)
-4. [iPhone ウィジェット（Scriptable）](https://www.google.com/search?q=%234-iphone-%E3%82%A6%E3%82%A3%E3%82%B8%E3%82%A7%E3%83%83%E3%83%88scriptable)
-5. [セットアップ手順](https://www.google.com/search?q=%235-%E3%82%BB%E3%83%83%E3%83%88%E3%82%A2%E3%83%83%E3%83%97%E6%89%8B%E9%A0%86)
-6. [運用・メンテナンス・トラブルシューティング](https://www.google.com/search?q=%236-%E9%81%8B%E7%94%A8%E3%83%A1%E3%83%B3%E3%83%86%E3%83%8A%E3%83%B3%E3%82%B9%E3%83%88%E3%83%A9%E3%83%96%E3%83%AB%E3%82%B7%E3%83%A5%E3%83%BC%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0)
-7. [技術仕様・リポジトリ構成](https://www.google.com/search?q=%237-%E6%8A%80%E8%A1%93%E4%BB%95%E6%A7%98%E3%83%AA%E3%83%9D%E3%82%B8%E3%83%88%E3%83%AA%E6%A7%8B%E6%88%90)
+1. [設計の考え方](#1-設計の考え方)
+2. [主な機能](#2-主な機能)
+3. [通知・外部連携](#3-通知外部連携)
+4. [iPhone ウィジェット（Scriptable）](#4-iphone-ウィジェットscriptable)
+5. [セットアップ手順](#5-セットアップ手順)
+6. [運用・メンテナンス・トラブルシューティング](#6-運用メンテナンストラブルシューティング)
+7. [技術仕様・リポジトリ構成](#7-技術仕様リポジトリ構成)
 
 ---
 
@@ -74,8 +73,6 @@
 * 登録・編集時に時間帯が重なる他予定があると警告を表示します（登録自体はブロックしません）。期間つき予定は「開始〜締切」、単発予定は「締切 30 分前〜締切」で判定し、終日および複数日またぎの予定は対象外です。
 * 2026〜2032 年の祝日データを内蔵し、休日に締切を設定した際に注意を促します。
 
-
-
 ### 2.2 4つの画面ビューと表示設定
 
 画面は **一覧・今週・カレンダー・完了** の 4 タブ構成（スマホは画面下部固定、PC は見出し下）で、設定は右上のメニュー（`☰`）から開きます。
@@ -104,8 +101,6 @@
 * **レスポンシブ・オフライン・ショートカット**：
 * 横幅 960px 以上の画面では一覧系カードを 2 列表示（端末設定で 1 列に変更可）、カレンダーは月表と選択日の予定を左右分割で表示します。
 * Service Worker により一度開けばオフラインでも起動でき、対応環境ではアプリアイコン長押しから「締切を登録」「今週の予定」へ直接アクセスできます。
-
-
 
 ### 2.3 予定の種類
 
@@ -155,23 +150,19 @@
 * 夜間静音（22 時〜7 時）の仕組みも内蔵しています（初期値オフ）。
 
 
-
 ---
 
 ## 3. 通知・外部連携
 
 * **iOS 標準カレンダー連携（`.ics`）**：
-* 1 件ずつ／表示中まとめて／全件の `.ics` 書き出しに対応。
-* 通知タイミングは設定画面のカテゴリ一覧から **14日前・7日前・3日前・2日前・前日・当日** を複数選択できます（既定は 7日前・前日・当日）。
-* `FEED_TOKEN` を設定すると、メモを除いた購読用 URL（`/ics/<FEED_TOKEN>.ics`）を発行できます。
-
+  * 1 件ずつ／表示中まとめて／全件の `.ics` 書き出しに対応。
+  * 通知タイミングは設定画面のカテゴリ一覧から **14日前・7日前・3日前・2日前・前日・当日** を複数選択できます（既定は 7日前・前日・当日）。
+  * `FEED_TOKEN` を設定すると、メモを除いた購読用 URL（`/ics/<FEED_TOKEN>.ics`）を発行できます。
 
 * **Discord 定期通知・即時送信**：
-* 設定画面の「Discordへ今すぐ送信」から手動送信できるほか、Cloudflare の Cron で以下の定期通知を送ります。
-* 見出し件数および負荷予報では「自動完了予定（締切経過で自動完了する項目）」を除外してカウントし、一覧には `N件＋自動完了M件` の形式で表示します。
-* セキュリティ上の理由から、旧環境で行っていた `data.json` の Discord 添付は廃止しました。
-
-
+  * 設定画面の「Discordへ今すぐ送信」から手動送信できるほか、Cloudflare の Cron で以下の定期通知を送ります。
+  * 見出し件数および負荷予報では「自動完了予定（締切経過で自動完了する項目）」を除外してカウントし、一覧には `N件＋自動完了M件` の形式で表示します。
+  * セキュリティ上の理由から、旧環境で行っていた `data.json` の Discord 添付は廃止しました。
 
 | 通知種別 | 配信時刻（JST） | 内容 |
 | --- | --- | --- |
@@ -209,7 +200,6 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 * トークンを更新する際は、Worker と vault を更新したうえで Scriptable 内でスクリプトを実行し、「トークンを入れ直す」から新しい値を保存してください。
 
 
-
 ---
 
 ## 5. セットアップ手順
@@ -222,8 +212,6 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 4. `https://<Worker名>.<サブドメイン>.workers.dev/` にアクセスし、`GET /api/health` が `{"ok":true}` を返すことを確認します。
 * iPhone では Safari の共有ボタン →「ホーム画面に追加」でアプリとして利用でき、この時点で締切管理と `.ics` 書き出しがすべて使えます。
 
-
-
 ### Step 2：端末をつないで同期する
 
 1. アプリ右上のメニュー（`☰`）→「端末間の同期」に `APP_KEY` を入力します。個人端末では「この端末にアクセスキーを保存」にチェックを入れると暗号化して保存されます（共用端末では保存しないでください）。
@@ -231,14 +219,12 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 3. 必要に応じて「Cloudflareへ自動で同期する」をオンにします。
 * **認証エラー保護**：アクセスキーが不一致（`401`）になった端末は自動通信を停止し、一度だけ通知を出します（同一回線の他端末が IP 制限に巻き込まれるのを防ぐため）。キーを再入力すると再開します。
 
-
-
 ### Step 3：Discord と Gmail を連携する（任意）
 
 シークレットを登録するまで外部送信は一切行われません。
 
 * **Discord**：対象チャンネルの「連携サービス」→「ウェブフック」で URL を発行し、シークレット `DISCORD_WEBHOOK_URL`（および任意で `DISCORD_USER_ID`・`APP_URL`）に登録します。
-* **Gmail**：Google Cloud で OAuth クライアントを作成し、`gmail.send` スコープのみのリフレッシュトークンを取得して `GOOGLE_*` と `MAIL_TO` に登録します（OAuth 同意画面は必ず「本番」にしてください。「テスト」のままだと 7 日で失効します。詳細は `docs/cloudflare-migration.md` を参照）。
+* **Gmail**：Google Cloud で OAuth クライアント（種類は「デスクトップアプリ」）を作成し、`gmail.send` スコープのみのリフレッシュトークンを取得して `GOOGLE_*` と `MAIL_TO` に登録します（OAuth 同意画面は必ず「本番」にしてください。「テスト」のままだと 7 日で失効します）。
 * **動作確認**：設定画面の「Discordへ今すぐ送信」または `GET /api/digest`・`GET /api/mail` で文面を確認できます。
 
 ### Step 4：アプリ内の初期設定
@@ -290,14 +276,12 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 1. バックアップ一覧を取得し、対象世代の `id` を確認します。
 ```bash
 curl -H "Authorization: Bearer $APP_KEY" https://<Worker>/api/snapshots
-
 ```
 
 
 2. 該当 `id` のデータを取得し、レスポンス内の `data` オブジェクトだけを `restore.json` として保存します。
 ```bash
 curl -H "Authorization: Bearer $APP_KEY" https://<Worker>/api/snapshots/<id>
-
 ```
 
 
@@ -314,8 +298,7 @@ D1 データベース自体が破損・消失した場合は、追加費用な�
 npx wrangler d1 time-travel info <データベース名>
 
 # 指定時刻へ復元（実行中の処理は中断され、その場で上書き）
-npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX秒 8601 ISO または>
-
+npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX 秒または ISO 8601 の日時>
 ```
 
 復元直後に表示される「前のブックマーク」を控えておけば、`--bookmark=<前のブックマーク>` で復元操作自体を取り消せます。7 日より前には戻せないため、月 1 回程度の JSON 書き出しも推奨します。
@@ -327,8 +310,6 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX秒
 1. `openssl rand -base64 24 | tr -d '/+='` 等で新しいトークンを生成し、Cloudflare の `FEED_TOKEN` を上書きデプロイします。
 2. 旧 URL（`https://<Worker>/ics/<旧トークン>.ics`）が `404` になることを確認します。
 3. 各端末のカレンダーアプリから**古い照会カレンダーを必ず削除**し、アプリ設定の「カレンダーで購読する」から新しい URL を登録し直します（古い購読が残ると同名カレンダーが重複し、Scriptable ウィジェットが古い方を参照する原因になります）。
-
-
 
 ### 6.4 祝日データの更新
 
@@ -343,8 +324,6 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX秒
 * **アクセスキー暗号化と厳格な CSP**：
 * 保存されたアクセスキーは、IndexedDB 上に生成した取り出し不能な鍵（WebCrypto `extractable: false`）で暗号化し、暗号文のみを `localStorage` に保存します（WebCrypto 非対応環境では平文保存せず都度入力となります）。
 * XSS 対策として厳格な CSP（`script-src 'self'`、`style-src-attr 'none'`）を適用しており、HTML 内のインラインスクリプトや `style="..."` 属性は使用していません（動的なスタイルは `data-st` 属性経由で CSSOM から適用）。
-
-
 
 ### 6.6 動作確認チェックリスト
 
@@ -367,30 +346,37 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX秒
 ```text
 deadline-tracker（Public）
 ├── index.html / app.js / styles.css      画面本体（フレームワークなし・CSP 準拠）
-├── app-calc.js                           日付・繰り返しの純粋計算ロジック（DTCalc）
-├── webclass-import.js                    WebClass 成績表 CSV 解析ロジック（DTWebClass）
+├── app-calc.js                           日付・繰り返し・アイコン画像の計算（DTCalc）
+├── webclass-import.js                    WebClass 成績表 CSV の解析（DTWebClass）
 ├── theme-boot.js                         描画前のテーマ適用（ちらつき防止）
 ├── privacy.html / privacy.css            プライバシーポリシー（Google OAuth 公開用）
 ├── manifest.webmanifest / service-worker.js / assets/   PWA・オフライン・アイコン
 ├── worker/src/                           Cloudflare Worker 本体（外部依存なし）
 │   ├── index.js                          API ルーティング・認証・rev 衝突検知・世代管理・購読 .ics
+│   ├── http.js                           API のエラー（HttpError）
+│   ├── itemrules.js                      締切 1 件の値の検査（実在する日付・範囲）
 │   ├── digest.js                         Discord 朝一覧の整形・分割送信（2000字制限対応・リトライ）
 │   ├── review.js                         Discord 夜の再通知・週次レビュー生成
 │   ├── jobs.js                           Cron ジョブの振り分けと通知実行
+│   ├── notify.js                         定時通知の記録（notify_log）・二重送信の防止
 │   ├── mail.js                           Gmail API によるメール生成・送信
 │   ├── feed.js                           未完了締切フィード生成
 │   ├── ics.js                            .ics 生成（RRULE / EXDATE 対応）
 │   ├── recurrence.js                     繰り返し日時の算出
 │   ├── time.js                           日本時間（JST）暦計算
-│   └── maintenance.js                    世代バックアップの間引き・古い記録の削除
-├── scripts/build.mjs                     web/ へのビルドおよびキャッシュバスター付与
+│   ├── maintenance.js                    世代バックアップの間引き・古い記録の削除
+│   ├── usage.js                          AI 使用量の保存・取得（/api/usage）
+│   ├── discord.js                        Discord の転送用チャンネルの読み取り（取り込みのフェーズ2）
+│   ├── discord-import.js                 取り込みのタスクとのやり取り・AI 出力の検査（フェーズ3）
+│   └── discord-sample.js                 取り込みの確認用の架空データ
+├── widgets/scriptable/                   iPhone ウィジェット（締切・AI 使用量）
+├── scripts/                              build.mjs（web/ へのビルド・キャッシュバスター）、check-data.mjs（書き出した JSON の検査）
 ├── web/                                  Worker 配信用ビルド成果物（Git 管理外）
 ├── wrangler.jsonc                        Worker・D1・Cron・静的配信設定
 ├── test/                                 単体テスト（node --test / node:sqlite 使用）
-├── docs/                                 移行計画・設計改善記録・スクリーンショット
-├── .github/                              CI・コードレビュー・マージ通知メール
-└── deadline-data-template/               旧環境 send_digest.sh 雛形（出力互換テスト用）
-
+├── docs/                                 計画表・設計記録・移行の経緯・スクリーンショット
+├── .claude/                              Claude Code の自動レビュー（pr-review）の手順と視点
+└── .github/                              CI・Dependabot・マージ通知メール
 ```
 
 ### 技術スタック
