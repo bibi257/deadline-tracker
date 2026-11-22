@@ -13,6 +13,8 @@
 //   GET  /api/digest            Discord に送る文面を作る（送らない。確認用）。?kind=morning（朝の一覧。既定）|evening（夜の再通知）|weekly（週次レビュー）
 //   POST /api/digest            今すぐ Discord に送る（手動）。?kind= は同じ
 //   GET  /api/notify-log        定時の通知が届いたか（種類ごとの最新の成功の時刻と、直近7日の失敗）
+//   GET  /api/discord/preview   Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。何も保存・投稿しない）
+//                               ?hours=48 で、続きの位置を無視して直近 N 時間分。?raw=1 で API の応答の形（欄の名前だけ）も返す
 //   GET  /api/usage             AI 使用量の取得（USAGE_TOKEN）
 //   PUT  /api/usage             AI 使用量の保存（USAGE_TOKEN）
 //
@@ -31,6 +33,7 @@ import { DIGEST_KINDS, previewDigest, previewMail, runScheduled, sendDigest, sen
 import { zonedData } from './time.js';
 import { getUsage, putUsage } from './usage.js';
 import { HttpError, readJson } from './http.js';
+import { DISCORD_SCHEMA, collect } from './discord.js';
 
 const MIN_KEY_LENGTH = 24;
 // D1 の1行の上限は 2,000,000 バイト。日本語は1文字3バイトなので、文字数ではなくバイト数で測る（余裕を残した値）
@@ -49,6 +52,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)',
   // 定時の通知が届いたかの記録（worker/src/notify.js）。kind は morning・evening・weekly・mail-morning・mail-evening、day は JST の日付
   'CREATE TABLE IF NOT EXISTS notify_log (kind TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY (kind, day))',
+  ...DISCORD_SCHEMA,
 ];
 
 const DOC_ID = 'main';
@@ -412,6 +416,25 @@ async function postDigest(env, url) {
   return json({ ok: true, sent });
 }
 
+async function getDiscordPreview(env, url) {
+  const hoursText = url.searchParams.get('hours');
+  let since = null;
+  if (hoursText !== null) {
+    const hours = Number(hoursText);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 24 * 14) throw new HttpError(400, 'hours は 1〜336 の整数にしてください');
+    since = now(env) * 1000 - hours * 3600 * 1000;
+  }
+  let r;
+  try {
+    r = await collect(env, now(env) * 1000, { since, raw: url.searchParams.get('raw') === '1' });
+  } catch (e) {
+    throw new HttpError(502, e.message);
+  }
+  if (!r.ok) throw new HttpError(400, r.reason);
+  // 続きの位置（cursors）は、この試し実行では保存しない。次の定時の実行がどこから取るかの確認用に返す
+  return json({ ok: true, count: r.messages.length, channels: r.channels, messages: r.messages, ...(r.shapes ? { shapes: r.shapes } : {}) });
+}
+
 async function route(env, request) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
@@ -432,6 +455,7 @@ async function route(env, request) {
   if (path === '/api/data' && method === 'GET') return getData(env);
   if (path === '/api/data' && method === 'PUT') return putData(env, request, url);
   if (path === '/api/snapshots' && method === 'GET') return listSnapshots(env);
+  if (path === '/api/discord/preview' && method === 'GET') return getDiscordPreview(env, url);
   if (path === '/api/notify-log' && method === 'GET') return json({ ok: true, ...(await notifyStatus(env, now(env))) });
   const m = /^\/api\/snapshots\/(\d+)$/.exec(path);
   if (m && method === 'GET') return getSnapshot(env, Number(m[1]));
