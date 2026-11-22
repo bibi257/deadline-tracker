@@ -1,5 +1,5 @@
-// 夜の再通知と週次レビュー。deadline-data-template の send_digest.sh（DIGEST_MODE=evening / weekly、DRY_RUN=1）が作った出力と、
-// 1文字まで同じになるかを確かめる。test/expected/review/*.txt は、そのスクリプトにテスト用データを読ませて作った正解
+// 夜の再通知と週次レビュー。正解（test/expected/review/*.txt）と1文字まで同じになるかを確かめる。正解は、旧環境の
+// send_digest.sh（DIGEST_MODE=evening / weekly、DRY_RUN=1）にテスト用データを読ませて作り、固定したもの（スクリプト自体は削除済み）
 // （メンションのユーザーIDとアプリの URL は、テスト用の固定値）。テンプレートには、Worker と同じ2つの規則を入れてある:
 // 自動完了の予定は件数に数えない（夜の見出し・負荷予報）、リンクは <> で囲む。
 import { test } from 'node:test';
