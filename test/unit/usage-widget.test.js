@@ -72,7 +72,9 @@ test('usage widget handles empty data, missing token, stale reset, old cache and
   assert.equal(noBarSmall, false);
   const oldSmall = payload(); oldSmall.usage.updatedAt = new Date(Date.now() - 48 * 3600000).toISOString();
   assert.match(collect(await run(oldSmall, { family: 'small' })).at(-1).text, /^⚠ /);
-  const laterToday = new Date(Date.now() + 4 * 3600000).toISOString();
+  // ウィジェットは日本時間の暦日で数える。「今日まで」は日本時間の今日のうちに切れる時刻にする（+4時間だと、日本時間の20時以降は翌日になる）
+  const toJstMidnight = 86400000 - ((Date.now() + 9 * 3600000) % 86400000);
+  const laterToday = new Date(Date.now() + Math.min(4 * 3600000, Math.floor(toJstMidnight / 2))).toISOString();
   assert.match(collect(await run(payload({ claudeCode: { loginExpiresAt: laterToday, measuredAt: new Date().toISOString() } }))).map((x) => x.text).join(' '), /今日まで/);
   const expiredHour = new Date(Date.now() - 3600000).toISOString();
   assert.match(collect(await run(payload({ claudeCode: { loginExpiresAt: expiredHour, measuredAt: new Date().toISOString() } }))).map((x) => x.text).join(' '), /期限切れ/);
