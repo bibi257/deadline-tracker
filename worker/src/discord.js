@@ -182,6 +182,8 @@ export function pairComments(list) {
   return out.map(({ _author, _ms, ...rest }) => rest);
 }
 
+const isForwardMsg = (m) => !!(m.message_reference && m.message_reference.type === FORWARD && Array.isArray(m.message_snapshots) && m.message_snapshots.length);
+
 /** 本文・添付・埋め込み・転送の中身のどれかがあるか */
 function hasText(m) {
   const snap = Array.isArray(m.message_snapshots) && m.message_snapshots[0] ? m.message_snapshots[0].message || {} : {};
@@ -233,6 +235,7 @@ export async function collect(env, nowMs, { since = null, raw = false } = {}) {
   const channelOf = {}; // 中間データのメッセージID → チャンネルID（中間データには入れない。続きの位置を決めるときだけ使う）
   let human = 0;
   let withText = 0;
+  let emptyForward = 0;
   for (const ch of cfg.channels) {
     const after = saved[ch.id] || firstAfter;
     let got, truncated;
@@ -247,6 +250,7 @@ export async function collect(env, nowMs, { since = null, raw = false } = {}) {
       if (!(m.author && m.author.bot) && !m.webhook_id) {
         human++;
         if (hasText(m)) withText++;
+        if (isForwardMsg(m) && !hasText(m)) emptyForward++;
       }
       if (raw) shapes.push(shapeOf(m));
       const it = toIntermediate(m, ch.name, cfg.servers);
@@ -263,6 +267,9 @@ export async function collect(env, nowMs, { since = null, raw = false } = {}) {
   // Message Content Intent がオフだと、本文・添付・転送の中身が空で返る（エラーにはならない）。人の投稿が1件もなければ判断しない
   if (human > 0 && withText === 0) {
     warnings.push('取得したメッセージの本文がすべて空です。開発者ポータルの Bot の設定で Message Content Intent がオンか確かめてください');
+  } else if (emptyForward > 0) {
+    // Intent がオフでも、Bot に @ メンションしたメッセージだけは本文が見える。転送はもともと中身があるので、空なら伏せられている
+    warnings.push(`中身が空の転送が${emptyForward}件あります。Message Content Intent がオンか確かめてください`);
   }
   return { ok: true, messages, cursors, channels, channelOf, warnings, ...(raw ? { shapes } : {}) };
 }

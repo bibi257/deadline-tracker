@@ -99,6 +99,7 @@ export async function getPending(env, nowSec, url) {
 }
 
 const isStr = (v) => typeof v === 'string';
+// ids は JSON から作った普通のオブジェクト。`in` だと constructor などの継承したキーも通るので、自身のキーだけを見る（Object.hasOwn）
 const realDate = (s) => DAY_KEY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 /**
@@ -125,7 +126,7 @@ export function validateResult(res, ids) {
     else {
       sm.action_needed.forEach((a, i) => {
         if (!a || !isStr(a.text) || !a.text.trim() || a.text.length > MAX_TEXT) p.push(`summary.action_needed[${i}].text は${MAX_TEXT}文字までの空でない文字列にしてください`);
-        if (!a || !isStr(a.message_id) || !(a.message_id in ids)) p.push(`summary.action_needed[${i}].message_id が、渡したメッセージのIDではありません`);
+        if (!a || !isStr(a.message_id) || !Object.hasOwn(ids, a.message_id)) p.push(`summary.action_needed[${i}].message_id が、渡したメッセージのIDではありません`);
       });
     }
   }
@@ -143,7 +144,7 @@ export function validateResult(res, ids) {
       for (const k of ['sender', 'origin_server', 'note']) {
         if (d[k] !== null && d[k] !== undefined && !(isStr(d[k]) && d[k].length <= MAX_TEXT)) p.push(`${at}.${k} は${MAX_TEXT}文字までの文字列か null にしてください`);
       }
-      if (!isStr(d.message_id) || !(d.message_id in ids)) p.push(`${at}.message_id が、渡したメッセージのIDではありません`);
+      if (!isStr(d.message_id) || !Object.hasOwn(ids, d.message_id)) p.push(`${at}.message_id が、渡したメッセージのIDではありません`);
     });
   }
   return p;

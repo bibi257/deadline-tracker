@@ -231,3 +231,13 @@ test('取得のエラーには、どのチャンネルで止まったか（表�
   assert.match(r.body.error, /^「連絡」: Bot にこのチャンネルを読む権限がありません/);
   assert.ok(!r.body.error.includes(CH)); // チャンネルID は出さない
 });
+
+test('一部だけ伏せられているとき（中身が空の転送がある）も警告を出す', async () => {
+  const list = [memo('2026-11-20 20:00', '@Bot あて（メンションしたものは見える）'), forward('2026-11-20 21:00', { text: '' })];
+  const r = await preview(makeEnv(fakeApi({ [CH]: list })));
+  assert.equal(r.body.warnings.length, 1);
+  assert.match(r.body.warnings[0], /中身が空の転送が1件/);
+  // 中身のある転送なら警告しない
+  const ok = await preview(makeEnv(fakeApi({ [CH]: [forward('2026-11-20 21:00', { text: '本文' })] })));
+  assert.deepEqual(ok.body.warnings, []);
+});

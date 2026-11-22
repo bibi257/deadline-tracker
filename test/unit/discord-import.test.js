@@ -158,3 +158,15 @@ test('架空データ: sample=1 で8ケースを渡し、期待どおりの出�
   // 架空データは本番の取り込みには使えない
   assert.equal((await call('POST', '/api/discord/import', { body: { batch: 'sample', result } })).status, 400);
 });
+
+test('import: constructor・toString などの継承したキーは、渡したメッセージIDとして通さない', async () => {
+  const { call } = makeEnv([memo('2026-11-20 20:00', 'x')]);
+  const p = await call('GET', '/api/discord/pending');
+  for (const k of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    const r = await call('POST', '/api/discord/import?dry=1', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [dl(k)]) } });
+    assert.equal(r.status, 422, k);
+  }
+  const bad = goodResult(p.body.messages);
+  bad.summary.action_needed = [{ text: 'x', message_id: 'constructor' }];
+  assert.equal((await call('POST', '/api/discord/import?dry=1', { body: { batch: p.body.batch, result: bad } })).status, 422);
+});
