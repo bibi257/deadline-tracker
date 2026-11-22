@@ -211,3 +211,23 @@ test('API: Discord 側のエラーは 502 で、トークンは応答に出さ�
   assert.match(r.body.error, /トークンが違います/);
   assert.ok(!JSON.stringify(r.body).includes('bot-token-for-test'));
 });
+
+test('Message Content Intent がオフらしいとき（人の投稿の本文・添付・転送の中身がすべて空）は警告を出す', async () => {
+  const empty = [{ ...memo('2026-11-20 20:00', ''), attachments: [] }, forward('2026-11-20 21:00', { text: '' })];
+  const r = await preview(makeEnv(fakeApi({ [CH]: empty })));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.warnings.length, 1);
+  assert.match(r.body.warnings[0], /Message Content Intent/);
+  // 本文があれば警告しない。webhook の投稿しかないときも判断しない
+  assert.deepEqual((await preview(makeEnv(fakeApi({ [CH]: [memo('2026-11-20 20:00', 'ある')] })))).body.warnings, []);
+  const hookOnly = [{ ...memo('2026-11-20 20:00', ''), webhook_id: '1' }];
+  assert.deepEqual((await preview(makeEnv(fakeApi({ [CH]: hookOnly })))).body.warnings, []);
+});
+
+test('取得のエラーには、どのチャンネルで止まったか（表示名）を付ける', async () => {
+  const env = makeEnv(fakeApi({}, { statuses: [403] }), { DISCORD_CHANNELS: `${CH}:連絡` });
+  const r = await preview(env);
+  assert.equal(r.status, 502);
+  assert.match(r.body.error, /^「連絡」: Bot にこのチャンネルを読む権限がありません/);
+  assert.ok(!r.body.error.includes(CH)); // チャンネルID は出さない
+});
