@@ -15,6 +15,8 @@
 //   GET  /api/notify-log        定時の通知が届いたか（種類ごとの最新の成功の時刻と、直近7日の失敗）
 //   GET  /api/discord/preview   Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。何も保存・投稿しない）
 //                               ?hours=48 で、続きの位置を無視して直近 N 時間分。?raw=1 で API の応答の形（欄の名前だけ）も返す
+//   GET  /api/discord/pending   取り込みのタスク向け。新しいメッセージの中間データと受付番号（DISCORD_IMPORT_TOKEN）。?sample=1 は架空データ
+//   POST /api/discord/import    取り込みのタスク向け。受付番号と AI の出力を受け取り検査する（DISCORD_IMPORT_TOKEN）。?dry=1 は検査だけ
 //   GET  /api/usage             AI 使用量の取得（USAGE_TOKEN）
 //   PUT  /api/usage             AI 使用量の保存（USAGE_TOKEN）
 //
@@ -34,6 +36,7 @@ import { zonedData } from './time.js';
 import { getUsage, putUsage } from './usage.js';
 import { HttpError, readJson } from './http.js';
 import { DISCORD_SCHEMA, collect } from './discord.js';
+import { DISCORD_IMPORT_SCHEMA, getPending, postImport } from './discord-import.js';
 
 const MIN_KEY_LENGTH = 24;
 // D1 の1行の上限は 2,000,000 バイト。日本語は1文字3バイトなので、文字数ではなくバイト数で測る（余裕を残した値）
@@ -53,6 +56,7 @@ const SCHEMA = [
   // 定時の通知が届いたかの記録（worker/src/notify.js）。kind は morning・evening・weekly・mail-morning・mail-evening、day は JST の日付
   'CREATE TABLE IF NOT EXISTS notify_log (kind TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY (kind, day))',
   ...DISCORD_SCHEMA,
+  ...DISCORD_IMPORT_SCHEMA,
 ];
 
 const DOC_ID = 'main';
@@ -122,14 +126,17 @@ async function sameSecret(given, expected) {
   return safeEqual(await sha256Hex(given), await sha256Hex(expected));
 }
 
+// 鍵ごとに失敗の数を分けて数える（別の鍵の失敗で、アプリが止まらないように）
+const AUTH_PREFIX = { APP_KEY: 'auth:', USAGE_TOKEN: 'auth:usage:', DISCORD_IMPORT_TOKEN: 'auth:discord:' };
+
 async function authorize(env, request, secretName = 'APP_KEY') {
   // ダッシュボードに貼ったキーの前後に空白や改行が混ざっても通るようにする
   const appKey = secret(env, secretName);
   if (!appKey) {
     throw new HttpError(503, `アクセスキー（${secretName}）が未設定か短すぎます（${MIN_KEY_LENGTH}文字以上）`);
   }
-  if (secretName === 'USAGE_TOKEN' && appKey === secret(env, 'APP_KEY')) throw new HttpError(503, 'USAGE_TOKEN は APP_KEY と別の値にしてください');
-  const ipKey = `${secretName === 'USAGE_TOKEN' ? 'auth:usage:' : 'auth:'}${await sha256Hex(clientIp(request))}`;
+  if (secretName !== 'APP_KEY' && appKey === secret(env, 'APP_KEY')) throw new HttpError(503, `${secretName} は APP_KEY と別の値にしてください`);
+  const ipKey = `${AUTH_PREFIX[secretName] || 'auth:'}${await sha256Hex(clientIp(request))}`;
   const row = await env.DB.prepare('SELECT n, until FROM limits WHERE k = ?').bind(ipKey).first();
   if (row && row.until > now(env) && row.n >= AUTH_MISS_MAX) {
     throw new HttpError(429, '認証の失敗が続いたため、しばらく使えません。10分ほど待ってください');
@@ -441,6 +448,16 @@ async function route(env, request) {
   const method = request.method;
   if (path === '/api/health' && method === 'GET') return json({ ok: true });
 
+  // Discord 取り込みのタスク（AI 処理）とのやり取りは、取り込み専用の鍵だけで通す（APP_KEY では通さない）
+  if (path === '/api/discord/pending' && method === 'GET') {
+    await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
+    return json(await getPending(env, now(env), url));
+  }
+  if (path === '/api/discord/import' && method === 'POST') {
+    await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
+    const r = await postImport(env, now(env), url, await readJson(request, 200_000));
+    return json(r, r.valid === false ? 422 : 200); // 形が合わないときは 422（タスクは problems を見て1回だけ作り直す）
+  }
   const usageRoute = path === '/api/usage' && ['GET', 'PUT'].includes(method);
   await authorize(env, request, usageRoute ? 'USAGE_TOKEN' : 'APP_KEY');
   if (path === '/api/usage' && method === 'GET') return getUsage(env, json);
