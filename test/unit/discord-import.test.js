@@ -23,7 +23,14 @@ const memo = (jst, text, seq = 0) => ({ id: idAt(jst, seq), type: 0, author: { i
 
 function makeEnv(list, extra = {}) {
   const clock = { t: NOW / 1000 };
-  const fetchFn = async (url) => {
+  const posts = [];
+  const hook = { fail: false };
+  const fetchFn = async (url, init) => {
+    if (String(url).includes('/api/webhooks/')) {
+      if (hook.fail) return new Response(null, { status: 403 });
+      posts.push(JSON.parse(init.body));
+      return new Response(null, { status: 204 });
+    }
     const m = /after=(\d+)&limit=(\d+)/.exec(String(url));
     const out = list.filter((x) => BigInt(x.id) > BigInt(m[1])).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)).slice(0, Number(m[2]));
     return new Response(JSON.stringify(out.reverse()), { status: 200 });
@@ -38,7 +45,7 @@ function makeEnv(list, extra = {}) {
     }), env);
     return { status: res.status, body: await res.json() };
   };
-  return { env, clock, call };
+  return { env, clock, call, posts, hook };
 }
 
 /** 渡したメッセージに対する、形の正しい出力 */
@@ -49,7 +56,7 @@ const goodResult = (messages, deadlines = []) => ({
 });
 const dl = (message_id, extra = {}) => ({
   title: '書類を出す', due_date: '2026-11-30', due_time: null, sender: '山田さん', origin_server: null,
-  evidence: '月末までに書類', confidence: 'low', note: '月末まで', message_id, ...extra,
+  evidence: '月末までに書類', confidence: 'low', note: '月末まで', category: '課題', message_id, ...extra,
 });
 
 test('鍵: pending と import は取り込み専用の鍵だけで通る。APP_KEY では通らず、同じ値の設定は拒否する', async () => {
@@ -84,13 +91,14 @@ test('import: 正しい出力は検査を通り、追加予定の項目を返す
   assert.equal(r.status, 200);
   assert.equal(r.body.valid, true);
   const it = r.body.wouldAdd[0];
-  assert.equal(it.due, '2026-11-30T17:00:00+09:00');
+  assert.equal(it.due, '2026-11-30T08:00:00.000Z');
+  assert.equal(it.cat, '課題');
   assert.equal(it.allDay, false);
   assert.equal(it.unverified, true);
   assert.equal(it.src, 'discord-ai');
   assert.equal(it.dmid, mid); // 転送でない（元メッセージIDがない）ので、転送用チャンネル上のID
-  // dry=1 でなければ、まだ使えない（フェーズ4）
-  assert.equal((await call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: goodResult(p.body.messages) } })).status, 501);
+  // webhook が未設定なら本番の取り込みはしない
+  assert.equal((await call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: goodResult(p.body.messages) } })).status, 400);
 });
 
 test('import: 形が違う・渡していないメッセージID・長すぎる値は 422 で、問題をすべて並べる', async () => {
@@ -169,4 +177,120 @@ test('import: constructor・toString などの継承したキーは、渡した�
   const bad = goodResult(p.body.messages);
   bad.summary.action_needed = [{ text: 'x', message_id: 'constructor' }];
   assert.equal((await call('POST', '/api/discord/import?dry=1', { body: { batch: p.body.batch, result: bad } })).status, 422);
+});
+
+
+const HOOK = 'https://discord.com/api/webhooks/123456/SECRET-TOKEN-xyz';
+const baseData = (extra = {}) => ({ items: [{ id: 'a1', title: '既存', due: '2026-12-01T14:59:00.000Z', cat: '仕事', done: false }], categories: ['仕事', '課題', 'その他'], ...extra });
+
+/** アプリの保存と同じ API で締切データを入れておく */
+async function seed(env, data) {
+  await worker.fetch(new Request('https://x.test/api/health'), env);
+  const r = await worker.fetch(new Request('https://x.test/api/data', {
+    method: 'PUT', headers: { Authorization: `Bearer ${KEY}`, 'If-Match': '0', 'CF-Connecting-IP': '9.9.9.9' }, body: JSON.stringify(data),
+  }), env);
+  assert.equal(r.status, 201);
+}
+const readDoc = async (env) => JSON.parse((await env.DB.prepare("SELECT json FROM docs WHERE id = 'main'").first()).json);
+const cursorOf = async (env) => (await env.DB.prepare('SELECT last_id FROM discord_cursor WHERE channel = ?').bind(CH).first('last_id'));
+
+test('取り込み: 振り返りを投稿し、締切を未確認で足し、続きの位置を進める。2回目は重複を足さない', async () => {
+  const msg = memo('2026-11-20 20:00', '月末までに書類');
+  const t = makeEnv([msg], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  const p = await t.call('GET', '/api/discord/pending');
+  assert.deepEqual(p.body.categories, ['仕事', '課題', 'その他']);
+  const result = goodResult(p.body.messages, [dl(msg.id), dl(msg.id, { title: '2件目', due_date: '2026-12-02' })]);
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.added, 2); // 1つのメッセージから2件作ったものは、どちらも足す
+  const doc = await readDoc(t.env);
+  assert.equal(doc.items.length, 3);
+  assert.equal(doc.items[0].title, '既存'); // 既存は書き換えない
+  const it = doc.items[1];
+  assert.equal(it.unverified, true);
+  assert.equal(it.src, 'discord-ai');
+  assert.equal(it.dmid, msg.id);
+  assert.equal(it.allDay, true);
+  assert.match(it.memo, /根拠：月末までに書類/);
+  assert.equal(await cursorOf(t.env), msg.id);
+  assert.equal(t.posts.length, 1);
+  assert.match(t.posts[0].content, /振り返り/);
+  assert.match(t.posts[0].content, /\*\*2件\*\* 追加/);
+  assert.deepEqual(t.posts[0].allowed_mentions, { parse: [] });
+  // 同じ受付番号はもう使えない
+  assert.equal((await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result } })).status, 409);
+  // 同じ範囲をもう一度（続きの位置を戻して）取り込んでも、同じ元メッセージの締切は足さない
+  await t.env.DB.prepare('DELETE FROM discord_cursor').run();
+  const p2 = await t.call('GET', '/api/discord/pending');
+  const r2 = await t.call('POST', '/api/discord/import', { body: { batch: p2.body.batch, result } });
+  assert.equal(r2.body.added, 0);
+  assert.equal(r2.body.skipped, 2);
+  assert.equal((await readDoc(t.env)).items.length, 3);
+});
+
+test('取り込み: 投稿に失敗したら、締切データも続きの位置も変えない。次の回は取り直せる', async () => {
+  const msg = memo('2026-11-20 20:00', 'x');
+  const t = makeEnv([msg], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  t.hook.fail = true;
+  const p = await t.call('GET', '/api/discord/pending');
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [dl(msg.id)]) } });
+  assert.equal(r.status, 502);
+  assert.equal((await readDoc(t.env)).items.length, 1);
+  assert.equal(await cursorOf(t.env), null);
+  t.hook.fail = false;
+  const p2 = await t.call('GET', '/api/discord/pending');
+  assert.equal(p2.body.count, 1);
+  assert.equal((await t.call('POST', '/api/discord/import', { body: { batch: p2.body.batch, result: goodResult(p2.body.messages, [dl(msg.id)]) } })).body.added, 1);
+});
+
+test('取り込み: ごみ箱にある・削除の記録（dcDropped）にある元メッセージの締切は足さない', async () => {
+  const a = memo('2026-11-20 20:00', 'a');
+  const b = memo('2026-11-20 20:01', 'b');
+  const t = makeEnv([a, b], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData({ trash: [{ id: 'z', title: '消した', due: '2026-12-01T14:59:00.000Z', dmid: a.id }] }));
+  const p = await t.call('GET', '/api/discord/pending');
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [dl(a.id), dl(b.id)]) } });
+  assert.equal(r.body.added, 1);
+  assert.equal((await readDoc(t.env)).items.at(-1).dmid, b.id);
+});
+
+test('取り込み: 0件の日は「本日の転送はありません」とだけ投稿する', async () => {
+  const t = makeEnv([], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  const p = await t.call('GET', '/api/discord/pending');
+  assert.equal(p.body.count, 0);
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: { date: '2026-11-20', summary: { highlights: [], action_needed: [], info_only: [] }, deadlines: [] } } });
+  assert.equal(r.status, 200);
+  assert.equal(t.posts.length, 1);
+  assert.match(t.posts[0].content, /本日の転送はありません/);
+  assert.match(t.posts[0].content, /11\/20（金）/);
+});
+
+test('取り込み: カテゴリーは一覧にあるものだけ。長い振り返りは2000文字以内に分けて投稿する', async () => {
+  const msg = memo('2026-11-20 20:00', 'x');
+  const t = makeEnv([msg], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  const p = await t.call('GET', '/api/discord/pending');
+  const bad = await t.call('POST', '/api/discord/import?dry=1', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [dl(msg.id, { category: '提出物' })]) } });
+  assert.equal(bad.status, 422);
+  assert.match(bad.body.problems.join(), /category/);
+  const long = goodResult(p.body.messages);
+  long.summary.highlights = Array.from({ length: 20 }, (_, i) => `${i}`.padEnd(290, 'あ'));
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: long } });
+  assert.equal(r.status, 200);
+  assert.ok(t.posts.length >= 3);
+  assert.ok(t.posts.every((x) => Array.from(x.content).length <= 2000));
+  assert.match(t.posts.at(-1).content, /0件/);
+});
+
+test('保存の検査: 取り込みで足す項目の欄は、アプリから保存しても通る。型が違えば 400', async () => {
+  const t = makeEnv([]);
+  await seed(t.env, baseData({ items: [{ id: 'd1', title: 'AI', due: '2026-12-01T14:59:00.000Z', src: 'discord-ai', unverified: true, dmid: '1', ev: 'x', conf: 'low', addedAt: '2026-11-20T00:00:00.000Z' }] }));
+  const put = (items) => worker.fetch(new Request('https://x.test/api/data', {
+    method: 'PUT', headers: { Authorization: `Bearer ${KEY}`, 'If-Match': '1', 'CF-Connecting-IP': '9.9.9.9' }, body: JSON.stringify(baseData({ items })),
+  }), t.env);
+  assert.equal((await put([{ id: 'd1', title: 'AI', due: '2026-12-01T14:59:00.000Z', unverified: 'yes' }])).status, 400);
+  assert.equal((await put([{ id: 'd1', title: 'AI', due: '2026-12-01T14:59:00.000Z', dmid: 5 }])).status, 400);
 });

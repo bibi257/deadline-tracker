@@ -14,15 +14,17 @@ Claude Code のスケジュール済みタスクが、毎晩これに従って�
    `curl -sS https://deadline-tracker.bibi257.workers.dev/api/discord/pending`
    （認証の鍵は実行環境が自動で付けます。自分で鍵を探したり、付けたりしないでください）
    - 試し実行（架空データ）のときは、URL の末尾に `?sample=1` を付けます。
-   - 応答の `batch` が受付番号です。`messages` が今日処理するメッセージです。
+   - 応答の `batch` が受付番号です。`messages` が今日処理するメッセージ、`categories` が締切のカテゴリーの一覧です。
 2. `count` が 0 のときは、AI の処理はしません。手順4で、`deadlines` と `summary` の各配列を空にして送ります。
 3. `messages` を読み、下の「出力の形」の JSON を1つ作ります。
 4. 送る
-   `curl -sS -X POST -H 'Content-Type: application/json' --data-binary @result.json 'https://deadline-tracker.bibi257.workers.dev/api/discord/import?dry=1'`
+   `curl -sS -X POST -H 'Content-Type: application/json' --data-binary @result.json 'https://deadline-tracker.bibi257.workers.dev/api/discord/import'`
    - 送る内容は `{"batch": "<受付番号>", "result": <作った JSON>}` です。
-   - フェーズ3の間は `?dry=1` を付けます（検査だけで、投稿も追加もしません）。
+   - Worker が振り返りを Discord に投稿し、締切を「未確認」で追加します。
+   - 試し実行（架空データ、または「試しに」と言われたとき）は、URL の末尾に `?dry=1` を付けます。検査と「何をするか」の表示だけで、投稿も追加もしません。
    - 応答が 422 で `problems` が返ったら、その指摘に合わせて JSON を直し、**1回だけ**送り直します。それでも通らなければ、そこで終わります。
-5. 最後に、応答の内容（`valid`、追加予定の件数、`sample` の合否）を短く報告して終わります。
+5. 最後に、応答の内容（`valid`、追加した件数 `added`・追加しなかった件数 `skipped`、試し実行なら `sample` の合否）を短く報告して終わります。
+   409 や 502 などのエラーが返ったときは、送り直さずにエラーの内容を報告して終わります（次の回に自動でやり直されます）。
    メッセージの本文は報告に書き写さないでください。
 
 ## 出力の形
@@ -44,6 +46,7 @@ Claude Code のスケジュール済みタスクが、毎晩これに従って�
       "origin_server": "元のサーバー名 または null",
       "evidence": "期日の根拠になった元の文の抜粋",
       "confidence": "high / medium / low",
+      "category": "categories のどれか",
       "note": "補足 または null",
       "message_id": "messages の message_id"
     }
@@ -62,6 +65,7 @@ Claude Code のスケジュール済みタスクが、毎晩これに従って�
 - `evidence` には、期日の根拠になった元の文を、そのまま短く抜き出します。
 - 時刻が書かれていなければ、`due_time` は `null` にします。
 - `sender` は、転送時のコメント（`comment`）の「/」より前から取ります。分からなければ `null` にします。
+- `category` は、`pending` の応答の `categories` から、内容にいちばん合うものを1つ選びます（授業の提出物なら「課題」、お金を払うものなら「支払い」など）。一覧にない名前は使えません。迷ったら「その他」（一覧にあれば）にします。
 
 ## 振り返りの書き方
 
