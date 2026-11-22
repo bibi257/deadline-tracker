@@ -17,6 +17,8 @@ import { dateStr, jstDow, timeStr } from './time.js';
 export const DISCORD_IMPORT_SCHEMA = [
   // 受付番号ごとに、渡したメッセージ（ID と元メッセージID）と、取り込みが成功したら進める続きの位置を持つ
   'CREATE TABLE IF NOT EXISTS discord_batch (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, status TEXT NOT NULL, ids TEXT NOT NULL, cursors TEXT NOT NULL)',
+  // 振り返りを投稿し終えたメッセージ。締切の追加だけが失敗して次の回にやり直すとき、同じ振り返りを二度投稿しないために使う
+  'CREATE TABLE IF NOT EXISTS discord_reviewed (message_id TEXT PRIMARY KEY, at INTEGER NOT NULL)',
 ];
 
 export const BATCH_TTL = 6 * 3600; // 受付番号の有効期間（秒）
@@ -273,7 +275,8 @@ export function checkSample(res) {
  *   2. 振り返りを投稿する（ここで失敗したら、締切データも続きの位置も変えない）
  *   3. 締切を足す（取り込み済みの元メッセージは除く。版が衝突したら読み直す）
  *   4. 続きの位置を進め、受付番号を「済み」にする
- * 3 や 4 で失敗しても、次の回に同じメッセージを読み直すだけ（重複は 3 で除かれる）
+ * 3 や 4 で失敗しても、次の回に同じメッセージを読み直すだけ（重複は 3 で除かれる）。
+ * 振り返りを投稿したメッセージは discord_reviewed に記録し、読み直したときは振り返りを投稿し直さず、短い知らせだけにする
  */
 export async function postImport(env, nowSec, url, body, deps = {}) {
   const dry = url.searchParams.get('dry') === '1';
@@ -320,12 +323,29 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
     throw new HttpError(status, msg);
   };
   const fresh = doc ? newOnly(items, doc) : items;
-  const text = buildReview(body.result, { date: body.result.date, added: fresh.length, skipped: items.length - fresh.length, count });
+  // 前の回に振り返りだけ投稿して締切の追加が失敗したメッセージは、振り返りを投稿し直さない（全部が投稿済みのときだけ省く）
+  const msgIds = Object.keys(ids);
+  let already = 0;
+  for (let i = 0; i < msgIds.length; i += 50) {
+    const part = msgIds.slice(i, i + 50);
+    const { results } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM discord_reviewed WHERE message_id IN (${part.map(() => '?').join(',')})`).bind(...part).all();
+    already += results[0].n;
+  }
+  const reposting = count > 0 && already === msgIds.length;
+  const text = reposting
+    ? `🔁 前の回に追加できなかった締切を、もう一度追加します（${fresh.length}件・未確認）`
+    : buildReview(body.result, { date: body.result.date, added: fresh.length, skipped: items.length - fresh.length, count });
   let posted;
   try {
     posted = await postDiscord(cfg.webhook, splitLines(text).map((c) => ({ content: c, allowed_mentions: { parse: [] } })), opts);
   } catch (e) {
     return fail(502, e.message, null); // webhook に届かないので、知らせる手段もない（タスクの報告で分かる）
+  }
+  if (msgIds.length) {
+    await env.DB.batch([
+      ...msgIds.map((m) => env.DB.prepare('INSERT OR IGNORE INTO discord_reviewed (message_id, at) VALUES (?, ?)').bind(m, nowSec)),
+      env.DB.prepare('DELETE FROM discord_reviewed WHERE at < ?').bind(nowSec - 30 * 86400),
+    ]);
   }
   let added = [];
   if (items.length) {
@@ -337,5 +357,5 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
   }
   await saveCursors(env, JSON.parse(row.cursors), nowSec);
   await env.DB.prepare("UPDATE discord_batch SET status = 'done' WHERE id = ?").bind(body.batch).run();
-  return { ok: true, valid: true, posted, added: added.length, skipped: items.length - added.length };
+  return { ok: true, valid: true, posted, reposting, added: added.length, skipped: items.length - added.length };
 }

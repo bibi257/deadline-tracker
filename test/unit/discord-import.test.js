@@ -294,3 +294,25 @@ test('保存の検査: 取り込みで足す項目の欄は、アプリから保
   assert.equal((await put([{ id: 'd1', title: 'AI', due: '2026-12-01T14:59:00.000Z', unverified: 'yes' }])).status, 400);
   assert.equal((await put([{ id: 'd1', title: 'AI', due: '2026-12-01T14:59:00.000Z', dmid: 5 }])).status, 400);
 });
+
+test('取り込み: 締切の追加だけ失敗したとき、次の回は振り返りを投稿し直さず、短い知らせにして締切を足す', async () => {
+  const msg = memo('2026-11-20 20:00', '月末までに書類');
+  const t = makeEnv([msg], { DISCORD_WEBHOOK_URL: HOOK });
+  await worker.fetch(new Request('https://x.test/api/health'), t.env); // 締切データがない → 追加が失敗する
+  const p = await t.call('GET', '/api/discord/pending');
+  const result = goodResult(p.body.messages, [dl(msg.id, { category: 'その他' })]);
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result } });
+  assert.equal(r.status, 409);
+  assert.equal(t.posts.length, 2); // 振り返り ＋ 失敗の知らせ
+  assert.match(t.posts[1].content, /失敗/);
+  assert.equal(await cursorOf(t.env), null);
+  await seed(t.env, baseData());
+  const p2 = await t.call('GET', '/api/discord/pending');
+  const r2 = await t.call('POST', '/api/discord/import', { body: { batch: p2.body.batch, result: goodResult(p2.body.messages, [dl(msg.id)]) } });
+  assert.equal(r2.status, 200);
+  assert.equal(r2.body.reposting, true);
+  assert.equal(r2.body.added, 1);
+  assert.equal(t.posts.length, 3);
+  assert.match(t.posts[2].content, /もう一度追加します（1件/);
+  assert.doesNotMatch(t.posts[2].content, /振り返り/);
+});
