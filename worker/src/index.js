@@ -432,7 +432,7 @@ async function getDiscordPreview(env, url) {
   }
   if (!r.ok) throw new HttpError(400, r.reason);
   // 続きの位置（cursors）は、この試し実行では保存しない。次の定時の実行がどこから取るかの確認用に返す
-  return json({ ok: true, count: r.messages.length, channels: r.channels, messages: r.messages, ...(r.shapes ? { shapes: r.shapes } : {}) });
+  return json({ ok: true, count: r.messages.length, channels: r.channels, warnings: r.warnings, messages: r.messages, ...(r.shapes ? { shapes: r.shapes } : {}) });
 }
 
 async function route(env, request) {

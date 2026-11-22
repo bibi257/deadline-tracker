@@ -182,6 +182,13 @@ export function pairComments(list) {
   return out.map(({ _author, _ms, ...rest }) => rest);
 }
 
+/** 本文・添付・埋め込み・転送の中身のどれかがあるか */
+function hasText(m) {
+  const snap = Array.isArray(m.message_snapshots) && m.message_snapshots[0] ? m.message_snapshots[0].message || {} : {};
+  const any = (o) => !!(o && (o.content || (Array.isArray(o.attachments) && o.attachments.length) || (Array.isArray(o.embeds) && o.embeds.length)));
+  return any(m) || any(snap);
+}
+
 /** API が返した形のうち、値を除いた「どの欄があるか」だけ（転送の形を実際の応答で確かめるため。本文は返さない） */
 export function shapeOf(msg) {
   const keys = (o) => (o && typeof o === 'object' ? Object.keys(o).sort() : null);
@@ -223,12 +230,23 @@ export async function collect(env, nowMs, { since = null, raw = false } = {}) {
   const shapes = [];
   const cursors = {};
   const channels = [];
+  let human = 0;
+  let withText = 0;
   for (const ch of cfg.channels) {
     const after = saved[ch.id] || firstAfter;
-    const { messages: got, truncated } = await fetchChannel(ch.id, after, opts);
+    let got, truncated;
+    try {
+      ({ messages: got, truncated } = await fetchChannel(ch.id, after, opts));
+    } catch (e) {
+      throw new Error(`「${ch.name}」: ${e.message}`); // どのチャンネルで止まったか分かるように（ID ではなく表示名）
+    }
     if (got.length) cursors[ch.id] = got[got.length - 1].id;
     const items = [];
     for (const m of got) {
+      if (!(m.author && m.author.bot) && !m.webhook_id) {
+        human++;
+        if (hasText(m)) withText++;
+      }
       if (raw) shapes.push(shapeOf(m));
       const it = toIntermediate(m, ch.name, cfg.servers);
       if (it) items.push(it);
@@ -239,5 +257,10 @@ export async function collect(env, nowMs, { since = null, raw = false } = {}) {
   }
   // 中間データはチャンネルをまたいで、転送した順（ID 順）にそろえる
   messages.sort((a, b) => cmpId(a.message_id, b.message_id));
-  return { ok: true, messages, cursors, channels, ...(raw ? { shapes } : {}) };
+  const warnings = [];
+  // Message Content Intent がオフだと、本文・添付・転送の中身が空で返る（エラーにはならない）。人の投稿が1件もなければ判断しない
+  if (human > 0 && withText === 0) {
+    warnings.push('取得したメッセージの本文がすべて空です。開発者ポータルの Bot の設定で Message Content Intent がオンか確かめてください');
+  }
+  return { ok: true, messages, cursors, channels, warnings, ...(raw ? { shapes } : {}) };
 }
