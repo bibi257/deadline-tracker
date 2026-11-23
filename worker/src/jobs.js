@@ -1,11 +1,12 @@
 // 定時の処理（Cron Triggers）と、手動で試すための入口。
 import { buildDigest, discordBodies, postDiscord } from './digest.js';
 import { buildEvening, buildWeekly } from './review.js';
-import { jstDow, zonedData } from './time.js';
+import { dateStr, jstDow, timeStr, zonedData } from './time.js';
 import { buildFeed } from './feed.js';
 import { gmailConfig, sendGmail, subjectFor, targetDate, buildMailBody } from './mail.js';
 import { runMaintenance } from './maintenance.js';
 import { failureNote, recentFailures, withNotifyLog } from './notify.js';
+import { lastImportAt } from './discord-import.js';
 
 export const CRON_DIGEST = '47 21 * * *'; // 毎朝 6:47（JST）。Cron は UTC で書く
 // 無料プランの Cron Triggers はアカウント全体で5本まで。時刻を3本にまとめ、1本で複数の仕事をする
@@ -84,6 +85,27 @@ export async function sendDigest(env, nowMs, kind = 'morning', loaded, note = nu
   return postDiscord(cfg.webhook, bodies, sendOpts(env));
 }
 
+// Discord 転送の取り込み（docs/DISCORD-IMPORT.md）は、毎晩 Claude Code のスケジュール済みタスクが行う（時刻は DISCORD-IMPORT.md の「定期実行と運用」）。
+// タスクが動かなかった・途中で失敗し続けていること（プランの上限・環境の変更・タスクの停止など）は、タスク自身では知らせられないので、朝の一覧で知らせる
+// 最後に成功した取り込み（の受付の時刻）からこれ以上たったら知らせる。毎晩1回なので、ふつうは1回抜けたら翌朝に気づく。
+// ただし起点は受付の時刻なので、開始が朝の一覧の 30 時間前（0:47）より遅れた回のあとは、知らせが1日遅れることがある
+export const IMPORT_STALE_SEC = 30 * 3600;
+
+/** 取り込みが止まっていれば、朝の一覧に添える1行（文字列）。止まっていない・取り込みを使っていない・確かめられなかったときは null */
+export async function importStaleNote(env, nowSec) {
+  let at;
+  try {
+    at = await lastImportAt(env);
+  } catch (e) {
+    console.error('Discord の取り込みの記録を読めませんでした', e.message); // 朝の一覧は止めない
+    return null;
+  }
+  if (!at || nowSec - at <= IMPORT_STALE_SEC) return null;
+  const ms = at * 1000;
+  const [, m, d] = dateStr(ms).split('-').map(Number);
+  return `⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：${m}/${d} ${timeStr(ms)} の回）。スケジュール済みタスクの実行履歴を確認してください`;
+}
+
 /** Cron の通知を、届いたかの記録（notify_log）をつけて送る。Discord には、直近7日で届かなかった通知を末尾に添える */
 function notified(env, kind, nowSec, send) {
   return withNotifyLog(env, kind, nowSec, async () => send(failureNote(await recentFailures(env, nowSec, kind))));
@@ -152,7 +174,12 @@ async function runAll(jobs) {
 /** Cron から呼ばれる。cron は発火した式 */
 export async function runScheduled(cron, env, nowSec) {
   const nowMs = nowSec * 1000;
-  if (cron === CRON_DIGEST) return { digest: await notified(env, 'morning', nowSec, (note) => sendDigest(env, nowMs, 'morning', undefined, note)) };
+  if (cron === CRON_DIGEST) {
+    // 朝の一覧の末尾には、届かなかった通知の1行に加えて、Discord の取り込みが止まっていることの1行も添える
+    const importNote = await importStaleNote(env, nowSec);
+    const withImportNote = (failedNote) => [failedNote, importNote].filter(Boolean).join('\n') || null;
+    return { digest: await notified(env, 'morning', nowSec, (failedNote) => sendDigest(env, nowMs, 'morning', undefined, withImportNote(failedNote))) };
+  }
   if (cron === CRON_MAIL_EVENING) {
     // 日曜(JST)は週次レビュー、それ以外は夜の再通知
     // 締切データは1回だけ読み、メールと夜の通知で共有する（D1 の読み込みと JSON の解析を、1回の実行で2回しないため）。

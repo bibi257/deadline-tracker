@@ -104,11 +104,26 @@ export async function getPending(env, nowSec, url, loadDoc = async () => null) {
   // 新しい受付番号を出したら、古い受付番号は使えなくする（同じメッセージを二重に取り込まないように）
   await env.DB.batch([
     env.DB.prepare("UPDATE discord_batch SET status = 'superseded' WHERE status = 'pending'"),
-    env.DB.prepare('DELETE FROM discord_batch WHERE created_at < ?').bind(nowSec - 30 * 86400), // 古い記録は30日で消す
+    // 古い記録は30日で消す。ただし最後に成功した1件は残す（朝の一覧が「最後の成功」を読むため。成功しない日が続いても消えないように）
+    env.DB.prepare("DELETE FROM discord_batch WHERE created_at < ? AND id NOT IN (SELECT id FROM discord_batch WHERE status = 'done' ORDER BY created_at DESC LIMIT 1)").bind(nowSec - 30 * 86400),
     env.DB.prepare("INSERT INTO discord_batch (id, created_at, status, ids, cursors) VALUES (?, ?, 'pending', ?, ?)")
       .bind(batch, nowSec, JSON.stringify(ids), JSON.stringify(cursors)),
   ]);
   return { ok: true, batch, ...runDate(nowSec * 1000), categories, count: picked.length, more, messages: picked, warnings: r.warnings };
+}
+
+/**
+ * 最後に成功した取り込みの受付の時刻（epoch 秒。pending で受付番号を作った時刻で、毎晩の実行の開始とほぼ同じ）。
+ * 取り込みを使っていない（DISCORD_CHANNELS が未設定）・成功の記録が無いときは null。朝の一覧が、取り込みが止まっていないかを見るのに使う
+ */
+export async function lastImportAt(env) {
+  if (!isStr(env.DISCORD_CHANNELS) || !env.DISCORD_CHANNELS.trim()) return null;
+  try {
+    return (await env.DB.prepare("SELECT MAX(created_at) AS at FROM discord_batch WHERE status = 'done'").first('at')) ?? null;
+  } catch (e) {
+    if (/no such table/i.test(String(e && e.message))) return null; // 表がまだ無い（取り込みを一度も使っていない）
+    throw e;
+  }
 }
 
 const isStr = (v) => typeof v === 'string';
