@@ -1456,14 +1456,21 @@ function saveAsTemplate(it){
 /* 削除は完全に消さずゴミ箱へ移す。トーストの「元に戻す」は直前の1件だけの最速手段、
    ゴミ箱は30日以内ならいつでも設定タブから戻せる */
 var lastDeleted=null;
-/* 削除を元に戻したときに、削除の記録（dcDropped）も削除の前に戻す。rec はその削除のときの {added, evicted}。
+/* 削除を元に戻したときに、削除の記録（dcDropped）も削除の前に戻す。rec は、ゴミ箱の項目に残した {added, evicted}。
    1つのメッセージから複数の締切ができるので、同じ元メッセージの別の項目がまだゴミ箱にあれば、記録は残し、
    「戻すときに取り消す役目」をその項目へ引き継ぐ（どの順番で戻しても、最後の1件を戻したときに削除の前の記録へ戻る）。
+   引き継ぎ先がすでに役目を持っていれば（同期などで途中に記録が消え、2回とも足した場合）、捨てた記録は両方を持たせる。
    渡した項目自身は、ゴミ箱から外したあとでも前でも数えない（id で除く） */
-function undoDcDrop(it, rec){
+function undoDcDropWithTrash(it, rec){
   if(!rec || !rec.added || !it || !it.dmid) return;
   var other=db.trash.filter(function(t){ return t.item && t.item.id!==it.id && t.item.dmid===it.dmid; })[0];
-  if(other){ other.dcDropAdded=true; other.dcDropEvicted=rec.evicted||undefined; return; }
+  if(other){
+    var kept=other.dcDropAdded && Array.isArray(other.dcDropEvicted) ? other.dcDropEvicted : [];
+    var moved=kept.concat(Array.isArray(rec.evicted)?rec.evicted:[]);
+    other.dcDropAdded=true;
+    other.dcDropEvicted=moved.length?moved:undefined;
+    return;
+  }
   db.dcDropped=dcDropUndo(db.dcDropped,it,rec);
 }
 function deleteItem(it){
@@ -1479,9 +1486,8 @@ function deleteItem(it){
   // Discord から AI が足した項目は、元メッセージID（dmid）を記録し、次の取り込みで同じ締切を足さないようにする（ゴミ箱から消えたあとも効く）
   var dcDrop=dcDropAdd(db.dcDropped,lastDeleted.item);
   db.dcDropped=dcDrop.list;
-  lastDeleted.dcDropAdded=dcDrop.added;
-  lastDeleted.dcDropEvicted=dcDrop.evicted;
-  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted||undefined});
+  // 取り消すための情報（足したか・捨てた記録）は、ゴミ箱の項目だけに持たせる（別の項目から引き継ぐときも、そこを書き換える）
+  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted.length?dcDrop.evicted:undefined});
   if(db.trash.length>30) db.trash.shift(); // 上限を超えたら最も古いものから消える
   save(); render();
   playSfx(techoStyle()?"crumple":"remove"); // 手帳風：紙を丸める「くしゃっ」
@@ -1493,11 +1499,12 @@ function undoDelete(){
   var pos=Math.min(lastDeleted.index, db.items.length);
   db.items.splice(pos,0,lastDeleted.item);
   db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,lastDeleted.item,lastDeleted.wcExclusionAddedDue,lastDeleted.wcExclusionPrev);
-  // ゴミ箱に入れた直後の同一項目も取り除く(id一致・末尾付近を優先して探す)
+  // ゴミ箱に入れた直後の同一項目も取り除く(id一致・末尾付近を優先して探す)。削除の記録は、その項目に残した情報で戻す
+  var dcRec=null;
   for(var i=db.trash.length-1;i>=0;i--){
-    if(db.trash[i].item.id===lastDeleted.item.id){ db.trash.splice(i,1); break; }
+    if(db.trash[i].item.id===lastDeleted.item.id){ dcRec={added:db.trash[i].dcDropAdded, evicted:db.trash[i].dcDropEvicted}; db.trash.splice(i,1); break; }
   }
-  undoDcDrop(lastDeleted.item,{added:lastDeleted.dcDropAdded, evicted:lastDeleted.dcDropEvicted});
+  undoDcDropWithTrash(lastDeleted.item,dcRec);
   var restored=lastDeleted.item.title;
   lastDeleted=null;
   save(); render();
@@ -1538,7 +1545,7 @@ function restoreFromTrash(trashId){
   if(db.items.some(function(x){ return x.id===entry.item.id; })){
     db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
     db.trash.splice(idx,1);
-    undoDcDrop(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
+    undoDcDropWithTrash(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
     toast("同じ締切が既に一覧にあるため、復元しませんでした");
     save(); render();
     return;
@@ -1546,7 +1553,7 @@ function restoreFromTrash(trashId){
   db.items.push(entry.item);
   db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
   db.trash.splice(idx,1);
-  undoDcDrop(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
+  undoDcDropWithTrash(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
   save(); render();
   if(techoStyle()) playSfx("unfold"); // 手帳風：紙を広げる「かさっ」
   toast("「"+entry.item.title+"」を元に戻しました");
@@ -3893,7 +3900,7 @@ dlgForm.addEventListener("submit",function(e){
       if(dlgColor) i.color=dlgColor; else delete i.color;
       if(start) i.start=start.toISOString(); else delete i.start;
       delete i.repDay; // 締切日を選び直したので、月末丸めの基準日も新しい日付から取り直す
-      if(confirmingAi) delete i.unverified; // 「確認する」から開いて保存したら、未確認の印を消す
+      if(confirmingAi) delete i.unverified; // 未確認の項目は確認として開く（openDialog）ので、保存したら未確認の印を消す
       i.seq=(i.seq||0)+1;
     });
     if(found){

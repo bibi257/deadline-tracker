@@ -40,14 +40,14 @@ const fullList = () => Array.from({ length: DC_DROPPED_MAX }, (_, i) => String(i
 test('dcDropAdd・dcDropUndo: 上限のときに足すと一番古い記録を捨てるが、元に戻すとその記録も戻る', () => {
   const full = fullList();
   const atCap = dcDropAdd(full, AI);
-  assert.equal(atCap.evicted, '1');
+  assert.deepEqual([...atCap.evicted], ['1']);
   assert.equal(atCap.list.length, DC_DROPPED_MAX);
   assert.deepEqual([...dcDropUndo(atCap.list, AI, atCap)], full);
 });
 
 function appWith(items, dcDropped = []) {
   const toasts = [];
-  const ctx = loadAppFunctions(['undoDcDrop', 'deleteItem', 'undoDelete', 'restoreFromTrash', 'purgeTrashItem'], {
+  const ctx = loadAppFunctions(['undoDcDropWithTrash', 'deleteItem', 'undoDelete', 'restoreFromTrash', 'purgeTrashItem'], {
     db: { items, trash: [], wcExcluded: [], dcDropped },
     WC: { wcExcludeForDelete: (ex) => ({ excluded: ex, addedDue: null, prev: null }), wcRestoreAfterDelete: (ex) => ex },
     save() {}, render() {}, playSfx() {}, techoStyle: () => false, scheduleAutoSync() {},
@@ -99,6 +99,30 @@ for (const order of [['dcA', 'dcB'], ['dcB', 'dcA']]) {
     assert.deepEqual([...ctx.db.dcDropped], full);
   });
 }
+
+test('削除: 同じ元メッセージの2件を消し、ゴミ箱から1件目を戻してから、トーストの「元に戻す」で2件目を戻しても、削除の前の記録に戻る', () => {
+  const full = fullList();
+  const { ctx } = appWith([{ ...AI, id: 'dcA' }, { ...AI, id: 'dcB' }], full);
+  ctx.deleteItem(ctx.db.items[0]); // a（上限なので、一番古い記録を捨てる）
+  ctx.deleteItem(ctx.db.items[0]); // b（トーストの「元に戻す」の対象）
+  ctx.restoreFromTrash(ctx.db.trash.find((t) => t.item.id === 'dcA').trashId);
+  ctx.undoDelete();
+  assert.deepEqual([...ctx.db.dcDropped], full);
+  assert.equal(ctx.db.trash.length, 0);
+});
+
+test('削除: 引き継ぎ先がすでに取り消しの役目を持っていても、捨てた記録は両方戻る', () => {
+  // 同期などで途中に記録が消え、同じ元メッセージの2件の削除が、どちらも記録を足した（そして古い記録を捨てた）場合
+  const { ctx } = appWith([]);
+  ctx.db.dcDropped = [AI.dmid, '5'];
+  ctx.db.trash = [
+    { trashId: 't1', item: { ...AI, id: 'dcA' }, dcDropAdded: true, dcDropEvicted: ['1'] },
+    { trashId: 't2', item: { ...AI, id: 'dcB' }, dcDropAdded: true, dcDropEvicted: ['2'] },
+  ];
+  ctx.restoreFromTrash('t1');
+  ctx.restoreFromTrash('t2');
+  assert.deepEqual([...ctx.db.dcDropped].sort(), ['1', '2', '5']);
+});
 
 test('削除: ふつうの項目（dmid なし）は何も記録しない', () => {
   const it = { id: 'd1', title: '手で登録', due: '2026-12-01T00:00:00.000Z' };
