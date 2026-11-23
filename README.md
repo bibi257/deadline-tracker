@@ -240,16 +240,16 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 1. **Bot を作る**：Discord の開発者ポータルで Bot を作り、**Message Content Intent** をオンにします。OAuth2 の URL Generator で、スコープ `bot`、権限「チャンネルを見る」「メッセージ履歴を読む」だけを選び、連携タイプ「Guild Install」で自分のサーバーに招待します。
 2. **Worker のシークレットを登録する**：`DISCORD_BOT_TOKEN`・`DISCORD_CHANNELS`・`DISCORD_IMPORT_TOKEN`（24 文字以上のランダム値、`APP_KEY` と別値）、任意で `DISCORD_SERVERS`。振り返りの投稿先は `DISCORD_WEBHOOK_URL` です。
 3. **クラウド環境に鍵を置く**：claude.ai の Claude Code の環境設定で、タスクを動かす環境の Network secrets に、ホスト（自分の Worker のホスト。この README では `deadline-tracker.bibi257.workers.dev`）、ヘッダ `Authorization`、値 `Bearer <DISCORD_IMPORT_TOKEN>` を登録します。タスクの `curl` に鍵が自動で付き、タスク自身は鍵を見ません。同じ環境の許可ホストに `raw.githubusercontent.com` を足します（タスクが毎回 [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の最新版を読むため）。
-4. **スケジュール済みタスクを作る**：上の環境で、毎晩新しいセッションで動くタスクを作ります。プロンプトは「指示ファイル（`docs/discord-task-prompt.md` の raw の URL）を `curl` で取得し、その指示に従って本番の取り込みを1回行う。`raw.githubusercontent.com` から取るのはこの1ファイルだけ」とします。実行時刻・モデル・プロンプトの全文は [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」にまとめています。リポジトリを複製して使うときは、指示ファイルと README の URL・ホストを自分のものに置き換えてください。
+4. **スケジュール済みタスクを作る**：上の環境で、毎晩新しいセッションで動くタスクを作ります。プロンプトは「指示ファイル（`docs/discord-task-prompt.md` の raw の URL）を `curl` で取得し、その指示に従って本番の取り込みを1回行う。`raw.githubusercontent.com` から取るのはこの1ファイルだけ」とします。実行時刻・モデル・プロンプトの全文は [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」にまとめています。リポジトリを複製して使うときは、次の URL・ホストを自分のものに置き換えてください：README（この節）、[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) のタスクのプロンプト全文、[docs/discord-task-prompt.md](docs/discord-task-prompt.md) の `curl` の URL。
 5. **試す**：試し方は2つあります。どちらも投稿・追加はしません（頼み方と付ける引数は [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の表）。
    * 「架空データで試して」：架空の8ケース（`?sample=1`）を検査し、ケースごとの合否を返します。
-   * 「本番のデータで試して」：実際の新しいメッセージで JSON を作り、検査と「何をするか」の表示だけを行います（`?dry=1`）。
+   * 「本番のデータで試して」：実際の新しいメッセージで JSON を作り、検査と「何をするか」の表示だけを行います（`?dry=1`）。ただし本物の受付番号を作るので、その時点の受付番号は使えなくなります。毎晩の実行の前後（タスクの時刻から30分ほど）は避けてください。
 
 **main への反映は、その夜の本番に効きます**：タスクは毎晩 `main` の指示ファイルを読みます。指示ファイルを直す PR は、マージしたその夜から使われるので、マージの前に「架空データで試して」で確かめてください。
 
 **止まったときの知らせ方**
 * 締切の追加で失敗したとき：Worker が Discord に短く知らせます（本文は含めません）。
-* それ以外で失敗したとき（`pending` の取得、JSON を作れない・422 が続く、振り返りの投稿、受付番号の重複など）：Discord には知らせが出ません。タスクの完了通知（スマホ）の報告で分かります。
+* それ以外で失敗したとき（`pending` の取得、JSON を作れない・422 が続く、振り返りの投稿、受付番号が使えない（取り込み済み・期限切れ・新しい受付番号に置き換えられた）など）：Discord には知らせが出ません。タスクの完了通知（スマホ）の報告で分かります。
 * どの失敗でも、続きの位置は進めないので、次の回に同じメッセージを読み直します（重複は除かれます）。
 * タスクが動かなかった、または失敗が続いているとき：最後に成功した取り込みから 30 時間を過ぎると、毎朝 6:47 の一覧の最後に「⚠️ Discord の取り込みが30時間以上成功していません」と1行出ます。
 

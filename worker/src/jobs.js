@@ -85,9 +85,11 @@ export async function sendDigest(env, nowMs, kind = 'morning', loaded, note = nu
   return postDiscord(cfg.webhook, bodies, sendOpts(env));
 }
 
-// Discord 転送の取り込み（docs/DISCORD-IMPORT.md）は、毎晩 23 時台に Claude Code のスケジュール済みタスクが行う。
+// Discord 転送の取り込み（docs/DISCORD-IMPORT.md）は、毎晩 Claude Code のスケジュール済みタスクが行う（時刻は DISCORD-IMPORT.md の「定期実行と運用」）。
 // タスクが動かなかった・途中で失敗し続けていること（プランの上限・環境の変更・タスクの停止など）は、タスク自身では知らせられないので、朝の一覧で知らせる
-export const IMPORT_STALE_SEC = 30 * 3600; // 最後に成功した取り込みからこれ以上たったら知らせる（毎晩1回なので、1回抜けたら翌朝に気づく）
+// 最後に成功した取り込み（の受付の時刻）からこれ以上たったら知らせる。毎晩1回なので、ふつうは1回抜けたら翌朝に気づく。
+// ただし起点は受付の時刻なので、開始が朝の一覧の 30 時間前（0:47）より遅れた回のあとは、知らせが1日遅れることがある
+export const IMPORT_STALE_SEC = 30 * 3600;
 
 /** 取り込みが止まっていれば、朝の一覧に添える1行（文字列）。止まっていない・取り込みを使っていない・確かめられなかったときは null */
 export async function importStaleNote(env, nowSec) {

@@ -5,9 +5,8 @@ import worker from '../../worker/src/index.js';
 import { snowflakeAt } from '../../worker/src/discord.js';
 import { BATCH_TTL, MAX_CONTENT, MAX_TOTAL, fitBudget, lastImportAt, validateResult } from '../../worker/src/discord-import.js';
 import { CRON_DIGEST, IMPORT_STALE_SEC, importStaleNote, runScheduled } from '../../worker/src/jobs.js';
-import { dateStr } from '../../worker/src/time.js';
 import { SAMPLE_EXPECT, SAMPLE_MESSAGES } from '../../worker/src/discord-sample.js';
-import { parseNow } from '../../worker/src/time.js';
+import { dateStr, parseNow } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
 
 before(() => {
@@ -370,8 +369,9 @@ test('最後の成功: 失敗が30日以上続き、古い受付の記録が消�
     await night(t, false);
   }
   assert.equal(await lastImportAt(t.env), batchAt);
+  // 残るのは、30日以内の受付（毎晩1件で最大31件。掃除は新しい受付を足す前に行う）と、最後に成功した1件だけ
   const n = await t.env.DB.prepare('SELECT COUNT(*) AS n FROM discord_batch').first('n');
-  assert.ok(n <= 32, `古い失敗の記録は消える（${n}件）`);
+  assert.ok(n <= 31 + 1, `古い失敗の記録は消える（${n}件）`);
 });
 
 test('最後の成功: 表が無いときは null。それ以外の読み取りの失敗は例外にし、朝の一覧の知らせは出さずにログに残す', async () => {
@@ -379,7 +379,11 @@ test('最後の成功: 表が無いときは null。それ以外の読み取り�
   assert.equal(await lastImportAt(t.env), null, '表がまだ無い（一度も API を呼んでいない）');
   const broken = { DISCORD_CHANNELS: '1:x', DB: { prepare: () => ({ first: async () => { throw new Error('D1 一時的な失敗'); } }) } };
   await assert.rejects(lastImportAt(broken), /一時的な失敗/);
+  const logged = [];
+  console.error.mock.mockImplementation((...a) => logged.push(a.join(' ')));
   assert.equal(await importStaleNote(broken, NOW / 1000), null);
+  console.error.mock.mockImplementation(() => {});
+  assert.ok(logged.some((l) => /取り込みの記録を読めませんでした/.test(l) && /一時的な失敗/.test(l)), 'ログに残す');
 });
 
 test('朝の一覧: 最後の成功から30時間以内なら何も添えない。過ぎていれば、届かなかった通知の行のあとに1行添える', async () => {

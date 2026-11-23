@@ -112,8 +112,6 @@ export async function getPending(env, nowSec, url, loadDoc = async () => null) {
   return { ok: true, batch, ...runDate(nowSec * 1000), categories, count: picked.length, more, messages: picked, warnings: r.warnings };
 }
 
-const isStr = (v) => typeof v === 'string';
-
 /**
  * 最後に成功した取り込みの受付の時刻（epoch 秒。pending で受付番号を作った時刻で、毎晩の実行の開始とほぼ同じ）。
  * 取り込みを使っていない（DISCORD_CHANNELS が未設定）・成功の記録が無いときは null。朝の一覧が、取り込みが止まっていないかを見るのに使う
@@ -127,6 +125,8 @@ export async function lastImportAt(env) {
     throw e;
   }
 }
+
+const isStr = (v) => typeof v === 'string';
 // ids は JSON から作った普通のオブジェクト。`in` だと constructor などの継承したキーも通るので、自身のキーだけを見る（Object.hasOwn）
 const realDate = (s) => DAY_KEY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
