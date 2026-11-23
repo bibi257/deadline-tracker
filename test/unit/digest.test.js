@@ -296,7 +296,9 @@ test('朝の一覧: オフセット付きの締切も、日本時間の日付で
   ] };
   const { content, warnings } = buildDigest(data, { now: parseNow('2026-01-30 06:47'), ...cfg });
   assert.deepEqual(warnings, [], '読めない項目として外さない');
-  const today = content.split('## ⚡ 今日が締切')[1].split('\n## ')[0];
+  const parts = content.split('## ⚡ 今日が締切');
+  assert.equal(parts.length, 2, '「今日が締切」の節が1つある');
+  const today = parts[1].split('\n## ')[0];
   assert.match(today, /今日の夕方/);
   assert.doesNotMatch(today, /明日の朝/, 'UTC の日付（1/30）ではなく、日本時間の日付（1/31）で分ける');
   assert.match(content, /明日の朝[\s\S]*?1\/31（土） 08:00/);

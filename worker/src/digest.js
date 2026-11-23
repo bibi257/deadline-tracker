@@ -8,7 +8,8 @@
 //
 // 日時は秒単位の整数で計算する（旧スクリプトの ep・add_rep・next_occ と同じ）。次回の計算は旧スクリプトの next_occ に合わせてある
 // （feed の expand とは、取りやめた回・回数の数え方が少し違う）。
-// 旧スクリプトと違う点：締切日時は、末尾が Z の形に加えて +09:00 のようなオフセット付きの形も読む（Discord 取り込みがこの形で書くため）。
+// 旧スクリプトと違う点：締切日時は、末尾が Z の形に加えて +09:00 のようなオフセット付きの形も読む。アプリと Discord 取り込みは Z の形で書くが、
+// 手で入れた値などオフセット付きの値も、feed・.ics と同じく通知から外さないため。
 import { addRep } from './recurrence.js';
 import { dateStr, diffDays, isObj, jpDay, jstDow, jstParts } from './time.js';
 
@@ -26,7 +27,7 @@ export const count = (total, auto) => (auto ? `${total - auto}件＋自動完了
 export const clean = (v) => String(v).replace(/[\n\r\u001f]/g, ' ');
 const pad2 = (n) => String(n).padStart(2, '0');
 
-/** 締切日時として読めるか（秒まである ISO8601 で、末尾が Z か +09:00 のようなオフセット。Discord 取り込みはオフセット付きで書く） */
+/** 締切日時として読めるか（秒まである ISO8601 で、末尾が Z か +09:00 のようなオフセット。理由はファイル冒頭） */
 export const parsable = (s) => typeof s === 'string' && ISO.test(s) && !Number.isNaN(Date.parse(s));
 /** ISO8601 を epoch 秒に（ミリ秒は捨てる） */
 export const ep = (s) => Math.floor(Date.parse(s) / 1000);
