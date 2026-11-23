@@ -144,5 +144,28 @@ function encodeIcon(toData){
   return isIconData(png) ? png : null;
 }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, monthEndRule, toHalfWidth, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon};
+/* Discord の取り込み（docs/DISCORD-IMPORT.md のフェーズ5）：削除した AI 追加の元メッセージID（dmid）の記録 dcDropped。
+   Worker は、ここにある dmid の締切を次の回から足さない。形と上限は worker/src/index.js の checkData と同じ */
+var DC_DROPPED_MAX=1000, DMID_RE=/^\d{1,25}$/;
+function isDmid(v){ return typeof v==="string" && DMID_RE.test(v); }
+/* 壊れた値・重複を捨て、上限を超えたら古いもの（先頭）から捨てる */
+function dcCleanDropped(list){
+  if(!Array.isArray(list)) return [];
+  var seen=Object.create(null), out=[];
+  list.forEach(function(x){ if(isDmid(x) && !seen[x]){ seen[x]=true; out.push(x); } });
+  return out.length>DC_DROPPED_MAX ? out.slice(out.length-DC_DROPPED_MAX) : out;
+}
+/* 項目を削除したときに記録する。added は「この削除で足したか」（元に戻すときに、足した分だけを取り消すため） */
+function dcDropAdd(list, it){
+  var dmid=it&&it.dmid;
+  if(!isDmid(dmid) || list.indexOf(dmid)>=0) return {list:list, added:false};
+  return {list:dcCleanDropped(list.concat([dmid])), added:true};
+}
+/* 削除を元に戻したとき。この削除で足した分だけを取り除く（前からあった記録は残す） */
+function dcDropUndo(list, it, added){
+  if(!added || !it || !isDmid(it.dmid)) return list;
+  return list.filter(function(x){ return x!==it.dmid; });
+}
+
+root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, monthEndRule, toHalfWidth, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);

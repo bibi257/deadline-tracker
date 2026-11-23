@@ -152,7 +152,7 @@ async function authorize(env, request, secretName = 'APP_KEY') {
 
 // ---- データの検証 ----
 
-const ARRAY_KEYS = ['items', 'templates', 'trash', 'categories', 'completions', 'wcExcluded'];
+const ARRAY_KEYS = ['items', 'templates', 'trash', 'categories', 'completions', 'wcExcluded', 'dcDropped'];
 const OBJECT_KEYS = ['catReminders', 'catColors', 'catIcons'];
 // カテゴリーのアイコン（アプリが端末内で 64px に縮小した PNG・WebP の data URL）。上限と形は app-calc.js の isIconData と同じ
 const ICON_MAX_CHARS = 11000;
@@ -161,8 +161,11 @@ const ICON_MAX_COUNT = 100;
 // WebClass の取り込みで選ばなかった項目（キーのハッシュだけ）。形と上限は webclass-import.js の wcCleanExcluded と同じ
 const WC_EXCLUDED_MAX = 5000;
 const WC_HASH = /^[0-9a-f]{16}$/;
+// Discord の取り込みで、削除した項目の元メッセージID（取り込みは、ここにある締切を足さない）。形と上限は app-calc.js の dcCleanDropped と同じ
+const DC_DROPPED_MAX = 1000;
+const DMID = /^\d{1,25}$/;
 // 古い版のアプリが送らない入れ物。送られてこなかったときは、保存してある分を引き継ぐ（putData）
-const KEEP_WHEN_OMITTED = ['catIcons', 'wcExcluded'];
+const KEEP_WHEN_OMITTED = ['catIcons', 'wcExcluded', 'dcDropped'];
 
 /** 保存するデータの形を確かめる。値の細かい検査はアプリ側（読み込み時）に任せ、ここでは壊れた形だけを弾く */
 export function checkData(data) {
@@ -189,6 +192,10 @@ export function checkData(data) {
         throw new HttpError(400, '取り込みの除外リストの形が正しくありません');
       }
     }
+  }
+  if (data.dcDropped !== undefined) {
+    if (data.dcDropped.length > DC_DROPPED_MAX) throw new HttpError(400, '削除した取り込みの記録が多すぎます');
+    if (data.dcDropped.some((x) => typeof x !== 'string' || !DMID.test(x))) throw new HttpError(400, '削除した取り込みの記録の形が正しくありません');
   }
   if (data.updatedAt !== undefined && typeof data.updatedAt !== 'string') throw new HttpError(400, 'updatedAt は文字列にしてください');
   const ids = new Set();
@@ -258,7 +265,7 @@ async function putData(env, request, url) {
     throw new HttpError(409, '他の端末の更新があります。読み込んでからやり直してください', { rev: cur ? cur.rev : 0 });
   }
 
-  // 古い版のアプリは、新しく足した入れ物（カテゴリーのアイコン・取り込みの除外リスト）を送らない。そのまま置き換えると
+  // 古い版のアプリは、新しく足した入れ物（カテゴリーのアイコン・取り込みの除外リスト・削除した取り込みの記録）を送らない。そのまま置き換えると
   // 全端末の分が消えるので、送られてこなかったときだけ、保存してある分を引き継ぐ（新しい版は空でも {}・[] を送るので、消す操作はそのまま効く）。
   // 保存してある JSON の解析は、その入れ物があるときだけ行う（CPU 時間の節約）
   const omitted = cur ? KEEP_WHEN_OMITTED.filter((k) => data[k] === undefined && cur.json.includes(`"${k}":`)) : [];

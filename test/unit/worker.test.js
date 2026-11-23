@@ -492,6 +492,21 @@ test('保存 API: 値の意味も確かめる。題名が空・実在しない�
   }
 });
 
+test('削除した取り込みの記録（dcDropped）: 数字だけの文字列・1000件まで。古い版のアプリが送らなくても、保存してある分は残る', async () => {
+  const { call } = setup();
+  const put = (body, rev) => call('PUT', '/api/data', { headers: { 'If-Match': String(rev) }, body });
+  const ids = ['1000000000000000001', '1000000000000000002'];
+  assert.equal((await put({ ...sample(), dcDropped: ids }, 0)).status, 201);
+  for (const bad of [[5], ['abc'], [''], ['1'.repeat(26)], [null], { a: 1 }, 'x']) {
+    assert.equal((await put({ ...sample(), dcDropped: bad }, 1)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await put({ ...sample(), dcDropped: Array.from({ length: 1001 }, (_, i) => String(i)) }, 1)).status, 400, '多すぎる');
+  assert.equal((await put(sample(2), 1)).status, 200); // 古い版：dcDropped なし
+  assert.deepEqual((await call('GET', '/api/data')).body.data.dcDropped, ids);
+  assert.equal((await put({ ...sample(), dcDropped: [] }, 2)).status, 200);
+  assert.deepEqual((await call('GET', '/api/data')).body.data.dcDropped, []);
+});
+
 test('取り込みの除外リスト（wcExcluded）: 形と上限を確かめる。古い版のアプリが送らなくても、保存してある分は残る', async () => {
   const { call } = setup();
   const put = (body, rev) => call('PUT', '/api/data', { headers: { 'If-Match': String(rev) }, body });
