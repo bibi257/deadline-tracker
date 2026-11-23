@@ -2,7 +2,7 @@
 // send_digest.sh（bash + jq）に DRY_RUN=1 でテスト用データを読ませて作ったもの
 // （メンションのユーザーIDとアプリの URL は、テスト用の固定値に差し替えてある）。
 // 正解は固定したスナップショット。作ったスクリプト（旧環境の send_digest.sh）は削除済みなので、作り直しはしない。
-// 文面をわざと変えたときの正解の更新は、test/support/expected.js の冒頭の手順（UPDATE_EXPECTED=1 npm test）に従う。
+// 文面をわざと変えたときは、bash から作り直すのではなく、変更後の Worker の出力で正解を上書きする（手順は test/support/expected.js の冒頭）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
