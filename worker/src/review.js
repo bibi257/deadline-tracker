@@ -69,7 +69,7 @@ const items = (data) => (Array.isArray(data.items) ? data.items.filter(isObj) : 
 /**
  * 夜の再通知の本文。now はミリ秒。期限切れと今日が締切が1件も無ければ null（送らない）。
  */
-export function buildEvening(data, { now, appUrl = '', mentionUserId = '', doneLinks = true, windowDays = 7 }) {
+export function buildEvening(data, { now, appUrl = '', doneLinks = true, windowDays = 7 }) {
   const { nowS, daysFromToday } = dayTools(now);
   const winS = nowS + windowDays * DAY_S;
   const doneLink = (id) => (doneLinks && appUrl && id ? `　[✅完了](<${appUrl}?done=${uriEncode(id)}>)` : '');
@@ -125,8 +125,7 @@ export function buildEvening(data, { now, appUrl = '', mentionUserId = '', doneL
   }
   if (total === 0) return null;
 
-  const mention = mentionUserId ? `<@${mentionUserId}> \n` : '';
-  let content = `${mention}# 🌙 まだ終わっていません（${count(total, autos)}）\n${lines}`;
+  let content = `# 🌙 まだ終わっていません（${count(total, autos)}）\n${lines}`;
   if (appUrl) content += `\n[アプリで完了にする](<${appUrl}>)`;
   return content;
 }

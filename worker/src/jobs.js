@@ -21,12 +21,10 @@ export function readConfig(env) {
   const hook = get('DISCORD_WEBHOOK_URL');
   let appUrl = get('APP_URL');
   if (appUrl && !appUrl.endsWith('/')) appUrl += '/';
-  const uid = get('DISCORD_USER_ID');
   return {
     webhook: WEBHOOK.test(hook) ? hook : '',
     webhookSet: !!hook,
     appUrl,
-    mentionUserId: /^\d{5,25}$/.test(uid) ? uid : '',
     doneLinks: get('DONE_LINKS') !== '0',
   };
 }
@@ -48,16 +46,16 @@ export async function previewDigest(env, nowMs, kind = 'morning', loaded) {
     const bodies = kind === 'morning' ? [{ content: '⚠️ 締切データがまだ保存されていません。アプリで同期してください。' }] : [];
     return { cfg, warnings: [], bodies };
   }
-  const opts = { now: nowMs, appUrl: cfg.appUrl, mentionUserId: cfg.mentionUserId, doneLinks: cfg.doneLinks };
+  const opts = { now: nowMs, appUrl: cfg.appUrl, doneLinks: cfg.doneLinks };
   if (kind === 'evening') {
     const content = buildEvening(data, opts);
-    return { cfg, warnings: [], bodies: content === null ? [] : discordBodies(content, cfg.mentionUserId) }; // 対象が0件なら送らない
+    return { cfg, warnings: [], bodies: content === null ? [] : discordBodies(content) }; // 対象が0件なら送らない
   }
   if (kind === 'weekly') {
-    return { cfg, warnings: [], bodies: buildWeekly(data, opts).flatMap((c) => discordBodies(c, cfg.mentionUserId)) };
+    return { cfg, warnings: [], bodies: buildWeekly(data, opts).flatMap((c) => discordBodies(c)) };
   }
   const { content, warnings } = buildDigest(data, opts);
-  return { cfg, warnings, bodies: discordBodies(content, cfg.mentionUserId) };
+  return { cfg, warnings, bodies: discordBodies(content) };
 }
 
 const sendOpts = (env) => ({ fetchFn: env.FETCH ?? fetch, ...(env.SLEEP ? { sleep: env.SLEEP } : {}) });

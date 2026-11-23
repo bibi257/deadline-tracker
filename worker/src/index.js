@@ -449,8 +449,8 @@ async function getDigest(env, url) {
     ok: true,
     chunks: bodies.map((b) => b.content),
     warnings,
-    // 設定の有無だけを返す（URL やユーザー ID の値は返さない）
-    config: { webhook: cfg.webhook ? 'ok' : cfg.webhookSet ? 'invalid' : 'unset', appUrl: !!cfg.appUrl, mention: !!cfg.mentionUserId },
+    // 設定の有無だけを返す（URL の値は返さない）
+    config: { webhook: cfg.webhook ? 'ok' : cfg.webhookSet ? 'invalid' : 'unset', appUrl: !!cfg.appUrl },
   });
 }
 

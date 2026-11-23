@@ -1,6 +1,6 @@
 // 夜の再通知と週次レビュー。正解（test/expected/review/*.txt）と1文字まで同じになるかを確かめる。正解は、旧環境の
 // send_digest.sh（DIGEST_MODE=evening / weekly、DRY_RUN=1）にテスト用データを読ませて作り、固定したもの
-// （メンションのユーザーIDとアプリの URL は、テスト用の固定値）。作ったときのスクリプトには、Worker と同じ2つの規則を入れてあった:
+// （アプリの URL は、テスト用の固定値。bash 版にあった冒頭のメンション行は、後で取り除いた）。作ったときのスクリプトには、Worker と同じ2つの規則を入れてあった:
 // 自動完了の予定は件数に数えない（夜の見出し・負荷予報）、リンクは <> で囲む。
 // 正解は固定したスナップショット。作ったスクリプト（旧環境の send_digest.sh）は削除済みなので、作り直しはしない。
 // 文面をわざと変えたときは、bash から作り直すのではなく、変更後の Worker の出力で正解を上書きする（手順は test/support/expected.js の冒頭）。
@@ -13,12 +13,11 @@ import { parseNow } from '../../worker/src/time.js';
 import { matchExpected } from '../support/expected.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const UID = '100000000000000001';
-const cfg = { appUrl: 'https://example.com/app/', mentionUserId: UID };
+const cfg = { appUrl: 'https://example.com/app/' };
 const dryRun = (bodies) => bodies.map((b) => `----- [DRY_RUN] 送信内容 -----\n${b.content}\n`).join('');
 const evening = (data, at, extra = {}) => buildEvening(data, { now: parseNow(at), ...cfg, ...extra });
 const weekly = (data, at, extra = {}) => buildWeekly(data, { now: parseNow(at), ...cfg, ...extra });
-const bodiesOf = (contents) => [].concat(contents).flatMap((c) => discordBodies(c, UID));
+const bodiesOf = (contents) => [].concat(contents).flatMap((c) => discordBodies(c));
 
 const CASES = [
   ['evening-noon', 'evening', 'fixtures/data.json', '2026-01-30 12:00'], // 今日の締切（17:00）と、繰り返しの今日の回（二重に出ない）
@@ -66,11 +65,11 @@ test('週次レビューの負荷予報: 自動完了の予定は数えない', 
   assert.doesNotMatch(second, /⚠️/);
 });
 
-test('メンションと完了リンク: 夜の再通知はユーザーIDがあるときだけ呼び、リンクはアプリの URL が無ければ出さない。週次はメンションしない', () => {
+test('本文は見出しで始まり、メンションの前置きは付かない。完了リンクはアプリの URL が無ければ出さない', () => {
   const data = { items: [{ id: 'a b', title: '期限切れ', due: '2026-01-29T03:00:00.000Z' }] };
-  assert.match(evening(data, '2026-01-30 20:23'), /^<@100000000000000001> \n# 🌙/);
+  assert.match(evening(data, '2026-01-30 20:23'), /^# 🌙/);
   assert.match(evening(data, '2026-01-30 20:23'), /\?done=a%20b>\)/);
-  const bare = evening(data, '2026-01-30 20:23', { appUrl: '', mentionUserId: '' });
+  const bare = evening(data, '2026-01-30 20:23', { appUrl: '' });
   assert.doesNotMatch(bare, /<@|完了\]|アプリで完了/);
   assert.doesNotMatch(weekly(data, '2026-02-01 20:23').join('\n'), /<@/);
   assert.doesNotMatch(weekly(data, '2026-02-01 20:23', { appUrl: '' }).join('\n'), /リンク/);
@@ -93,7 +92,8 @@ test('どちらの本文も、Discord の上限（2000文字）に収まる大�
   assert.ok(bodies.length >= 2);
   for (const b of bodies) {
     assert.ok(Array.from(b.content).length <= 2000);
-    assert.deepEqual(b.allowed_mentions, { parse: [], users: [UID] });
+    assert.deepEqual(b.allowed_mentions, { parse: [], users: [] });
+    assert.doesNotMatch(b.content, /<@/);
   }
 });
 
