@@ -163,12 +163,12 @@ function dcDropAdd(list, it){
   var next=list.concat([dmid]);
   return {list:dcCleanDropped(next), added:true, evicted:next.length>DC_DROPPED_MAX?next[0]:null};
 }
-/* 削除を元に戻したとき。この削除で足した分を取り除き、そのとき捨てた古い記録を先頭に戻す（前からあった記録は残す）。
-   stillDeleted は、同じ元メッセージから作った別の項目がまだゴミ箱にあるか。あれば、その項目のために記録を残す */
-function dcDropUndo(list, it, added, evicted, stillDeleted){
-  if(!added || !it || !isDmid(it.dmid) || stillDeleted) return list;
+/* 削除を元に戻したとき。rec は dcDropAdd の結果（added・evicted）。この削除で足した分を取り除き、そのとき捨てた古い記録を先頭に戻す
+   （前からあった記録は残す） */
+function dcDropUndo(list, it, rec){
+  if(!rec || !rec.added || !it || !isDmid(it.dmid)) return list;
   var out=list.filter(function(x){ return x!==it.dmid; });
-  if(isDmid(evicted) && out.indexOf(evicted)<0) out=[evicted].concat(out);
+  if(isDmid(rec.evicted) && out.indexOf(rec.evicted)<0) out=[rec.evicted].concat(out);
   return dcCleanDropped(out);
 }
 

@@ -22,32 +22,33 @@ test('dcCleanDropped: 数字だけの文字列を残し、重複を除き、上�
   assert.equal(out[0], '4');
 });
 
-test('dcDropAdd・dcDropUndo: dmid のある項目だけ記録し、元に戻すときは足した分だけを取り除く', () => {
+test('dcDropAdd・dcDropUndo: dmid のある項目だけ記録し、元に戻すときは足した分を取り除く。前からあった記録は残す', () => {
   const r = dcDropAdd(['9'], AI);
   assert.equal(r.added, true);
   assert.deepEqual([...r.list], ['9', AI.dmid]);
-  assert.deepEqual([...dcDropUndo(r.list, AI, r.added)], ['9']);
-  // 前から記録してあった dmid は、元に戻しても残す
+  assert.deepEqual([...dcDropUndo(r.list, AI, r)], ['9']);
   const again = dcDropAdd([AI.dmid], AI);
   assert.equal(again.added, false);
-  assert.deepEqual([...dcDropUndo(again.list, AI, again.added)], [AI.dmid]);
-  // 上限のときに足すと一番古い記録を捨てるが、元に戻すとその記録も戻る
-  const full = Array.from({ length: DC_DROPPED_MAX }, (_, i) => String(i + 1));
-  const atCap = dcDropAdd(full, AI);
-  assert.equal(atCap.evicted, '1');
-  assert.equal(atCap.list.length, DC_DROPPED_MAX);
-  assert.deepEqual([...dcDropUndo(atCap.list, AI, atCap.added, atCap.evicted)], full);
-  // 同じ元メッセージの別の項目がまだ削除されたままなら、記録は残す
-  assert.deepEqual([...dcDropUndo(r.list, AI, r.added, null, true)], ['9', AI.dmid]);
+  assert.deepEqual([...dcDropUndo(again.list, AI, again)], [AI.dmid]);
   // dmid のない（ふつうの）項目は何も記録しない
   assert.equal(dcDropAdd([], { id: 'd1', title: 't' }).added, false);
   assert.equal(dcDropAdd([], { id: 'd2', dmid: 'abc' }).added, false);
 });
 
-function appWith(items) {
+const fullList = () => Array.from({ length: DC_DROPPED_MAX }, (_, i) => String(i + 1));
+
+test('dcDropAdd・dcDropUndo: 上限のときに足すと一番古い記録を捨てるが、元に戻すとその記録も戻る', () => {
+  const full = fullList();
+  const atCap = dcDropAdd(full, AI);
+  assert.equal(atCap.evicted, '1');
+  assert.equal(atCap.list.length, DC_DROPPED_MAX);
+  assert.deepEqual([...dcDropUndo(atCap.list, AI, atCap)], full);
+});
+
+function appWith(items, dcDropped = []) {
   const toasts = [];
-  const ctx = loadAppFunctions(['dmidInTrash', 'deleteItem', 'undoDelete', 'restoreFromTrash', 'purgeTrashItem'], {
-    db: { items, trash: [], wcExcluded: [], dcDropped: [] },
+  const ctx = loadAppFunctions(['undoDcDrop', 'deleteItem', 'undoDelete', 'restoreFromTrash', 'purgeTrashItem'], {
+    db: { items, trash: [], wcExcluded: [], dcDropped },
     WC: { wcExcludeForDelete: (ex) => ({ excluded: ex, addedDue: null, prev: null }), wcRestoreAfterDelete: (ex) => ex },
     save() {}, render() {}, playSfx() {}, techoStyle: () => false, scheduleAutoSync() {},
     toast: (m) => toasts.push(m),
@@ -79,20 +80,25 @@ test('削除: 「元に戻す」・ゴミ箱からの復元では、その削除
   assert.equal(ctx.db.items.length, 1);
 });
 
-test('削除: 同じ元メッセージから作った2件を消し、1件だけ戻しても、もう1件のために記録は残る', () => {
-  const a = { ...AI, id: 'dcA' };
-  const b = { ...AI, id: 'dcB' };
-  const { ctx } = appWith([a, b]);
-  ctx.deleteItem(a);
-  ctx.deleteItem(b);
-  ctx.lastDeleted = null;
-  ctx.restoreFromTrash(ctx.db.trash.find((t) => t.item.id === 'dcA').trashId);
-  assert.deepEqual([...ctx.db.dcDropped], [AI.dmid]);
-  // b をゴミ箱から完全に消しても、取り込みは足さない
-  ctx.purgeTrashItem(ctx.db.trash[0].trashId);
-  const data = JSON.parse(JSON.stringify({ items: [], trash: ctx.db.trash, dcDropped: ctx.db.dcDropped }));
-  assert.deepEqual(newOnly([{ ...AI, id: 'dcC' }], data), []);
-});
+// 1つのメッセージから2件（a・b）できた場合。上限まで記録がある状態で両方を消し、どちらの順番で戻しても、
+// 削除の前の記録（捨てた一番古い記録を含む）に戻ること。1件だけ戻したあいだは、残りの1件のために記録を残すこと
+for (const order of [['dcA', 'dcB'], ['dcB', 'dcA']]) {
+  test(`削除: 同じ元メッセージの2件を消して ${order.join('→')} の順に戻すと、削除の前の記録に戻る`, () => {
+    const full = fullList();
+    const { ctx } = appWith([{ ...AI, id: 'dcA' }, { ...AI, id: 'dcB' }], full);
+    ctx.deleteItem(ctx.db.items[0]);
+    ctx.deleteItem(ctx.db.items[0]);
+    ctx.lastDeleted = null; // トーストが消えたあと、ゴミ箱から戻す
+    const restore = (id) => ctx.restoreFromTrash(ctx.db.trash.find((t) => t.item.id === id).trashId);
+    restore(order[0]);
+    assert.ok(ctx.db.dcDropped.includes(AI.dmid), '1件目を戻したあいだは、残りの1件のために記録を残す');
+    // 残りの1件がゴミ箱から消えても、取り込みは足さない（一覧に戻した1件は除き、記録だけで止まることを見る）
+    const onlyRecord = JSON.parse(JSON.stringify({ items: [], trash: [], dcDropped: ctx.db.dcDropped }));
+    assert.deepEqual(newOnly([{ ...AI, id: 'dcC' }], onlyRecord), []);
+    restore(order[1]);
+    assert.deepEqual([...ctx.db.dcDropped], full);
+  });
+}
 
 test('削除: ふつうの項目（dmid なし）は何も記録しない', () => {
   const it = { id: 'd1', title: '手で登録', due: '2026-12-01T00:00:00.000Z' };

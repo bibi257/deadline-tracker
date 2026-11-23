@@ -1186,8 +1186,8 @@ function cardOf(it){
       el.querySelector(".body").appendChild(note);
     } else {
       // AI が足した未確認の項目は、まず確認（題名と期日を直してから保存）を促す
-      if(it.unverified) add("確認する","main",function(){ openDialog(it,{confirm:true}); });
-      add("完了にする",it.unverified?"":"main",function(){ complete(it, el); });
+      if(aiPending) add("確認する","main",function(){ openDialog(it); });
+      add("完了にする",aiPending?"":"main",function(){ complete(it, el); });
       var tkP=toLocalISO(new Date()), tmP=tomorrowKey();
       if(it.pick===tkP||it.pick===tmP) add("一手から外す","",function(){ clearPick(it.id); });
       if(it.pick!==tkP) add("今日の一手にする","",function(){ setPick(it.id, tkP); });
@@ -1203,7 +1203,7 @@ function cardOf(it){
       }
       add("カレンダーへ","primary",function(){ downloadICS([it], it.title); });
       // 未確認のあいだは「確認する」が編集を兼ねる（ふつうの編集で保存すると、未確認のままメモが隠れて分かりにくいため）
-      if(!it.unverified) add("編集","",function(){ openDialog(it); });
+      if(!aiPending) add("編集","",function(){ openDialog(it); });
       add("雛形に保存","",function(){ saveAsTemplate(it); });
     }
   } else {
@@ -1456,9 +1456,15 @@ function saveAsTemplate(it){
 /* 削除は完全に消さずゴミ箱へ移す。トーストの「元に戻す」は直前の1件だけの最速手段、
    ゴミ箱は30日以内ならいつでも設定タブから戻せる */
 var lastDeleted=null;
-/* 同じ元メッセージから AI が作った別の項目が、まだゴミ箱にあるか（1つのメッセージから複数の締切ができるため。削除の記録を残すかの判断に使う） */
-function dmidInTrash(it){
-  return !!(it && it.dmid) && db.trash.some(function(t){ return t.item && t.item.id!==it.id && t.item.dmid===it.dmid; });
+/* 削除を元に戻したときに、削除の記録（dcDropped）も削除の前に戻す。rec はその削除のときの {added, evicted}。
+   1つのメッセージから複数の締切ができるので、同じ元メッセージの別の項目がまだゴミ箱にあれば、記録は残し、
+   「戻すときに取り消す役目」をその項目へ引き継ぐ（どの順番で戻しても、最後の1件を戻したときに削除の前の記録へ戻る）。
+   渡した項目自身は、ゴミ箱から外したあとでも前でも数えない（id で除く） */
+function undoDcDrop(it, rec){
+  if(!rec || !rec.added || !it || !it.dmid) return;
+  var other=db.trash.filter(function(t){ return t.item && t.item.id!==it.id && t.item.dmid===it.dmid; })[0];
+  if(other){ other.dcDropAdded=true; other.dcDropEvicted=rec.evicted||undefined; return; }
+  db.dcDropped=dcDropUndo(db.dcDropped,it,rec);
 }
 function deleteItem(it){
   var idx=db.items.findIndex(function(x){ return x.id===it.id; });
@@ -1491,7 +1497,7 @@ function undoDelete(){
   for(var i=db.trash.length-1;i>=0;i--){
     if(db.trash[i].item.id===lastDeleted.item.id){ db.trash.splice(i,1); break; }
   }
-  db.dcDropped=dcDropUndo(db.dcDropped,lastDeleted.item,lastDeleted.dcDropAdded,lastDeleted.dcDropEvicted,dmidInTrash(lastDeleted.item));
+  undoDcDrop(lastDeleted.item,{added:lastDeleted.dcDropAdded, evicted:lastDeleted.dcDropEvicted});
   var restored=lastDeleted.item.title;
   lastDeleted=null;
   save(); render();
@@ -1532,7 +1538,7 @@ function restoreFromTrash(trashId){
   if(db.items.some(function(x){ return x.id===entry.item.id; })){
     db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
     db.trash.splice(idx,1);
-    db.dcDropped=dcDropUndo(db.dcDropped,entry.item,entry.dcDropAdded,entry.dcDropEvicted,dmidInTrash(entry.item));
+    undoDcDrop(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
     toast("同じ締切が既に一覧にあるため、復元しませんでした");
     save(); render();
     return;
@@ -1540,7 +1546,7 @@ function restoreFromTrash(trashId){
   db.items.push(entry.item);
   db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
   db.trash.splice(idx,1);
-  db.dcDropped=dcDropUndo(db.dcDropped,entry.item,entry.dcDropAdded,entry.dcDropEvicted,dmidInTrash(entry.item));
+  undoDcDrop(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
   save(); render();
   if(techoStyle()) playSfx("unfold"); // 手帳風：紙を広げる「かさっ」
   toast("「"+entry.item.title+"」を元に戻しました");
@@ -3657,9 +3663,10 @@ dlg.addEventListener("close",function(){
   fromQuick=false;
   setTimeout(runDeferredRefresh,0); // 開いている間に保留した、保存先の取り込みを行う
 });
-function openDialog(item, opts){
+function openDialog(item){
   editingId=item?item.id:null;
-  confirmingAi=!!(item && item.unverified && opts && opts.confirm);
+  // AI が足した未確認の項目は、どこから開いても確認として開く（カードの「確認する」・日表示など。保存すると未確認の印を消す）
+  confirmingAi=!!(item && item.unverified);
   editingSeq=item?(item.seq||0):0; // 開いた時点の版。保存の前に、他の端末や自動処理で変わっていないか確かめる
   document.getElementById("dlgTitle").textContent=confirmingAi?"AIの追加を確認":(item?"締切を編集":"締切を登録");
   // 新しく登録するときの保存は、専用の音（登録）が鳴るので共通の音を重ねない。編集の保存には専用の音が無いので、共通の音のまま
