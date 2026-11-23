@@ -1,15 +1,16 @@
 // 夜の再通知と週次レビュー。正解（test/expected/review/*.txt）と1文字まで同じになるかを確かめる。正解は、旧環境の
-// send_digest.sh（DIGEST_MODE=evening / weekly、DRY_RUN=1）にテスト用データを読ませて作り、固定したもの（スクリプト自体は削除済み）
+// send_digest.sh（DIGEST_MODE=evening / weekly、DRY_RUN=1）にテスト用データを読ませて作り、固定したもの
 // （メンションのユーザーIDとアプリの URL は、テスト用の固定値）。作ったときのスクリプトには、Worker と同じ2つの規則を入れてあった:
 // 自動完了の予定は件数に数えない（夜の見出し・負荷予報）、リンクは <> で囲む。
 // 正解は固定したスナップショット。作ったスクリプト（旧環境の send_digest.sh）は削除済みなので、作り直しはしない。
-// 文面をわざと変えたときは、変更後の Worker の出力で正解のファイルを書き換え、差分が意図した変更だけかを確かめてからコミットする。
+// 文面をわざと変えたときは、bash から作り直すのではなく、変更後の Worker の出力で正解を上書きする（手順は test/support/expected.js の冒頭）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { discordBodies } from '../../worker/src/digest.js';
 import { buildEvening, buildWeekly } from '../../worker/src/review.js';
 import { parseNow } from '../../worker/src/time.js';
+import { matchExpected } from '../support/expected.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const UID = '100000000000000001';
@@ -35,7 +36,7 @@ for (const [name, kind, file, at] of CASES) {
   test(`${kind === 'evening' ? '夜の再通知' : '週次レビュー'}（${name}）が bash 版と1文字まで同じ`, () => {
     const data = JSON.parse(read(file));
     const out = kind === 'evening' ? evening(data, at) : weekly(data, at);
-    assert.equal(dryRun(bodiesOf(out)), read(`expected/review/${name}.txt`));
+    matchExpected(dryRun(bodiesOf(out)), `expected/review/${name}.txt`);
   });
 }
 
@@ -96,7 +97,7 @@ test('どちらの本文も、Discord の上限（2000文字）に収まる大�
   }
 });
 
-test('夜の再通知・週次レビュー: オフセット付きの締切（Discord 取り込みの +09:00 など）も、Z の形と同じ時刻として出す', () => {
+test('夜の再通知・週次レビュー: オフセット付きの締切（+09:00 など）も、Z の形と同じ時刻として出す', () => {
   const data = { items: [{ id: 'o', title: 'オフセットの締切', due: '2026-01-30T18:00:00+09:00', cat: '課題' }] };
   const night = evening(data, '2026-01-30 12:00');
   assert.match(night, /オフセットの締切/);

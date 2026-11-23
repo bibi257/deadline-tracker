@@ -2,12 +2,13 @@
 // send_digest.sh（bash + jq）に DRY_RUN=1 でテスト用データを読ませて作ったもの
 // （メンションのユーザーIDとアプリの URL は、テスト用の固定値に差し替えてある）。
 // 正解は固定したスナップショット。作ったスクリプト（旧環境の send_digest.sh）は削除済みなので、作り直しはしない。
-// 文面をわざと変えたときは、変更後の Worker の出力で正解のファイルを書き換え、差分が意図した変更だけかを確かめてからコミットする。
+// 文面をわざと変えたときは、bash から作り直すのではなく、変更後の Worker の出力で正解を上書きする（手順は test/support/expected.js の冒頭）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildDigest, discordBodies, ep, parsable, postDiscord, splitForDiscord } from '../../worker/src/digest.js';
 import { parseNow } from '../../worker/src/time.js';
+import { matchExpected } from '../support/expected.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const UID = '100000000000000001';
@@ -20,13 +21,13 @@ const len = (s) => Array.from(s).length;
 
 test('テスト用データの締切一覧が bash 版と1文字まで同じ', () => {
   const { content } = buildDigest(JSON.parse(read('fixtures/data.json')), { now: parseNow('2026-01-30 06:47'), ...cfg });
-  assert.equal(dryRun(discordBodies(content, UID)), read('expected/digest-daily.txt'));
+  matchExpected(dryRun(discordBodies(content, UID)), 'expected/digest-daily.txt');
 });
 
 test('長いデータは見出し単位で複数の投稿に分かれ、どれも2000文字以内。長すぎる見出しは切り詰める（bash 版と同じ）', () => {
   const { content } = buildDigest(JSON.parse(read('fixtures/data-long.json')), { now: parseNow('2026-03-15 06:47'), ...cfg });
   const bodies = discordBodies(content, UID);
-  assert.equal(dryRun(bodies), read('expected/digest-long.txt'));
+  matchExpected(dryRun(bodies), 'expected/digest-long.txt');
   assert.ok(bodies.length >= 3);
   for (const b of bodies) assert.ok(len(b.content) <= 2000, `${len(b.content)} 文字`);
   assert.match(bodies.map((b) => b.content).join('\n'), /件数が多いため省略しました/);
@@ -296,7 +297,9 @@ test('朝の一覧: オフセット付きの締切も、日本時間の日付で
   ] };
   const { content, warnings } = buildDigest(data, { now: parseNow('2026-01-30 06:47'), ...cfg });
   assert.deepEqual(warnings, [], '読めない項目として外さない');
-  const today = content.split('## ⚡ 今日が締切')[1].split('\n## ')[0];
+  const parts = content.split('## ⚡ 今日が締切');
+  assert.equal(parts.length, 2, '「今日が締切」の節が1つある');
+  const today = parts[1].split('\n## ')[0];
   assert.match(today, /今日の夕方/);
   assert.doesNotMatch(today, /明日の朝/, 'UTC の日付（1/30）ではなく、日本時間の日付（1/31）で分ける');
   assert.match(content, /明日の朝[\s\S]*?1\/31（土） 08:00/);
