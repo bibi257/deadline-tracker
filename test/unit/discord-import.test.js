@@ -381,8 +381,11 @@ test('最後の成功: 表が無いときは null。それ以外の読み取り�
   await assert.rejects(lastImportAt(broken), /一時的な失敗/);
   const logged = [];
   console.error.mock.mockImplementation((...a) => logged.push(a.join(' ')));
-  assert.equal(await importStaleNote(broken, NOW / 1000), null);
-  console.error.mock.mockImplementation(() => {});
+  try {
+    assert.equal(await importStaleNote(broken, NOW / 1000), null);
+  } finally {
+    console.error.mock.mockImplementation(() => {}); // 途中で失敗しても、ほかのテストに差し替えを残さない
+  }
   assert.ok(logged.some((l) => /取り込みの記録を読めませんでした/.test(l) && /一時的な失敗/.test(l)), 'ログに残す');
 });
 
