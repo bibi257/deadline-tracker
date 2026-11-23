@@ -316,3 +316,22 @@ test('取り込み: 締切の追加だけ失敗したとき、次の回は振り
   assert.match(t.posts[2].content, /もう一度追加します（1件/);
   assert.doesNotMatch(t.posts[2].content, /振り返り/);
 });
+
+test('予定: 期間のある予定は start_date を開始にする。開始が期日より後なら 422', async () => {
+  const msg = memo('2026-11-20 20:00', '写真展 5/15・16');
+  const t = makeEnv([msg], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  const p = await t.call('GET', '/api/discord/pending');
+  const ev = dl(msg.id, { title: '写真展（会期）', start_date: '2027-05-15', due_date: '2027-05-16', category: 'その他' });
+  const ok = await t.call('POST', '/api/discord/import?dry=1', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [ev, dl(msg.id, { start_date: null })]) } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.wouldAdd[0].start, '2027-05-14T15:00:00.000Z');
+  assert.equal(ok.body.wouldAdd[1].start, undefined);
+  const bad = await t.call('POST', '/api/discord/import?dry=1', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [{ ...ev, start_date: '2027-05-17' }]) } });
+  assert.equal(bad.status, 422);
+  assert.match(bad.body.problems.join(), /start_date/);
+  // 本番でも保存の検査を通る
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [ev]) } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await readDoc(t.env)).items.at(-1).start, '2027-05-14T15:00:00.000Z');
+});

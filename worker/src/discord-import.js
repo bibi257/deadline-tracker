@@ -152,6 +152,11 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
       if (!isStr(d.title) || !d.title.trim() || d.title.length > 80) p.push(`${at}.title は80文字までの空でない文字列にしてください`);
       if (!isStr(d.due_date) || !realDate(d.due_date)) p.push(`${at}.due_date は実在する "YYYY-MM-DD" にしてください`);
       if (d.due_time !== null && !(isStr(d.due_time) && HHMM.test(d.due_time))) p.push(`${at}.due_time は "HH:MM" か null にしてください`);
+      // 期間のある予定（例：5/15〜5/16）の初日。なければ null（省略も可）
+      if (d.start_date !== null && d.start_date !== undefined) {
+        if (!isStr(d.start_date) || !realDate(d.start_date)) p.push(`${at}.start_date は実在する "YYYY-MM-DD" か null にしてください`);
+        else if (isStr(d.due_date) && d.start_date > d.due_date) p.push(`${at}.start_date は due_date より前にしてください`);
+      }
       if (!isStr(d.category) || !categories.includes(d.category)) p.push(`${at}.category は categories のどれかにしてください（${categories.join('・')}）`);
       if (!CONF.includes(d.confidence)) p.push(`${at}.confidence は high・medium・low のどれかにしてください`);
       if (!isStr(d.evidence) || !d.evidence.trim() || d.evidence.length > MAX_TEXT) p.push(`${at}.evidence は${MAX_TEXT}文字までの空でない文字列にしてください`);
@@ -184,6 +189,8 @@ export function toItems(res, ids, nowSec) {
     // 時刻がなければ終日（アプリと同じく、その日の 23:59 に置く）
     due: new Date(`${d.due_date}T${d.due_time || '23:59'}:00+09:00`).toISOString(),
     allDay: !d.due_time,
+    // 期間のある予定は、初日の 0:00 を開始にする（アプリの「開始」と同じ形）
+    ...(d.start_date && d.start_date < d.due_date ? { start: new Date(`${d.start_date}T00:00:00+09:00`).toISOString() } : {}),
     cat: d.category,
     rep: 'none',
     repCount: 0,
