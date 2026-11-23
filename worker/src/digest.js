@@ -4,7 +4,7 @@
 //   - 期限切れ・今日が締切・N日以内・定期予定（次回）・それ以降の予定を、近い順に並べる
 //   - 期限切れ・今日が締切の行に「✅完了」リンク（アプリURL?done=ID）を付ける
 //   - 2000文字を超えるときは「## 」の見出し単位で分けて、何通かに送る
-//   - 返信ではなく本文のメンションだけを許可する（allowed_mentions）
+//   - どのユーザーにもメンションしない（allowed_mentions の users は常に空。@everyone・@here も通知しない）
 //
 // 日時は秒単位の整数で計算する（旧スクリプトの ep・add_rep・next_occ と同じ）。次回の計算は旧スクリプトの next_occ に合わせてある
 // （feed の expand とは、取りやめた回・回数の数え方が少し違う）。
@@ -63,7 +63,7 @@ export const uriEncode = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) =>
  * 締切一覧の本文を作る。now はミリ秒。
  * 読めない締切は除き、その旨を warnings に入れて返す。
  */
-export function buildDigest(data, { now, windowDays = 7, appUrl = '', mentionUserId = '', doneLinks = true }) {
+export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks = true }) {
   const nowS = Math.floor(now / 1000);
   const winS = nowS + windowDays * 86400;
   const daysFromToday = (sec) => diffDays(dateStr(sec * 1000), dateStr(nowS * 1000));
@@ -253,8 +253,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', mentionUse
     }
   }
 
-  const mention = mentionUserId ? `<@${mentionUserId}> \n` : '';
-  let content = `${mention}# 📋 締切トラッカー\n### ${todayJst}の連絡\n${pickSection}`;
+  let content = `# 📋 締切トラッカー\n### ${todayJst}の連絡\n${pickSection}`;
   if (stale > 0) {
     content += `\n## ⚠️ 長く残っています（${stale}件）\n${staleLines}`;
     if (stale > 3) content += `-# ほか ${stale - 3} 件 · ${dueRange(staleHidden)}\n`;
@@ -289,13 +288,13 @@ export function splitForDiscord(text, limit = LIMIT) {
 }
 
 /**
- * Discord の Webhook に送る本文。メンションは指定ユーザーだけ許可する。
- * ユーザーID が空でも allowed_mentions は必ず付ける（付けないと、タイトルの @everyone・@here が本当に全員へ通知される）
+ * Discord の Webhook に送る本文。どのユーザーにもメンションしない（users は常に空）。
+ * allowed_mentions は必ず付ける（付けないと、タイトルの @everyone・@here が本当に全員へ通知される）
  */
-export function discordBodies(content, mentionUserId = '') {
+export function discordBodies(content) {
   return splitForDiscord(content).map((c) => ({
     content: c,
-    allowed_mentions: { parse: [], users: mentionUserId ? [mentionUserId] : [] },
+    allowed_mentions: { parse: [], users: [] },
   }));
 }
 

@@ -225,7 +225,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 
 シークレットを登録するまで外部送信は一切行われません。
 
-* **Discord**：対象チャンネルの「連携サービス」→「ウェブフック」で URL を発行し、シークレット `DISCORD_WEBHOOK_URL`（および任意で `DISCORD_USER_ID`・`APP_URL`）に登録します。
+* **Discord**：対象チャンネルの「連携サービス」→「ウェブフック」で URL を発行し、シークレット `DISCORD_WEBHOOK_URL`（および任意で `APP_URL`）に登録します。
 * **Gmail**：Google Cloud で OAuth クライアント（種類は「デスクトップアプリ」）を作成し、`gmail.send` スコープ（`https://www.googleapis.com/auth/gmail.send`）のみのリフレッシュトークンを取得して `GOOGLE_*` と `MAIL_TO` に登録します（OAuth 同意画面は必ず「本番」にしてください。「テスト」のままだと 7 日で失効します）。
 * **動作確認**：設定画面の「Discordへ今すぐ送信」または `GET /api/digest`・`GET /api/mail` で文面を確認できます。
 
@@ -277,7 +277,6 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 | `DISCORD_CHANNELS` | 転送用チャンネル。`ID:表示名` をカンマ区切り | 任意 | 同上 |
 | `DISCORD_IMPORT_TOKEN` | Discord 取り込みのタスク専用の鍵（24 文字以上、`APP_KEY` と別値）。`/api/discord/pending`・`import` だけに使える | 任意 | 取り込みのタスクが `503` |
 | `DISCORD_SERVERS` | 元のサーバーの対応表。`ID:表示名` をカンマ区切り | 任意 | サーバー名の代わりに ID を出す |
-| `DISCORD_USER_ID` | 通知冒頭でメンションする Discord ユーザー ID | 任意 | メンションなし |
 | `APP_URL` | 通知内のリンク（「アプリを開く」「✅完了」）に使う URL | 任意 | リンクを出さない |
 | `DONE_LINKS` | `0` を指定すると「✅完了」リンクを非表示 | 任意 | リンクを付与する |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REFRESH_TOKEN` | Gmail API（`gmail.send`）認証情報 | 任意 | メールを送らない |

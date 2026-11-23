@@ -1,6 +1,6 @@
 // Discord の締切一覧。正解（test/expected/digest-*.txt）と1文字まで同じになるかを確かめる。正解は、旧環境の
 // send_digest.sh（bash + jq）に DRY_RUN=1 でテスト用データを読ませて作ったもの
-// （メンションのユーザーIDとアプリの URL は、テスト用の固定値に差し替えてある）。
+// （アプリの URL は、テスト用の固定値に差し替えてある。bash 版にあった冒頭のメンション行は、後で取り除いた）。
 // 正解は固定したスナップショット。作ったスクリプト（旧環境の send_digest.sh）は削除済みなので、作り直しはしない。
 // 文面をわざと変えたときは、bash から作り直すのではなく、変更後の Worker の出力で正解を上書きする（手順は test/support/expected.js の冒頭）。
 import { test } from 'node:test';
@@ -11,9 +11,8 @@ import { parseNow } from '../../worker/src/time.js';
 import { matchExpected } from '../support/expected.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const UID = '100000000000000001';
 const APP = 'https://example.com/app/';
-const cfg = { appUrl: APP, mentionUserId: UID };
+const cfg = { appUrl: APP };
 
 /** 正解のファイルと同じ形（旧スクリプトの DRY_RUN の表示）にする */
 const dryRun = (bodies) => bodies.map((b) => `----- [DRY_RUN] 送信内容 -----\n${b.content}\n`).join('');
@@ -21,37 +20,44 @@ const len = (s) => Array.from(s).length;
 
 test('テスト用データの締切一覧が bash 版と1文字まで同じ', () => {
   const { content } = buildDigest(JSON.parse(read('fixtures/data.json')), { now: parseNow('2026-01-30 06:47'), ...cfg });
-  matchExpected(dryRun(discordBodies(content, UID)), 'expected/digest-daily.txt');
+  matchExpected(dryRun(discordBodies(content)), 'expected/digest-daily.txt');
 });
 
 test('長いデータは見出し単位で複数の投稿に分かれ、どれも2000文字以内。長すぎる見出しは切り詰める（bash 版と同じ）', () => {
   const { content } = buildDigest(JSON.parse(read('fixtures/data-long.json')), { now: parseNow('2026-03-15 06:47'), ...cfg });
-  const bodies = discordBodies(content, UID);
+  const bodies = discordBodies(content);
   matchExpected(dryRun(bodies), 'expected/digest-long.txt');
   assert.ok(bodies.length >= 3);
   for (const b of bodies) assert.ok(len(b.content) <= 2000, `${len(b.content)} 文字`);
   assert.match(bodies.map((b) => b.content).join('\n'), /件数が多いため省略しました/);
 });
 
-test('メンションは指定したユーザーだけ許可する。ユーザーIDが空でも allowed_mentions は必ず付く（誰にもメンションしない）', () => {
-  const { content } = buildDigest({ items: [] }, { now: parseNow('2026-01-30 06:47'), ...cfg });
-  for (const b of discordBodies(content, UID)) assert.deepEqual(b.allowed_mentions, { parse: [], users: [UID] });
-  for (const b of discordBodies(content, '')) assert.deepEqual(b.allowed_mentions, { parse: [], users: [] });
+test('どの本文にも <@ の前置きは付かず、allowed_mentions は常に { parse: [], users: [] }（誰にもメンションしない）', () => {
+  const items = [
+    { id: 'e1', title: '<@100000000000000001> 呼び出し', due: '2026-02-01T03:00:00.000Z', cat: '課題' },
+    { id: 'e2', title: '期限切れ', due: '2026-01-20T03:00:00.000Z', cat: '課題' },
+  ];
+  for (const data of [{ items: [] }, { items }, JSON.parse(read('fixtures/data.json')), JSON.parse(read('fixtures/data-long.json'))]) {
+    const { content } = buildDigest(data, { now: parseNow('2026-01-30 06:47'), ...cfg });
+    const bodies = discordBodies(content);
+    assert.ok(bodies.length > 0);
+    for (const b of bodies) {
+      assert.doesNotMatch(b.content, /^<@/, '本文は見出しで始まる');
+      assert.deepEqual(b.allowed_mentions, { parse: [], users: [] });
+    }
+  }
 });
 
 test('タイトルに @everyone・@here があっても、本文以外（allowed_mentions）では誰にもメンションされない', () => {
   const items = [{ id: 'e1', title: '@everyone 全員集合 @here', due: '2026-02-01T03:00:00.000Z', cat: '課題' }];
   const { content } = buildDigest({ items }, { now: parseNow('2026-01-30 06:47'), ...cfg });
   assert.match(content, /@everyone/, '本文にはそのまま入る（表示は変えない）');
-  // ユーザーID の有無にかかわらず、全体メンション（parse）は空。メンションできるのは指定のユーザーだけ
-  for (const uid of ['', UID]) {
-    const bodies = discordBodies(content, uid);
-    assert.ok(bodies.length > 0);
-    for (const b of bodies) {
-      assert.deepEqual(b.allowed_mentions.parse, [], `uid=${uid}`);
-      assert.deepEqual(b.allowed_mentions.users, uid ? [uid] : []);
-      assert.equal('roles' in b.allowed_mentions, false);
-    }
+  const bodies = discordBodies(content);
+  assert.ok(bodies.length > 0);
+  for (const b of bodies) {
+    assert.deepEqual(b.allowed_mentions.parse, []);
+    assert.deepEqual(b.allowed_mentions.users, []);
+    assert.equal('roles' in b.allowed_mentions, false);
   }
 });
 
@@ -65,7 +71,7 @@ test('締切が1件も無い日は「予定はありません」。メンショ�
 test('アプリの URL が無ければ、リンクも完了リンクも出さない。DONE_LINKS をオフにすると完了リンクだけ消える', () => {
   const data = { items: [{ id: 'a', title: '期限切れ', due: '2026-01-29T00:00:00.000Z' }] };
   const now = parseNow('2026-01-30 06:47');
-  const none = buildDigest(data, { now, appUrl: '', mentionUserId: '' }).content;
+  const none = buildDigest(data, { now, appUrl: '' }).content;
   assert.doesNotMatch(none, /リンク|完了\]/);
   const off = buildDigest(data, { now, ...cfg, doneLinks: false }).content;
   assert.doesNotMatch(off, /完了\]/);
@@ -114,10 +120,10 @@ test('splitForDiscord: 見出し単位でまとめ、上限を超える見出し
 const WEBHOOK = 'https://discord.com/api/webhooks/123/SECRET-TOKEN';
 const ok = () => new Response(null, { status: 204 });
 
-test('postDiscord: 本文を順番に送る。メンションの許可も一緒に送る', async () => {
+test('postDiscord: 本文を順番に送る。allowed_mentions も一緒に送る', async () => {
   const calls = [];
   const fetchFn = async (url, init) => { calls.push({ url, body: JSON.parse(init.body), type: init.headers['Content-Type'] }); return ok(); };
-  const bodies = discordBodies(buildDigest(JSON.parse(read('fixtures/data-long.json')), { now: parseNow('2026-03-15 06:47'), ...cfg }).content, UID);
+  const bodies = discordBodies(buildDigest(JSON.parse(read('fixtures/data-long.json')), { now: parseNow('2026-03-15 06:47'), ...cfg }).content);
   assert.equal(await postDiscord(WEBHOOK, bodies, { fetchFn }), bodies.length);
   assert.deepEqual(calls.map((c) => c.body), bodies);
   assert.ok(calls.every((c) => c.url === WEBHOOK && c.type === 'application/json'));

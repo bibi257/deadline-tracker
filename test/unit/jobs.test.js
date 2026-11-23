@@ -19,7 +19,6 @@ after(() => mock.restoreAll());
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const KEY = 'k'.repeat(32);
 const HOOK = 'https://discord.com/api/webhooks/123456/SECRET-TOKEN-xyz';
-const UID = '100000000000000001';
 const MORNING = parseNow('2026-01-30 06:47') / 1000;
 
 /** Discord に送った内容を記録する偽の fetch。status を並べておくと、その順に返す */
@@ -38,7 +37,7 @@ async function setup(extra = {}, { data = JSON.parse(read('fixtures/data.json'))
   const discord = fakeDiscord();
   const env = {
     DB: createD1(), APP_KEY: KEY, NOW: () => clock.t, FETCH: discord.fetchFn, SLEEP: async () => {},
-    DISCORD_WEBHOOK_URL: HOOK, DISCORD_USER_ID: UID, APP_URL: 'https://example.com/app', ...extra,
+    DISCORD_WEBHOOK_URL: HOOK, APP_URL: 'https://example.com/app', ...extra,
   };
   await worker.fetch(new Request('https://x.test/api/health'), env); // テーブルを作る（本番では fetch / scheduled が先に作る）
   if (data) {
@@ -59,23 +58,22 @@ async function setup(extra = {}, { data = JSON.parse(read('fixtures/data.json'))
 const dry = (calls) => calls.map((c) => `----- [DRY_RUN] 送信内容 -----\n${c.body.content}\n`).join('');
 
 test('設定の読み取り: 前後の空白を除く。Discord の URL の形でなければ使わない。アプリの URL の末尾に / を足す', () => {
-  const c = readConfig({ DISCORD_WEBHOOK_URL: `  ${HOOK}\n`, DISCORD_USER_ID: ` ${UID} `, APP_URL: 'https://example.com/app', DONE_LINKS: '0' });
-  assert.deepEqual(c, { webhook: HOOK, webhookSet: true, appUrl: 'https://example.com/app/', mentionUserId: UID, doneLinks: false });
+  const c = readConfig({ DISCORD_WEBHOOK_URL: `  ${HOOK}\n`, APP_URL: 'https://example.com/app', DONE_LINKS: '0' });
+  assert.deepEqual(c, { webhook: HOOK, webhookSet: true, appUrl: 'https://example.com/app/', doneLinks: false });
   assert.equal(readConfig({ DISCORD_WEBHOOK_URL: 'https://evil.example.com/hook' }).webhook, '');
   assert.equal(readConfig({ DISCORD_WEBHOOK_URL: 'http://discord.com/api/webhooks/1/x' }).webhook, '');
   assert.equal(readConfig({ DISCORD_WEBHOOK_URL: 'https://discord.com.evil.example/api/webhooks/1/x' }).webhook, '');
   assert.equal(readConfig({ DISCORD_WEBHOOK_URL: 'https://canary.discord.com/api/webhooks/1/x' }).webhook, 'https://canary.discord.com/api/webhooks/1/x');
-  assert.equal(readConfig({ DISCORD_USER_ID: 'abc' }).mentionUserId, '');
-  assert.deepEqual(readConfig({}), { webhook: '', webhookSet: false, appUrl: '', mentionUserId: '', doneLinks: true });
+  assert.deepEqual(readConfig({}), { webhook: '', webhookSet: false, appUrl: '', doneLinks: true });
 });
 
 test('朝の Cron: 保存した締切データから締切一覧を作り、Webhook に送る', async () => {
-  const { env, discord } = await setup({ APP_URL: 'https://example.com/app/', DISCORD_USER_ID: UID });
+  const { env, discord } = await setup({ APP_URL: 'https://example.com/app/' });
   const out = await runScheduled(CRON_DIGEST, env, MORNING);
   assert.equal(out.digest, discord.calls.length);
   assert.ok(discord.calls.every((c) => c.url === HOOK));
-  assert.equal(dry(discord.calls), read('expected/digest-daily.txt').replace(/<@100000000000000001>/, `<@${UID}>`));
-  assert.deepEqual(discord.calls[0].body.allowed_mentions, { parse: [], users: [UID] });
+  assert.equal(dry(discord.calls), read('expected/digest-daily.txt'));
+  assert.deepEqual(discord.calls[0].body.allowed_mentions, { parse: [], users: [] });
 });
 
 test('Webhook が未設定・形が違うときは、何も送らない（エラーにもしない）', async () => {
@@ -134,10 +132,10 @@ test('GET /api/digest: 認証が要る。文面と設定の有無だけを返し
   assert.equal((await call('GET', '/api/digest', null)).status, 401);
   const r = await call('GET', '/api/digest');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.config, { webhook: 'ok', appUrl: true, mention: true });
-  assert.match(r.body.chunks[0], /# 📋 締切トラッカー/);
+  assert.deepEqual(r.body.config, { webhook: 'ok', appUrl: true });
+  assert.match(r.body.chunks[0], /^# 📋 締切トラッカー/);
   assert.deepEqual(r.body.warnings, []);
-  // 文面にはメンションとしてユーザー ID が入るのが正しい。Webhook の URL とトークンは返さない
+  // Webhook の URL とトークンは返さない
   assert.doesNotMatch(JSON.stringify(r.body), /SECRET-TOKEN|webhooks|123456\//);
   delete env.DISCORD_WEBHOOK_URL;
   assert.equal((await call('GET', '/api/digest')).body.config.webhook, 'unset');
@@ -304,11 +302,14 @@ test('POST /api/mail: 今すぐ送る。未設定は 400、Google の失敗は 5
   assert.doesNotMatch(JSON.stringify(f.body), /REFRESH-TOKEN|CLIENT-SECRET/);
 });
 
-test('朝の Cron: DISCORD_USER_ID が未設定でも、送る本文すべてに allowed_mentions（誰もメンションしない）を付ける', async () => {
-  const { env, discord } = await setup({ DISCORD_USER_ID: '' });
+test('朝の Cron: 送る本文すべてに allowed_mentions（users は空。誰もメンションしない）を付ける', async () => {
+  const { env, discord } = await setup({}, { data: { items: [{ id: 'e1', title: '@everyone @here 全員', due: '2026-01-29T03:00:00.000Z', cat: '課題' }] } });
   await runScheduled(CRON_DIGEST, env, MORNING);
   assert.ok(discord.calls.length > 0);
-  for (const c of discord.calls) assert.deepEqual(c.body.allowed_mentions, { parse: [], users: [] });
+  for (const c of discord.calls) {
+    assert.deepEqual(c.body.allowed_mentions, { parse: [], users: [] });
+    assert.doesNotMatch(c.body.content, /^<@/);
+  }
 });
 
 
@@ -321,7 +322,7 @@ test('夜の Cron（20:23）: 月〜土は夜の再通知、日曜は週次レ�
   const a = await setup();
   const out = await runScheduled(CRON_MAIL_EVENING, a.env, parseNow(THU) / 1000);
   assert.equal(out.review, 1);
-  assert.match(a.discord.calls[0].body.content, /^<@100000000000000001> \n# 🌙 まだ終わっていません/);
+  assert.match(a.discord.calls[0].body.content, /^# 🌙 まだ終わっていません/);
   assert.equal(a.discord.calls.length, 1);
 
   const b = await setup();
@@ -329,7 +330,7 @@ test('夜の Cron（20:23）: 月〜土は夜の再通知、日曜は週次レ�
   assert.equal(w.review, 2);
   assert.match(b.discord.calls[0].body.content, /^# 📅 来週の見通し/);
   assert.match(b.discord.calls[1].body.content, /^# 📈 先々の見通し/);
-  for (const c of b.discord.calls) assert.deepEqual(c.body.allowed_mentions, { parse: [], users: [UID] });
+  for (const c of b.discord.calls) assert.deepEqual(c.body.allowed_mentions, { parse: [], users: [] });
 });
 
 test('夜の再通知: 対象が0件の日は、何も送らない（エラーにもしない）', async () => {
@@ -447,7 +448,7 @@ test('メール・朝の一覧・夜の通知・週次レビューは、受け�
   for (const f of ['fixtures/data.json', 'fixtures/data-long.json', 'fixtures/data-ties.json', 'fixtures/data-old.json']) {
     const data = freeze(zonedData(JSON.parse(read(f))));
     const now = parseNow('2026-01-30 20:23');
-    const opts = { now, appUrl: 'https://example.com/app/', mentionUserId: UID, doneLinks: true };
+    const opts = { now, appUrl: 'https://example.com/app/', doneLinks: true };
     // 凍結したデータに書き込むと TypeError になる（ES モジュールは strict）。どれも落ちなければ、書き換えていない
     buildDigest(data, opts);
     buildEvening(data, opts);
@@ -485,7 +486,7 @@ test('大きめのデータ（締切300件・繰り返し50件・完了500件）
   const { zonedData } = await import('../../worker/src/time.js');
   const now = parseNow('2026-01-25 20:23'); // 日曜（週次レビューが走る日）
   const data = zonedData(largeData(now));
-  const opts = { now, appUrl: 'https://example.com/app/', mentionUserId: UID, doneLinks: true };
+  const opts = { now, appUrl: 'https://example.com/app/', doneLinks: true };
   const jobs = {
     朝の一覧: () => buildDigest(data, opts).content,
     夜の再通知: () => buildEvening(data, opts),
