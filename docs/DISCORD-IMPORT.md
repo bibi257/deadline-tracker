@@ -84,7 +84,7 @@ Worker
 
 ## 定期実行と運用（フェーズ6）
 
-- Claude Code のスケジュール済みタスク「Discord 振り返り取り込み」が、毎晩 23:17（日本時間）に新しいセッションで動く。実行環境はネットワークの秘密情報（`DISCORD_IMPORT_TOKEN`）を置いた環境で、`raw.githubusercontent.com` から `docs/discord-task-prompt.md` の最新版を読んで従う。モデルは Haiku 5.5（架空データの8ケースで確かめてから決める）。
+- Claude Code のスケジュール済みタスク「Discord 振り返り取り込み」が、毎晩 23:17（日本時間）に新しいセッションで動く。実行環境はネットワークの秘密情報（`DISCORD_IMPORT_TOKEN`）を置いた環境で、`raw.githubusercontent.com` から `docs/discord-task-prompt.md` の最新版を読んで従う。モデルは Haiku 5.5（2026-11-23 に架空データの8ケースがすべて合格したので決めた）。
 - タスクが途中で失敗したときは、Worker が webhook に短く知らせる（上の「取り込みの本番」の 3）。タスクの完了はスマホに通知される。
 - タスクが動かなかったとき（プランの上限・環境の変更・タスクの停止など）は、タスク自身では知らせられない。そこで、Worker の朝の一覧（6:47）が、最後に成功した取り込み（`discord_batch` の `done`）から 30 時間を過ぎていれば、末尾に1行添える（`importStaleNote`）。`DISCORD_CHANNELS` が未設定のとき・一度も成功していないときは出さない。
 - 設定方法・費用・移行の手順は README の「Step 5：Discord 転送の取り込みを設定する」にある。

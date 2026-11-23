@@ -240,7 +240,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 1. **Bot を作る**：Discord の開発者ポータルで Bot を作り、**Message Content Intent** をオンにします。OAuth2 の URL Generator で、スコープ `bot`、権限「チャンネルを見る」「メッセージ履歴を読む」だけを選び、連携タイプ「Guild Install」で自分のサーバーに招待します。
 2. **Worker のシークレットを登録する**：`DISCORD_BOT_TOKEN`・`DISCORD_CHANNELS`・`DISCORD_IMPORT_TOKEN`（24 文字以上のランダム値、`APP_KEY` と別値）、任意で `DISCORD_SERVERS`。振り返りの投稿先は `DISCORD_WEBHOOK_URL` です。
 3. **クラウド環境に鍵を置く**：claude.ai の Claude Code の環境設定で、タスクを動かす環境の Network secrets に、ホスト `deadline-tracker.bibi257.workers.dev`、ヘッダ `Authorization`、値 `Bearer <DISCORD_IMPORT_TOKEN>` を登録します。タスクの `curl` に鍵が自動で付き、タスク自身は鍵を見ません。同じ環境の許可ホストに `raw.githubusercontent.com` を足します（タスクが毎回 [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の最新版を読むため）。
-4. **スケジュール済みタスクを作る**：上の環境で、毎晩 23 時台に新しいセッションで動くタスクを作ります。プロンプトは「`https://raw.githubusercontent.com/bibi257/deadline-tracker/main/docs/discord-task-prompt.md` を `curl` で取得し、その指示に従って本番の取り込みを1回行う」だけにします。モデルは Haiku 5.5 を使います（架空データの8ケースで確かめてから決める）。
+4. **スケジュール済みタスクを作る**：上の環境で、毎晩 23 時台に新しいセッションで動くタスクを作ります。プロンプトは「`https://raw.githubusercontent.com/bibi257/deadline-tracker/main/docs/discord-task-prompt.md` を `curl` で取得し、その指示に従って本番の取り込みを1回行う」だけにします。モデルは Haiku 5.5 です（2026-11-23 に架空データの8ケースがすべて合格）。
 5. **試す**：タスクに「試しに」と頼むと、架空データ（`?sample=1`）を `?dry=1` で検査し、ケースごとの合否を返します。本番のデータも、`?dry=1` なら投稿・追加をせず中身だけを確かめられます。
 
 **止まったときの知らせ方**
