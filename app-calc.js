@@ -144,5 +144,33 @@ function encodeIcon(toData){
   return isIconData(png) ? png : null;
 }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, monthEndRule, toHalfWidth, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon};
+/* Discord の取り込み（docs/DISCORD-IMPORT.md のフェーズ5）：削除した AI 追加の元メッセージID（dmid）の記録 dcDropped。
+   Worker は、ここにある dmid の締切を次の回から足さない。形と上限は worker/src/index.js の checkData と同じ */
+var DC_DROPPED_MAX=1000, DMID_RE=/^\d{1,25}$/;
+function isDmid(v){ return typeof v==="string" && DMID_RE.test(v); }
+/* 壊れた値・重複を捨て、上限を超えたら古いもの（先頭）から捨てる */
+function dcCleanDropped(list){
+  if(!Array.isArray(list)) return [];
+  var seen=Object.create(null), out=[];
+  list.forEach(function(x){ if(isDmid(x) && !seen[x]){ seen[x]=true; out.push(x); } });
+  return out.length>DC_DROPPED_MAX ? out.slice(out.length-DC_DROPPED_MAX) : out;
+}
+/* 項目を削除したときに記録する。added は「この削除で足したか」、evicted は上限を超えて捨てた古い記録の配列（ふつうは空）。
+   どちらも、元に戻すときに削除の前の記録へ戻すために使う */
+function dcDropAdd(list, it){
+  var dmid=it&&it.dmid;
+  if(!isDmid(dmid) || list.indexOf(dmid)>=0) return {list:list, added:false, evicted:[]};
+  var next=list.concat([dmid]);
+  return {list:dcCleanDropped(next), added:true, evicted:next.length>DC_DROPPED_MAX?[next[0]]:[]};
+}
+/* 記録の計算だけ：rec（dcDropAdd の結果の added・evicted）にもとづき、足した分を取り除き、捨てた古い記録を先頭に戻す。
+   ゴミ箱に同じ元メッセージの項目が残っているかは見ないので、app.js からは undoDcDropWithTrash を通して呼ぶ */
+function dcDropUndo(list, it, rec){
+  if(!rec || !rec.added || !it || !isDmid(it.dmid)) return list;
+  var out=list.filter(function(x){ return x!==it.dmid; });
+  var back=(Array.isArray(rec.evicted)?rec.evicted:[]).filter(function(x){ return isDmid(x) && out.indexOf(x)<0; });
+  return dcCleanDropped(back.concat(out));
+}
+
+root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, monthEndRule, toHalfWidth, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);

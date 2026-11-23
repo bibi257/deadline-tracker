@@ -4,7 +4,8 @@
 /* 画面に依存しない計算は app-calc.js（index.html で先に読む）。今までどおりの名前で受け取る */
 var pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth,
     WC=DTWebClass,
-    ICON_PX=DTCalc.ICON_PX, isIconData=DTCalc.isIconData, cleanCatIcons=DTCalc.cleanCatIcons, iconCropRect=DTCalc.iconCropRect, encodeIcon=DTCalc.encodeIcon;
+    ICON_PX=DTCalc.ICON_PX, isIconData=DTCalc.isIconData, cleanCatIcons=DTCalc.cleanCatIcons, iconCropRect=DTCalc.iconCropRect, encodeIcon=DTCalc.encodeIcon,
+    dcCleanDropped=DTCalc.dcCleanDropped, dcDropAdd=DTCalc.dcDropAdd, dcDropUndo=DTCalc.dcDropUndo;
 
 /* ========== 保存領域（localStorage が使えない環境ではメモリに退避） ========== */
 var KEY="deadline-tracker-v1";
@@ -107,7 +108,7 @@ function secretGet(name){
   });
 }
 
-var db={items:[],templates:[],trash:[],quarantine:[],completions:[],expCarry:0,categories:["仕事","提出物","課題","支払い","プライベート","その他"],catReminders:{},catColors:Object.create(null),catIcons:Object.create(null),wcExcluded:[],settings:{dayHour:9},updatedAt:null};
+var db={items:[],templates:[],trash:[],quarantine:[],completions:[],expCarry:0,categories:["仕事","提出物","課題","支払い","プライベート","その他"],catReminders:{},catColors:Object.create(null),catIcons:Object.create(null),wcExcluded:[],dcDropped:[],settings:{dayHour:9},updatedAt:null};
 /* 読めなかった保存データの元の文字列。次に保存して上書きされる前に退避する（writeDb を参照） */
 var _unreadableRaw=null;
 function load(){
@@ -136,6 +137,7 @@ function load(){
     if(d) db.catColors=cleanCatColors(d.catColors);
     if(d) db.catIcons=cleanCatIcons(d.catIcons);
     if(d) db.wcExcluded=WC.wcCleanExcluded(d.wcExcluded);
+    if(d) db.dcDropped=dcCleanDropped(d.dcDropped);
     if(d&&d.settings) db.settings=Object.assign(db.settings,d.settings);
     if(d&&d.updatedAt) db.updatedAt=d.updatedAt;
     if(d) adoptCompletions(d);
@@ -224,6 +226,7 @@ function adoptIncoming(d,opts){
   if(d.catColors) db.catColors=cleanCatColors(d.catColors);
   if(d.catIcons) db.catIcons=cleanCatIcons(d.catIcons);
   if(d.wcExcluded) db.wcExcluded=WC.wcCleanExcluded(d.wcExcluded);
+  if(d.dcDropped) db.dcDropped=dcCleanDropped(d.dcDropped);
   adoptCompletions(d);
   if(opts.settings && d.settings) db.settings=Object.assign(db.settings,d.settings);
   return check;
@@ -658,6 +661,8 @@ function downloadIcsPreferWorker(list,name){
 
 /* ========== 状態 ========== */
 var view="list", filter="ALL", calRef=new Date(), selDay=null, editingId=null, editingSeq=0, searchKw="";
+/* AI が足した未確認の項目を「確認する」から開いたか。保存すると未確認の印（unverified）を消す */
+var confirmingAi=false;
 var main=document.getElementById("main");
 
 function activeItems(){ return db.items.filter(function(i){ return !i.done; }); }
@@ -1121,6 +1126,15 @@ function progressOf(it, now){
   var total=Math.max(1, d-from), pass=Math.min(total, Math.max(0, now-from));
   return Math.round(pass/total*100);
 }
+/* AI が足した未確認の項目の、根拠・確度・補足・送り主（docs/DISCORD-IMPORT.md のフェーズ5） */
+var CONF_LABEL={high:"高",medium:"中",low:"低"};
+function aiInfoHtml(it){
+  function row(k,v){ return (typeof v==="string"&&v.trim())?'<div class="ai-row"><span class="ai-k">'+k+'</span><span class="ai-v">'+escHtml(v)+'</span></div>':''; }
+  var conf=Object.prototype.hasOwnProperty.call(CONF_LABEL,it.conf)?CONF_LABEL[it.conf]:"";
+  return '<div class="ai-info"><div class="ai-head"><b>AIが追加</b>'+(conf?'<span class="ai-conf '+escHtml(it.conf)+'">確度 '+conf+'</span>':'')+'</div>'+
+    row("根拠",it.ev)+row("補足",it.aiNote)+row("送り主",it.sender)+row("サーバー",it.srv)+
+    '<p class="ai-hint">内容を確かめて「確認する」を押してください。違っていたら、題名や期日を直してから確認できます</p></div>';
+}
 function cardOf(it){
   var cs=cardStateOf(it), st=cs.cls, r=remainText(it), d=parseItemDate(it);
   var pct=progressOf(it, new Date());
@@ -1130,25 +1144,29 @@ function cardOf(it){
   // 状態は色だけに頼らず、記号と文字の判子でも示す（色覚の違いや印刷でも区別できるように）
   var badge=cs.badge;
   var isWord=(typeof r.n!=="number");
+  // AI が足して、まだ確認していない項目（完了したものは、確認の手段がないので、ふつうの項目と同じに出す）
+  var aiPending=!!it.unverified && !it.done;
   var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+'" data-id="'+escHtml(it.id)+'">'+
     '<div class="left"><b class="n num'+(isWord?" word":"")+'">'+escHtml(r.n)+'</b><span class="u">'+escHtml(r.u)+'</span>'+(r.w?'<span class="u">'+escHtml(r.w)+'</span>':'')+'</div>'+
     '<div class="body">'+
       '<h3 class="title">'+escHtml(it.title)+'</h3>'+
       // 1行目は「いつ」（状態の判子と日時）、2行目は属性。日時がどのカードでも同じ位置に来る
       '<div class="meta meta-when">'+(badge?'<span class="badge '+badge[2]+'"><i aria-hidden="true">'+badge[0]+'</i>'+badge[1]+'</span>':'')+
+      (aiPending?'<span class="badge ai-unverified"><i aria-hidden="true">?</i>未確認</span>':'')+
       (!isCopy&&!it.done&&it.pick===toLocalISO(new Date())?'<span class="badge pk"><i aria-hidden="true">◎</i>一手</span>':'')+
       (!isCopy&&!it.done&&it.pick===tomorrowKey()?'<span class="badge pk"><i aria-hidden="true">◎</i>明日の一手</span>':'')+
       '<span class="num">'+
       escHtml(it.start?(fmtDue(new Date(it.start),it.allDay)+" 〜 "+fmtDue(d,it.allDay)):fmtDue(d,it.allDay))+'</span></div>'+
       '<div class="meta meta-attr">'+(isRepeating(it)&&!it.done?'<span class="badge rt"><i aria-hidden="true">↻</i>定期</span>':'')+
       '<span class="cat catg">'+swatch(itemColor(it))+catIcon(it.cat)+escHtml(it.cat||"その他")+'</span>'+
-      (checklistProgress(it.memo)?'<span class="chk-prog num"></span>':"")+
+      (!aiPending&&checklistProgress(it.memo)?'<span class="chk-prog num"></span>':"")+
       (it.allDay?'<span class="cat">終日</span>':"")+
       (it.autoComplete?'<span class="cat">自動完了</span>':"")+
       (isRepeating(it)&&it.calHide?'<span class="cat">カレンダー非表示</span>':"")+
       (it.rep&&it.rep!=="none"?'<span class="cat">'+({weekly:"毎週",biweekly:"隔週",monthly:"毎月",yearly:"毎年"}[it.rep])+
         (it.repCount>0?" 残"+it.repCount+"回":"")+'</span>':"")+'</div>'+
-      (checklistProgress(it.memo)?memoChecklistHtml(it.memo, it.done||isCopy):(it.memo?'<p class="memo">'+escHtml(it.memo)+'</p>':""))+
+      // 未確認のあいだは、メモの代わりに AI の根拠などを出す（取り込みのメモは同じ内容なので、二重に出さない）
+      (aiPending?aiInfoHtml(it):checklistProgress(it.memo)?memoChecklistHtml(it.memo, it.done||isCopy):(it.memo?'<p class="memo">'+escHtml(it.memo)+'</p>':""))+
       (isStale(it)&&!it.done?'<p class="stale-note">⚠️ '+overdueDays(it)+'日が過ぎています。まだ必要ですか？完了か削除をおすすめします。</p>':"")+
       '<div class="rail"><i data-st="width:'+pct+'%"></i></div>'+
       '<div class="acts"></div>'+
@@ -1167,7 +1185,9 @@ function cardOf(it){
       var note=h('<div class="note mt-6">完了・編集は「定期予定」の一覧（一覧の下のリンク）から行ってください</div>');
       el.querySelector(".body").appendChild(note);
     } else {
-      add("完了にする","main",function(){ complete(it, el); });
+      // AI が足した未確認の項目は、まず確認（題名と期日を直してから保存）を促す
+      if(aiPending) add("確認する","main",function(){ openDialog(it); });
+      add("完了にする",aiPending?"":"main",function(){ complete(it, el); });
       var tkP=toLocalISO(new Date()), tmP=tomorrowKey();
       if(it.pick===tkP||it.pick===tmP) add("一手から外す","",function(){ clearPick(it.id); });
       if(it.pick!==tkP) add("今日の一手にする","",function(){ setPick(it.id, tkP); });
@@ -1182,7 +1202,8 @@ function cardOf(it){
         });
       }
       add("カレンダーへ","primary",function(){ downloadICS([it], it.title); });
-      add("編集","",function(){ openDialog(it); });
+      // 未確認のあいだは「確認する」が編集を兼ねる（ふつうの編集で保存すると、未確認のままメモが隠れて分かりにくいため）
+      if(!aiPending) add("編集","",function(){ openDialog(it); });
       add("雛形に保存","",function(){ saveAsTemplate(it); });
     }
   } else {
@@ -1322,7 +1343,7 @@ function flushAutoSync(){ if(_autoSyncTimer) return autoSyncIfConfigured(); retu
 
 /* 保存先へ送る内容。設定(テーマ等)とこの端末専用の隔離データは含めない */
 function syncPayload(){
-  return {items:db.items, templates:db.templates, trash:db.trash, categories:db.categories, catReminders:db.catReminders, catColors:db.catColors, catIcons:db.catIcons, wcExcluded:db.wcExcluded,
+  return {items:db.items, templates:db.templates, trash:db.trash, categories:db.categories, catReminders:db.catReminders, catColors:db.catColors, catIcons:db.catIcons, wcExcluded:db.wcExcluded, dcDropped:db.dcDropped,
           completions:db.completions, expCarry:db.expCarry||0, updatedAt:db.updatedAt};
 }
 
@@ -1435,6 +1456,23 @@ function saveAsTemplate(it){
 /* 削除は完全に消さずゴミ箱へ移す。トーストの「元に戻す」は直前の1件だけの最速手段、
    ゴミ箱は30日以内ならいつでも設定タブから戻せる */
 var lastDeleted=null;
+/* 削除を元に戻したときに、削除の記録（dcDropped）も削除の前に戻す。rec は、ゴミ箱の項目に残した {added, evicted}。
+   1つのメッセージから複数の締切ができるので、同じ元メッセージの別の項目がまだゴミ箱にあれば、記録は残し、
+   「戻すときに取り消す役目」をその項目へ引き継ぐ（どの順番で戻しても、最後の1件を戻したときに削除の前の記録へ戻る）。
+   引き継ぎ先がすでに役目を持っていれば（同期などで途中に記録が消え、2回とも足した場合）、捨てた記録は両方を持たせる。
+   渡した項目自身は、ゴミ箱から外したあとでも前でも数えない（id で除く） */
+function undoDcDropWithTrash(it, rec){
+  if(!rec || !rec.added || !it || !it.dmid) return;
+  var other=db.trash.filter(function(t){ return t.item && t.item.id!==it.id && t.item.dmid===it.dmid; })[0];
+  if(other){
+    var kept=other.dcDropAdded && Array.isArray(other.dcDropEvicted) ? other.dcDropEvicted : [];
+    var moved=kept.concat(Array.isArray(rec.evicted)?rec.evicted:[]);
+    other.dcDropAdded=true;
+    other.dcDropEvicted=moved.length?moved:undefined;
+    return;
+  }
+  db.dcDropped=dcDropUndo(db.dcDropped,it,rec);
+}
 function deleteItem(it){
   var idx=db.items.findIndex(function(x){ return x.id===it.id; });
   if(idx<0) return;
@@ -1445,7 +1483,11 @@ function deleteItem(it){
   db.wcExcluded=wcDelete.excluded;
   lastDeleted.wcExclusionAddedDue=wcDelete.addedDue;
   lastDeleted.wcExclusionPrev=wcDelete.prev;
-  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev});
+  // Discord から AI が足した項目は、元メッセージID（dmid）を記録し、次の取り込みで同じ締切を足さないようにする（ゴミ箱から消えたあとも効く）
+  var dcDrop=dcDropAdd(db.dcDropped,lastDeleted.item);
+  db.dcDropped=dcDrop.list;
+  // 取り消すための情報（足したか・捨てた記録）は、ゴミ箱の項目だけに持たせる（別の項目から引き継ぐときも、そこを書き換える）
+  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted.length?dcDrop.evicted:undefined});
   if(db.trash.length>30) db.trash.shift(); // 上限を超えたら最も古いものから消える
   save(); render();
   playSfx(techoStyle()?"crumple":"remove"); // 手帳風：紙を丸める「くしゃっ」
@@ -1457,10 +1499,12 @@ function undoDelete(){
   var pos=Math.min(lastDeleted.index, db.items.length);
   db.items.splice(pos,0,lastDeleted.item);
   db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,lastDeleted.item,lastDeleted.wcExclusionAddedDue,lastDeleted.wcExclusionPrev);
-  // ゴミ箱に入れた直後の同一項目も取り除く(id一致・末尾付近を優先して探す)
+  // ゴミ箱に入れた直後の同一項目も取り除く(id一致・末尾付近を優先して探す)。削除の記録は、その項目に残した情報で戻す
+  var dcRec=null;
   for(var i=db.trash.length-1;i>=0;i--){
-    if(db.trash[i].item.id===lastDeleted.item.id){ db.trash.splice(i,1); break; }
+    if(db.trash[i].item.id===lastDeleted.item.id){ dcRec={added:db.trash[i].dcDropAdded, evicted:db.trash[i].dcDropEvicted}; db.trash.splice(i,1); break; }
   }
+  undoDcDropWithTrash(lastDeleted.item,dcRec);
   var restored=lastDeleted.item.title;
   lastDeleted=null;
   save(); render();
@@ -1500,13 +1544,16 @@ function restoreFromTrash(trashId){
   var entry=db.trash[idx];
   if(db.items.some(function(x){ return x.id===entry.item.id; })){
     db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
+    db.trash.splice(idx,1);
+    undoDcDropWithTrash(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
     toast("同じ締切が既に一覧にあるため、復元しませんでした");
-    db.trash.splice(idx,1); save(); render();
+    save(); render();
     return;
   }
   db.items.push(entry.item);
   db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
   db.trash.splice(idx,1);
+  undoDcDropWithTrash(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
   save(); render();
   if(techoStyle()) playSfx("unfold"); // 手帳風：紙を広げる「かさっ」
   toast("「"+entry.item.title+"」を元に戻しました");
@@ -3625,11 +3672,14 @@ dlg.addEventListener("close",function(){
 });
 function openDialog(item){
   editingId=item?item.id:null;
+  // AI が足した未確認の項目は、どこから開いても確認として開く（カードの「確認する」・日表示など。保存すると未確認の印を消す）
+  confirmingAi=!!(item && item.unverified);
   editingSeq=item?(item.seq||0):0; // 開いた時点の版。保存の前に、他の端末や自動処理で変わっていないか確かめる
-  document.getElementById("dlgTitle").textContent=item?"締切を編集":"締切を登録";
+  document.getElementById("dlgTitle").textContent=confirmingAi?"AIの追加を確認":(item?"締切を編集":"締切を登録");
   // 新しく登録するときの保存は、専用の音（登録）が鳴るので共通の音を重ねない。編集の保存には専用の音が無いので、共通の音のまま
   var dlgSave=dlgForm.querySelector('button[value="save"]');
   if(item) dlgSave.removeAttribute("data-sfx"); else dlgSave.setAttribute("data-sfx","own");
+  dlgSave.textContent=confirmingAi?"確認して保存":"保存する";
   var catSel=document.getElementById("fCat");
   catSel.innerHTML="";
   db.categories.forEach(function(c){ var o=document.createElement("option"); o.value=c; o.textContent=c; catSel.appendChild(o); });
@@ -3850,10 +3900,11 @@ dlgForm.addEventListener("submit",function(e){
       if(dlgColor) i.color=dlgColor; else delete i.color;
       if(start) i.start=start.toISOString(); else delete i.start;
       delete i.repDay; // 締切日を選び直したので、月末丸めの基準日も新しい日付から取り直す
+      if(confirmingAi) delete i.unverified; // 未確認の項目は確認として開く（openDialog）ので、保存したら未確認の印を消す
       i.seq=(i.seq||0)+1;
     });
     if(found){
-      toast("更新しました。通知を変えるには.icsを取り込み直してください");
+      toast(confirmingAi?"確認しました":"更新しました。通知を変えるには.icsを取り込み直してください");
     } else {
       // 自動反映などで、編集中にこの締切が他の端末から削除されていた場合
       toast("この締切は他の端末で削除されていたため、更新できませんでした");

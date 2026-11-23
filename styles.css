@@ -195,6 +195,17 @@ header{
 .badge.rt i{color:var(--color-routine)}
 .badge.ok{border-color:var(--color-border);color:var(--color-text-tertiary)}
 .memo{font-size:var(--font-size-m);color:var(--color-text-secondary);margin:6px 0 0;white-space:pre-wrap;padding-left:var(--spacing-2);border-left:2px solid var(--color-border-subtle)}
+/* AI が Discord から足した未確認の項目（docs/DISCORD-IMPORT.md のフェーズ5） */
+.badge.ai-unverified{border-color:var(--color-info);border-style:dashed}
+.badge.ai-unverified i{color:var(--color-info)}
+.ai-info{margin:6px 0 0;padding-left:var(--spacing-2);border-left:2px dashed var(--color-info);font-size:var(--font-size-s);color:var(--color-text-secondary);line-height:1.5}
+.ai-head{display:flex;align-items:center;gap:var(--spacing-2);color:var(--color-text-primary)}
+.ai-conf{font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
+.ai-conf.low{color:var(--color-danger)}
+.ai-row{display:flex;gap:var(--spacing-2);margin-top:2px}
+.ai-k{flex:none;color:var(--color-text-tertiary);min-width:4em}
+.ai-v{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.ai-hint{margin:4px 0 0;font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
 .stale-note{font-size:var(--font-size-s);color:var(--color-text-primary);margin:6px 0 0;line-height:1.5;padding-left:var(--spacing-2);border-left:2px solid var(--color-danger)}
 /* 経過メーター */
 .rail{height:3px;background:var(--color-border-subtle);border-radius:var(--radius-inner);margin:10px 0 var(--spacing-2);overflow:hidden}
