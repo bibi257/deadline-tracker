@@ -1144,27 +1144,29 @@ function cardOf(it){
   // 状態は色だけに頼らず、記号と文字の判子でも示す（色覚の違いや印刷でも区別できるように）
   var badge=cs.badge;
   var isWord=(typeof r.n!=="number");
+  // AI が足して、まだ確認していない項目（完了したものは、確認の手段がないので、ふつうの項目と同じに出す）
+  var aiPending=!!it.unverified && !it.done;
   var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+'" data-id="'+escHtml(it.id)+'">'+
     '<div class="left"><b class="n num'+(isWord?" word":"")+'">'+escHtml(r.n)+'</b><span class="u">'+escHtml(r.u)+'</span>'+(r.w?'<span class="u">'+escHtml(r.w)+'</span>':'')+'</div>'+
     '<div class="body">'+
       '<h3 class="title">'+escHtml(it.title)+'</h3>'+
       // 1行目は「いつ」（状態の判子と日時）、2行目は属性。日時がどのカードでも同じ位置に来る
       '<div class="meta meta-when">'+(badge?'<span class="badge '+badge[2]+'"><i aria-hidden="true">'+badge[0]+'</i>'+badge[1]+'</span>':'')+
-      (it.unverified?'<span class="badge uv"><i aria-hidden="true">?</i>未確認</span>':'')+
+      (aiPending?'<span class="badge ai-unverified"><i aria-hidden="true">?</i>未確認</span>':'')+
       (!isCopy&&!it.done&&it.pick===toLocalISO(new Date())?'<span class="badge pk"><i aria-hidden="true">◎</i>一手</span>':'')+
       (!isCopy&&!it.done&&it.pick===tomorrowKey()?'<span class="badge pk"><i aria-hidden="true">◎</i>明日の一手</span>':'')+
       '<span class="num">'+
       escHtml(it.start?(fmtDue(new Date(it.start),it.allDay)+" 〜 "+fmtDue(d,it.allDay)):fmtDue(d,it.allDay))+'</span></div>'+
       '<div class="meta meta-attr">'+(isRepeating(it)&&!it.done?'<span class="badge rt"><i aria-hidden="true">↻</i>定期</span>':'')+
       '<span class="cat catg">'+swatch(itemColor(it))+catIcon(it.cat)+escHtml(it.cat||"その他")+'</span>'+
-      (!it.unverified&&checklistProgress(it.memo)?'<span class="chk-prog num"></span>':"")+
+      (!aiPending&&checklistProgress(it.memo)?'<span class="chk-prog num"></span>':"")+
       (it.allDay?'<span class="cat">終日</span>':"")+
       (it.autoComplete?'<span class="cat">自動完了</span>':"")+
       (isRepeating(it)&&it.calHide?'<span class="cat">カレンダー非表示</span>':"")+
       (it.rep&&it.rep!=="none"?'<span class="cat">'+({weekly:"毎週",biweekly:"隔週",monthly:"毎月",yearly:"毎年"}[it.rep])+
         (it.repCount>0?" 残"+it.repCount+"回":"")+'</span>':"")+'</div>'+
       // 未確認のあいだは、メモの代わりに AI の根拠などを出す（取り込みのメモは同じ内容なので、二重に出さない）
-      (it.unverified?aiInfoHtml(it):checklistProgress(it.memo)?memoChecklistHtml(it.memo, it.done||isCopy):(it.memo?'<p class="memo">'+escHtml(it.memo)+'</p>':""))+
+      (aiPending?aiInfoHtml(it):checklistProgress(it.memo)?memoChecklistHtml(it.memo, it.done||isCopy):(it.memo?'<p class="memo">'+escHtml(it.memo)+'</p>':""))+
       (isStale(it)&&!it.done?'<p class="stale-note">⚠️ '+overdueDays(it)+'日が過ぎています。まだ必要ですか？完了か削除をおすすめします。</p>':"")+
       '<div class="rail"><i data-st="width:'+pct+'%"></i></div>'+
       '<div class="acts"></div>'+
@@ -1200,7 +1202,8 @@ function cardOf(it){
         });
       }
       add("カレンダーへ","primary",function(){ downloadICS([it], it.title); });
-      add("編集","",function(){ openDialog(it); });
+      // 未確認のあいだは「確認する」が編集を兼ねる（ふつうの編集で保存すると、未確認のままメモが隠れて分かりにくいため）
+      if(!it.unverified) add("編集","",function(){ openDialog(it); });
       add("雛形に保存","",function(){ saveAsTemplate(it); });
     }
   } else {
@@ -1453,6 +1456,10 @@ function saveAsTemplate(it){
 /* 削除は完全に消さずゴミ箱へ移す。トーストの「元に戻す」は直前の1件だけの最速手段、
    ゴミ箱は30日以内ならいつでも設定タブから戻せる */
 var lastDeleted=null;
+/* 同じ元メッセージから AI が作った別の項目が、まだゴミ箱にあるか（1つのメッセージから複数の締切ができるため。削除の記録を残すかの判断に使う） */
+function dmidInTrash(it){
+  return !!(it && it.dmid) && db.trash.some(function(t){ return t.item && t.item.id!==it.id && t.item.dmid===it.dmid; });
+}
 function deleteItem(it){
   var idx=db.items.findIndex(function(x){ return x.id===it.id; });
   if(idx<0) return;
@@ -1467,7 +1474,8 @@ function deleteItem(it){
   var dcDrop=dcDropAdd(db.dcDropped,lastDeleted.item);
   db.dcDropped=dcDrop.list;
   lastDeleted.dcDropAdded=dcDrop.added;
-  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined});
+  lastDeleted.dcDropEvicted=dcDrop.evicted;
+  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted||undefined});
   if(db.trash.length>30) db.trash.shift(); // 上限を超えたら最も古いものから消える
   save(); render();
   playSfx(techoStyle()?"crumple":"remove"); // 手帳風：紙を丸める「くしゃっ」
@@ -1479,11 +1487,11 @@ function undoDelete(){
   var pos=Math.min(lastDeleted.index, db.items.length);
   db.items.splice(pos,0,lastDeleted.item);
   db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,lastDeleted.item,lastDeleted.wcExclusionAddedDue,lastDeleted.wcExclusionPrev);
-  db.dcDropped=dcDropUndo(db.dcDropped,lastDeleted.item,lastDeleted.dcDropAdded);
   // ゴミ箱に入れた直後の同一項目も取り除く(id一致・末尾付近を優先して探す)
   for(var i=db.trash.length-1;i>=0;i--){
     if(db.trash[i].item.id===lastDeleted.item.id){ db.trash.splice(i,1); break; }
   }
+  db.dcDropped=dcDropUndo(db.dcDropped,lastDeleted.item,lastDeleted.dcDropAdded,lastDeleted.dcDropEvicted,dmidInTrash(lastDeleted.item));
   var restored=lastDeleted.item.title;
   lastDeleted=null;
   save(); render();
@@ -1523,15 +1531,16 @@ function restoreFromTrash(trashId){
   var entry=db.trash[idx];
   if(db.items.some(function(x){ return x.id===entry.item.id; })){
     db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
-  db.dcDropped=dcDropUndo(db.dcDropped,entry.item,entry.dcDropAdded);
+    db.trash.splice(idx,1);
+    db.dcDropped=dcDropUndo(db.dcDropped,entry.item,entry.dcDropAdded,entry.dcDropEvicted,dmidInTrash(entry.item));
     toast("同じ締切が既に一覧にあるため、復元しませんでした");
-    db.trash.splice(idx,1); save(); render();
+    save(); render();
     return;
   }
   db.items.push(entry.item);
   db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
-  db.dcDropped=dcDropUndo(db.dcDropped,entry.item,entry.dcDropAdded);
   db.trash.splice(idx,1);
+  db.dcDropped=dcDropUndo(db.dcDropped,entry.item,entry.dcDropAdded,entry.dcDropEvicted,dmidInTrash(entry.item));
   save(); render();
   if(techoStyle()) playSfx("unfold"); // 手帳風：紙を広げる「かさっ」
   toast("「"+entry.item.title+"」を元に戻しました");

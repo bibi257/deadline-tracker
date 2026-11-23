@@ -155,16 +155,21 @@ function dcCleanDropped(list){
   list.forEach(function(x){ if(isDmid(x) && !seen[x]){ seen[x]=true; out.push(x); } });
   return out.length>DC_DROPPED_MAX ? out.slice(out.length-DC_DROPPED_MAX) : out;
 }
-/* 項目を削除したときに記録する。added は「この削除で足したか」（元に戻すときに、足した分だけを取り消すため） */
+/* 項目を削除したときに記録する。added は「この削除で足したか」、evicted は上限を超えて捨てた一番古い記録（なければ null）。
+   どちらも、元に戻すときに削除の前の記録へ戻すために使う */
 function dcDropAdd(list, it){
   var dmid=it&&it.dmid;
-  if(!isDmid(dmid) || list.indexOf(dmid)>=0) return {list:list, added:false};
-  return {list:dcCleanDropped(list.concat([dmid])), added:true};
+  if(!isDmid(dmid) || list.indexOf(dmid)>=0) return {list:list, added:false, evicted:null};
+  var next=list.concat([dmid]);
+  return {list:dcCleanDropped(next), added:true, evicted:next.length>DC_DROPPED_MAX?next[0]:null};
 }
-/* 削除を元に戻したとき。この削除で足した分だけを取り除く（前からあった記録は残す） */
-function dcDropUndo(list, it, added){
-  if(!added || !it || !isDmid(it.dmid)) return list;
-  return list.filter(function(x){ return x!==it.dmid; });
+/* 削除を元に戻したとき。この削除で足した分を取り除き、そのとき捨てた古い記録を先頭に戻す（前からあった記録は残す）。
+   stillDeleted は、同じ元メッセージから作った別の項目がまだゴミ箱にあるか。あれば、その項目のために記録を残す */
+function dcDropUndo(list, it, added, evicted, stillDeleted){
+  if(!added || !it || !isDmid(it.dmid) || stillDeleted) return list;
+  var out=list.filter(function(x){ return x!==it.dmid; });
+  if(isDmid(evicted) && out.indexOf(evicted)<0) out=[evicted].concat(out);
+  return dcCleanDropped(out);
 }
 
 root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, monthEndRule, toHalfWidth, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};

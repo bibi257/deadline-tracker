@@ -1,4 +1,4 @@
-// Discord から AI が足した項目をアプリで扱う部分（docs/DISCORD-IMPORT.md のフェーズ5）:
+// Discord から AI が足した項目（src: 'discord-ai'）をアプリで扱う部分（docs/DISCORD-IMPORT.md のフェーズ5）:
 // 削除の記録（dcDropped）、未確認の項目の表示（根拠・確度など）。データはすべて架空。
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -31,6 +31,14 @@ test('dcDropAdd・dcDropUndo: dmid のある項目だけ記録し、元に戻す
   const again = dcDropAdd([AI.dmid], AI);
   assert.equal(again.added, false);
   assert.deepEqual([...dcDropUndo(again.list, AI, again.added)], [AI.dmid]);
+  // 上限のときに足すと一番古い記録を捨てるが、元に戻すとその記録も戻る
+  const full = Array.from({ length: DC_DROPPED_MAX }, (_, i) => String(i + 1));
+  const atCap = dcDropAdd(full, AI);
+  assert.equal(atCap.evicted, '1');
+  assert.equal(atCap.list.length, DC_DROPPED_MAX);
+  assert.deepEqual([...dcDropUndo(atCap.list, AI, atCap.added, atCap.evicted)], full);
+  // 同じ元メッセージの別の項目がまだ削除されたままなら、記録は残す
+  assert.deepEqual([...dcDropUndo(r.list, AI, r.added, null, true)], ['9', AI.dmid]);
   // dmid のない（ふつうの）項目は何も記録しない
   assert.equal(dcDropAdd([], { id: 'd1', title: 't' }).added, false);
   assert.equal(dcDropAdd([], { id: 'd2', dmid: 'abc' }).added, false);
@@ -38,7 +46,7 @@ test('dcDropAdd・dcDropUndo: dmid のある項目だけ記録し、元に戻す
 
 function appWith(items) {
   const toasts = [];
-  const ctx = loadAppFunctions(['deleteItem', 'undoDelete', 'restoreFromTrash', 'purgeTrashItem'], {
+  const ctx = loadAppFunctions(['dmidInTrash', 'deleteItem', 'undoDelete', 'restoreFromTrash', 'purgeTrashItem'], {
     db: { items, trash: [], wcExcluded: [], dcDropped: [] },
     WC: { wcExcludeForDelete: (ex) => ({ excluded: ex, addedDue: null, prev: null }), wcRestoreAfterDelete: (ex) => ex },
     save() {}, render() {}, playSfx() {}, techoStyle: () => false, scheduleAutoSync() {},
@@ -69,6 +77,21 @@ test('削除: 「元に戻す」・ゴミ箱からの復元では、その削除
   ctx.restoreFromTrash(ctx.db.trash[0].trashId);
   assert.deepEqual([...ctx.db.dcDropped], []);
   assert.equal(ctx.db.items.length, 1);
+});
+
+test('削除: 同じ元メッセージから作った2件を消し、1件だけ戻しても、もう1件のために記録は残る', () => {
+  const a = { ...AI, id: 'dcA' };
+  const b = { ...AI, id: 'dcB' };
+  const { ctx } = appWith([a, b]);
+  ctx.deleteItem(a);
+  ctx.deleteItem(b);
+  ctx.lastDeleted = null;
+  ctx.restoreFromTrash(ctx.db.trash.find((t) => t.item.id === 'dcA').trashId);
+  assert.deepEqual([...ctx.db.dcDropped], [AI.dmid]);
+  // b をゴミ箱から完全に消しても、取り込みは足さない
+  ctx.purgeTrashItem(ctx.db.trash[0].trashId);
+  const data = JSON.parse(JSON.stringify({ items: [], trash: ctx.db.trash, dcDropped: ctx.db.dcDropped }));
+  assert.deepEqual(newOnly([{ ...AI, id: 'dcC' }], data), []);
 });
 
 test('削除: ふつうの項目（dmid なし）は何も記録しない', () => {

@@ -196,8 +196,8 @@ header{
 .badge.ok{border-color:var(--color-border);color:var(--color-text-tertiary)}
 .memo{font-size:var(--font-size-m);color:var(--color-text-secondary);margin:6px 0 0;white-space:pre-wrap;padding-left:var(--spacing-2);border-left:2px solid var(--color-border-subtle)}
 /* AI が Discord から足した未確認の項目（docs/DISCORD-IMPORT.md のフェーズ5） */
-.badge.uv{border-color:var(--color-info);border-style:dashed}
-.badge.uv i{color:var(--color-info)}
+.badge.ai-unverified{border-color:var(--color-info);border-style:dashed}
+.badge.ai-unverified i{color:var(--color-info)}
 .ai-info{margin:6px 0 0;padding-left:var(--spacing-2);border-left:2px dashed var(--color-info);font-size:var(--font-size-s);color:var(--color-text-secondary);line-height:1.5}
 .ai-head{display:flex;align-items:center;gap:var(--spacing-2);color:var(--color-text-primary)}
 .ai-conf{font-size:var(--font-size-xs);color:var(--color-text-tertiary)}

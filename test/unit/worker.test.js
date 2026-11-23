@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import worker from '../../worker/src/index.js';
 import { createD1 } from '../support/d1Shim.js';
 
@@ -500,10 +501,19 @@ test('削除した取り込みの記録（dcDropped）: 数字だけの文字列
   for (const bad of [[5], ['abc'], [''], ['1'.repeat(26)], [null], { a: 1 }, 'x']) {
     assert.equal((await put({ ...sample(), dcDropped: bad }, 1)).status, 400, JSON.stringify(bad));
   }
-  assert.equal((await put({ ...sample(), dcDropped: Array.from({ length: 1001 }, (_, i) => String(i)) }, 1)).status, 400, '多すぎる');
-  assert.equal((await put(sample(2), 1)).status, 200); // 古い版：dcDropped なし
+  // 上限と形は、アプリ（app-calc.js の dcCleanDropped）と同じ。アプリが整えた記録をちょうど上限まで受け付け、1件多いと拒む
+  const ctx = vm.createContext({});
+  vm.runInContext(readFileSync(new URL('../../app-calc.js', import.meta.url), 'utf8'), ctx);
+  const { DC_DROPPED_MAX, dcCleanDropped } = ctx.DTCalc;
+  const longest = '9'.repeat(25);
+  const atMax = [...dcCleanDropped([longest, ...Array.from({ length: DC_DROPPED_MAX - 1 }, (_, i) => String(i))])];
+  assert.equal(atMax.length, DC_DROPPED_MAX);
+  assert.equal((await put({ ...sample(), dcDropped: atMax }, 1)).status, 200, 'アプリの上限ちょうど');
+  assert.equal((await put({ ...sample(), dcDropped: [...atMax, '99999'] }, 2)).status, 400, '多すぎる');
+  assert.equal((await put({ ...sample(), dcDropped: ids }, 2)).status, 200);
+  assert.equal((await put(sample(2), 3)).status, 200); // 古い版：dcDropped なし
   assert.deepEqual((await call('GET', '/api/data')).body.data.dcDropped, ids);
-  assert.equal((await put({ ...sample(), dcDropped: [] }, 2)).status, 200);
+  assert.equal((await put({ ...sample(), dcDropped: [] }, 4)).status, 200);
   assert.deepEqual((await call('GET', '/api/data')).body.data.dcDropped, []);
 });
 
