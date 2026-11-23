@@ -3,7 +3,9 @@ import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../worker/src/index.js';
 import { snowflakeAt } from '../../worker/src/discord.js';
-import { BATCH_TTL, MAX_CONTENT, MAX_TOTAL, fitBudget, validateResult } from '../../worker/src/discord-import.js';
+import { BATCH_TTL, MAX_CONTENT, MAX_TOTAL, fitBudget, lastImportAt, validateResult } from '../../worker/src/discord-import.js';
+import { CRON_DIGEST, IMPORT_STALE_SEC, importStaleNote, runScheduled } from '../../worker/src/jobs.js';
+import { dateStr } from '../../worker/src/time.js';
 import { SAMPLE_EXPECT, SAMPLE_MESSAGES } from '../../worker/src/discord-sample.js';
 import { parseNow } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
@@ -334,4 +336,68 @@ test('予定: 期間のある予定は start_date を開始にする。開始が
   const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [ev]) } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await readDoc(t.env)).items.at(-1).start, '2027-05-14T15:00:00.000Z');
+});
+
+// ---- 取り込みが止まったときの知らせ（朝の一覧）。本番と同じ pending → import の流れで記録を作る ----
+
+/** 1晩分の取り込み（pending と import）。ok=false なら import は形の誤りで 422 になる（成功の記録は残らない） */
+async function night(t, ok = true) {
+  const p = await t.call('GET', '/api/discord/pending');
+  const result = ok ? goodResult(p.body.messages) : { date: 'x' };
+  return { batchAt: t.clock.t, res: await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result } }) };
+}
+
+test('最後の成功: 取り込みを使っていない・一度も成功していないときは null。成功すると、その回の受付の時刻を返す', async () => {
+  const off = makeEnv([], { DISCORD_WEBHOOK_URL: HOOK, DISCORD_CHANNELS: undefined });
+  await seed(off.env, baseData());
+  assert.equal(await lastImportAt(off.env), null, 'チャンネル未設定');
+  const t = makeEnv([], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  assert.equal(await lastImportAt(t.env), null, '受付も成功もまだ無い');
+  assert.equal((await night(t, false)).res.status, 422);
+  assert.equal(await lastImportAt(t.env), null, '受付はあるが成功していない');
+  const { batchAt, res } = await night(t);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(await lastImportAt(t.env), batchAt);
+});
+
+test('最後の成功: 失敗が30日以上続き、古い受付の記録が消えても、最後に成功した1件は残る', async () => {
+  const t = makeEnv([], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  const { batchAt } = await night(t);
+  for (let i = 0; i < 35; i++) {
+    t.clock.t += 86400;
+    await night(t, false);
+  }
+  assert.equal(await lastImportAt(t.env), batchAt);
+  const n = await t.env.DB.prepare('SELECT COUNT(*) AS n FROM discord_batch').first('n');
+  assert.ok(n <= 32, `古い失敗の記録は消える（${n}件）`);
+});
+
+test('最後の成功: 表が無いときは null。それ以外の読み取りの失敗は例外にし、朝の一覧の知らせは出さずにログに残す', async () => {
+  const t = makeEnv([], { DISCORD_WEBHOOK_URL: HOOK });
+  assert.equal(await lastImportAt(t.env), null, '表がまだ無い（一度も API を呼んでいない）');
+  const broken = { DISCORD_CHANNELS: '1:x', DB: { prepare: () => ({ first: async () => { throw new Error('D1 一時的な失敗'); } }) } };
+  await assert.rejects(lastImportAt(broken), /一時的な失敗/);
+  assert.equal(await importStaleNote(broken, NOW / 1000), null);
+});
+
+test('朝の一覧: 最後の成功から30時間以内なら何も添えない。過ぎていれば、届かなかった通知の行のあとに1行添える', async () => {
+  const t = makeEnv([], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  const { batchAt } = await night(t); // 11/20 23:37 に成功
+  // 翌朝 6:47（約7時間後）は添えない
+  assert.equal(await importStaleNote(t.env, batchAt + 7 * 3600), null);
+  // 2晩抜けた朝（30時間を過ぎた）は添える。届かなかった通知（前日の夜の再通知）の行のあとに、改行でつなぐ
+  const morning = batchAt + IMPORT_STALE_SEC + 3600;
+  await t.env.DB.prepare("INSERT INTO notify_log (kind, day, at, ok) VALUES ('evening', ?, 0, 0)").bind(dateStr((morning - 86400) * 1000)).run();
+  const note = '⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：11/20 23:37 の回）。スケジュール済みタスクの実行履歴を確認してください';
+  assert.equal(await importStaleNote(t.env, morning), note);
+  t.posts.length = 0;
+  await runScheduled(CRON_DIGEST, t.env, morning);
+  const last = t.posts.at(-1);
+  const [failed, imported] = last.content.split('\n');
+  assert.match(failed, /^⚠️ 届いていない通知：/);
+  assert.equal(imported, note);
+  assert.deepEqual(last.allowed_mentions, { parse: [] });
 });

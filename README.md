@@ -172,7 +172,7 @@
 
 * **Gmail 連携・JSON 出力**：モーニングブリーフ用の定時メール送信、設定からの即時送信、JSON 形式での手動バックアップに対応しています。
 
-* **Discord 転送の取り込み（任意）**：自分用の Discord サーバーに転送したメッセージを、毎晩 23 時台に Claude Code のスケジュール済みタスクが読みます。その日の振り返りを Discord に投稿し、締切や開催日などの予定を「未確認」で追加します。アプリでは「? 未確認」の印と根拠が出て、「確認する」で題名や期日を直してから確定できます。削除した項目は、次の回から追加されません。設定方法は [Step 5](#step-5discord-転送の取り込みを設定する任意)、仕組みは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) を参照してください。
+* **Discord 転送の取り込み（任意）**：自分用の Discord サーバーに転送したメッセージを、毎晩 Claude Code のスケジュール済みタスクが読みます。その日の振り返りを Discord に投稿し、締切や開催日などの予定を「未確認」で追加します。アプリでは「? 未確認」の印と根拠が出て、「確認する」で題名や期日を直してから確定できます。削除した項目は、次の回から追加されません。設定方法は [Step 5](#step-5discord-転送の取り込みを設定する任意)、仕組みは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) を参照してください。
 
 ---
 
@@ -239,13 +239,19 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 
 1. **Bot を作る**：Discord の開発者ポータルで Bot を作り、**Message Content Intent** をオンにします。OAuth2 の URL Generator で、スコープ `bot`、権限「チャンネルを見る」「メッセージ履歴を読む」だけを選び、連携タイプ「Guild Install」で自分のサーバーに招待します。
 2. **Worker のシークレットを登録する**：`DISCORD_BOT_TOKEN`・`DISCORD_CHANNELS`・`DISCORD_IMPORT_TOKEN`（24 文字以上のランダム値、`APP_KEY` と別値）、任意で `DISCORD_SERVERS`。振り返りの投稿先は `DISCORD_WEBHOOK_URL` です。
-3. **クラウド環境に鍵を置く**：claude.ai の Claude Code の環境設定で、タスクを動かす環境の Network secrets に、ホスト `deadline-tracker.bibi257.workers.dev`、ヘッダ `Authorization`、値 `Bearer <DISCORD_IMPORT_TOKEN>` を登録します。タスクの `curl` に鍵が自動で付き、タスク自身は鍵を見ません。同じ環境の許可ホストに `raw.githubusercontent.com` を足します（タスクが毎回 [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の最新版を読むため）。
-4. **スケジュール済みタスクを作る**：上の環境で、毎晩 23 時台に新しいセッションで動くタスクを作ります。プロンプトは「`https://raw.githubusercontent.com/bibi257/deadline-tracker/main/docs/discord-task-prompt.md` を `curl` で取得し、その指示に従って本番の取り込みを1回行う」だけにします。モデルは Haiku 5.5 です（2026-11-23 に架空データの8ケースがすべて合格）。
-5. **試す**：タスクに「試しに」と頼むと、架空データ（`?sample=1`）を `?dry=1` で検査し、ケースごとの合否を返します。本番のデータも、`?dry=1` なら投稿・追加をせず中身だけを確かめられます。
+3. **クラウド環境に鍵を置く**：claude.ai の Claude Code の環境設定で、タスクを動かす環境の Network secrets に、ホスト（自分の Worker のホスト。この README では `deadline-tracker.bibi257.workers.dev`）、ヘッダ `Authorization`、値 `Bearer <DISCORD_IMPORT_TOKEN>` を登録します。タスクの `curl` に鍵が自動で付き、タスク自身は鍵を見ません。同じ環境の許可ホストに `raw.githubusercontent.com` を足します（タスクが毎回 [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の最新版を読むため）。
+4. **スケジュール済みタスクを作る**：上の環境で、毎晩新しいセッションで動くタスクを作ります。プロンプトは「指示ファイル（`docs/discord-task-prompt.md` の raw の URL）を `curl` で取得し、その指示に従って本番の取り込みを1回行う。`raw.githubusercontent.com` から取るのはこの1ファイルだけ」とします。実行時刻・モデル・プロンプトの全文は [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」にまとめています。リポジトリを複製して使うときは、指示ファイルと README の URL・ホストを自分のものに置き換えてください。
+5. **試す**：試し方は2つあります。どちらも投稿・追加はしません（頼み方と付ける引数は [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の表）。
+   * 「架空データで試して」：架空の8ケース（`?sample=1`）を検査し、ケースごとの合否を返します。
+   * 「本番のデータで試して」：実際の新しいメッセージで JSON を作り、検査と「何をするか」の表示だけを行います（`?dry=1`）。
+
+**main への反映は、その夜の本番に効きます**：タスクは毎晩 `main` の指示ファイルを読みます。指示ファイルを直す PR は、マージしたその夜から使われるので、マージの前に「架空データで試して」で確かめてください。
 
 **止まったときの知らせ方**
-* タスクが途中で失敗したとき：Worker が Discord に短く知らせます（本文は含めません）。タスクの完了通知（スマホ）でも分かります。続きの位置は進めないので、次の回に同じメッセージを読み直します。
-* タスクが動かなかったとき：最後に成功した取り込みから 30 時間を過ぎると、毎朝 6:47 の一覧の最後に「⚠️ Discord の取り込みが昨夜動いていません」と1行出ます。
+* 締切の追加で失敗したとき：Worker が Discord に短く知らせます（本文は含めません）。
+* それ以外で失敗したとき（`pending` の取得、JSON を作れない・422 が続く、振り返りの投稿、受付番号の重複など）：Discord には知らせが出ません。タスクの完了通知（スマホ）の報告で分かります。
+* どの失敗でも、続きの位置は進めないので、次の回に同じメッセージを読み直します（重複は除かれます）。
+* タスクが動かなかった、または失敗が続いているとき：最後に成功した取り込みから 30 時間を過ぎると、毎朝 6:47 の一覧の最後に「⚠️ Discord の取り込みが30時間以上成功していません」と1行出ます。
 
 **費用の目安**
 * Cloudflare：1 日に `pending`・`import` が 1 回ずつと、Discord API の読み取り数回だけです。無料枠の範囲に収まります。
@@ -450,7 +456,7 @@ Cron は UTC 指定（`UTC = JST - 9時間`）です。同一トリガー内の�
 | `23 11 * * *` | 毎日 20:23 | 翌日分の締切メールを Gmail へ送信 ＋ 月〜土は夜の再通知、日曜は週次レビューを Discord へ送信 |
 | `23 20 * * *` | 毎日 5:23 | 当日分の締切メールを Gmail へ送信 ＋ 世代バックアップの間引きと古いログの掃除 |
 
-* **Discord 転送の取り込み**は Worker の Cron ではなく、Claude Code のスケジュール済みタスク（毎晩 23 時台）が `pending`・`import` を呼んで行います（[Step 5](#step-5discord-転送の取り込みを設定する任意)）。止まっていれば、朝の一覧の最後に1行出ます。
+* **Discord 転送の取り込み**は Worker の Cron ではなく、Claude Code のスケジュール済みタスク（毎晩）が `pending`・`import` を呼んで行います（[Step 5](#step-5discord-転送の取り込みを設定する任意)）。止まっていれば、朝の一覧の最後に1行出ます。
 
 * **重複防止と未達検知**：Cron 実行結果は D1 の `notify_log` に記録し（30 日保持）、同日の二重送信を防止します。送信失敗があった場合は直近 7 日分を次回の Discord 通知末尾に 1 行で追記（`⚠️ 届いていない通知：11/8 夜の再通知`）するほか、アプリ設定の「前回届いた日時を確かめる」からも確認できます（手動 `POST` は記録対象外）。
 * **メール件名**：外部ルーティンでの検索用に「`【締切トラッカー】M/D（曜）の締切`」で固定しています。

@@ -3,7 +3,7 @@ import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import worker from '../../worker/src/index.js';
-import { CRON_DIGEST, CRON_MAIL_EVENING, CRON_MAIL_MORNING, IMPORT_STALE_SEC, importStaleNote, readConfig, runScheduled, sendDigest } from '../../worker/src/jobs.js';
+import { CRON_DIGEST, CRON_MAIL_EVENING, CRON_MAIL_MORNING, readConfig, runScheduled, sendDigest } from '../../worker/src/jobs.js';
 import { pruneSnapshots, runMaintenance } from '../../worker/src/maintenance.js';
 import { parseNow, fromJst, dateStr } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
@@ -76,30 +76,6 @@ test('朝の Cron: 保存した締切データから締切一覧を作り、Webh
   assert.ok(discord.calls.every((c) => c.url === HOOK));
   assert.equal(dry(discord.calls), read('expected/digest-daily.txt').replace(/<@100000000000000001>/, `<@${UID}>`));
   assert.deepEqual(discord.calls[0].body.allowed_mentions, { parse: [], users: [UID] });
-});
-
-test('朝の Cron: Discord の取り込みが30時間以上成功していなければ、一覧の最後にその旨を添える', async () => {
-  const CH = { DISCORD_CHANNELS: '100:締切' };
-  const done = (env, at) => env.DB.prepare("INSERT INTO discord_batch (id, created_at, status, ids, cursors) VALUES (?, ?, 'done', '{}', '{}')").bind(`b${at}`, at).run();
-  // 取り込みを使っていない（チャンネル未設定）・一度も成功していないときは、何も添えない
-  const off = await setup();
-  await done(off.env, MORNING - IMPORT_STALE_SEC - 10);
-  assert.equal(await importStaleNote(off.env, MORNING), null);
-  const never = await setup(CH);
-  assert.equal(await importStaleNote(never.env, MORNING), null);
-  // 昨夜（7時間前）に成功していれば添えない。30時間より前なら添える
-  const ok = await setup(CH);
-  await done(ok.env, MORNING - 7 * 3600);
-  assert.equal(await importStaleNote(ok.env, MORNING), null);
-  const stale = await setup(CH);
-  await done(stale.env, MORNING - IMPORT_STALE_SEC - 3600);
-  await stale.env.DB.prepare("INSERT INTO discord_batch (id, created_at, status, ids, cursors) VALUES ('f', ?, 'failed', '{}', '{}')").bind(MORNING - 3600).run();
-  const note = await importStaleNote(stale.env, MORNING);
-  assert.equal(note, '⚠️ Discord の取り込みが昨夜動いていません（最後の成功：1/28 23:47）。Claude Code のスケジュール済みタスクを確認してください');
-  await runScheduled(CRON_DIGEST, stale.env, MORNING);
-  const last = stale.discord.calls.at(-1).body;
-  assert.equal(last.content, note);
-  assert.deepEqual(last.allowed_mentions, { parse: [] });
 });
 
 test('Webhook が未設定・形が違うときは、何も送らない（エラーにもしない）', async () => {
