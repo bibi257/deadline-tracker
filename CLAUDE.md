@@ -58,3 +58,8 @@ test/support/ テスト用の D1 互換シム（node:sqlite）
   - 直したら `npm test` と `npm run build` を成功させてからプッシュする。プッシュ後は、上のとおり差分レビューを実行する。新しい指摘が出なくなるまで繰り返す（3回繰り返しても続くときは、手を止めて利用者に報告する）。
   - `pr-review` 自体（レビューを行う手順）は、コードを書き換えない。直すのは、投稿後に、呼び出し元の Claude Code が行う。
 - 手順は `.claude/skills/pr-review/SKILL.md`、視点は `.claude/agents/pr-review-*.md` を参照。
+
+## Ownership
+This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
+
+When you change anything beyond what the task asked for (merging duplicate code, renaming, moving files, fixing nearby bugs), list each of those changes separately in your final summary so I can check them in the diff.
