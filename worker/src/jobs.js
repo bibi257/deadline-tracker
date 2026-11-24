@@ -145,7 +145,7 @@ async function runMail(env, nowMs, loaded) {
   } catch (e) {
     console.error('メールを送れませんでした', e.message);
     const hook = readConfig(env).webhook;
-    if (hook) await postDiscord(hook, [{ content: `⚠️ 締切のメールを送れませんでした（Worker）: ${e.message}` }], sendOpts(env)).catch(() => {});
+    if (hook) await postDiscord(hook, [{ content: `⚠️ 締切のメールを送れませんでした（Worker）： ${e.message}` }], sendOpts(env)).catch(() => {});
     throw e;
   }
 }

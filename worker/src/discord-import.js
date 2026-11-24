@@ -315,7 +315,7 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
     row = await env.DB.prepare('SELECT status, created_at, ids, cursors FROM discord_batch WHERE id = ?').bind(body.batch).first();
     if (!row) throw new HttpError(404, '受付番号が見つかりません');
     if (row.status !== 'pending') {
-      const why = { done: 'この受付番号は取り込み済みです', importing: 'この受付番号は取り込み中です', failed: 'この受付番号は取り込みに失敗しました。pending から取り直してください' }[row.status];
+      const why = { done: 'この受付番号は取り込み済みです', importing: 'この受付番号は取り込み中です', failed: 'この受付番号の取り込みに失敗しました。pending から取り直してください' }[row.status];
       throw new HttpError(409, why || 'この受付番号は新しい受付番号に置き換えられました。pending から取り直してください');
     }
     if (nowSec - row.created_at > BATCH_TTL) throw new HttpError(409, '受付番号の有効期限が切れました。pending から取り直してください');

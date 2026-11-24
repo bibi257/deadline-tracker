@@ -32,7 +32,7 @@ test('締切が1件も無い日のメール', () => {
   const body = buildMailBody({ items: [], source_updated_at: null }, '2026-01-30');
   assert.match(body, /■ おすすめの順番（上位5件）\n- 急ぎのものはありません\n/);
   assert.match(body, /■ 今日が締切（0件）\n- なし\n/);
-  assert.match(body, /データ更新: 不明/);
+  assert.match(body, /データ更新： 不明/);
 });
 
 // ---- メッセージの組み立て ----

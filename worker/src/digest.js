@@ -85,13 +85,13 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
     const diff = daysFromToday(refS);
     if (dueS < nowS) {
       const od = -daysFromToday(dueS);
-      return od === 0 ? '期限切れ' : `${od} 日 超過`;
+      return od === 0 ? '期限切れ' : `${od}日超過`;
     }
     if (diff < 0) return '進行中';
     if (diff === 0) return hasStart && daysFromToday(dueS) !== 0 ? '今日から開始' : '今日';
     // 1日後だけは「明日」（今から数えるので、朝の一覧では明日で正しい）。開始も締切も明日なら、開始は書かない
     if (diff === 1) return hasStart && daysFromToday(dueS) !== 1 ? '明日から開始' : '明日';
-    return hasStart ? `${diff} 日後に開始` : `${diff} 日後`;
+    return hasStart ? `${diff}日後に開始` : `${diff}日後`;
   };
 
   const todayKey = dateStr(nowS * 1000);
@@ -110,7 +110,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
     if (it.start != null && !parsable(it.start)) delete it.start;
     items.push(it);
   }
-  if (broken.length) warnings.push(`締切日時が読めない項目を除外しました: ${broken.join('、')}`);
+  if (broken.length) warnings.push(`締切日時が読めない項目を除外しました： ${broken.join('、')}`);
 
   const rows = items.map((it) => ({
     it, rep: alt(it.rep, 'none'), epoch: ep(it.due), startS: it.start ? ep(it.start) : null,
@@ -152,7 +152,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
   let repLines = '';
   for (const r of repRows) {
     const rdiff = daysFromToday(r.epoch);
-    const when = rdiff === 0 ? '今日' : rdiff === 1 ? '明日' : `${rdiff} 日後`;
+    const when = rdiff === 0 ? '今日' : rdiff === 1 ? '明日' : `${rdiff}日後`;
     repLines += `- **${r.title}**　\`${r.cat}\`　${REP_LABEL[r.rep] ?? r.rep}\n`
       + `  次は ${fmtWhen(r.epoch * 1000, r.allDay)}　── ${when}\n`;
   }
@@ -174,7 +174,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
     if (laterRows.length > LATER_MAX) {
       // 隠れた件数の締切日の範囲（早い方〜遅い方）。同じ日だけなら1つだけ書く
       const hidden = laterRows.slice(LATER_MAX);
-      laterSection += `-# ほか ${hidden.length} 件 · ${dueRange(hidden.map((r) => r.epoch))}\n`;
+      laterSection += `-# ほか ${hidden.length}件 · ${dueRange(hidden.map((r) => r.epoch))}\n`;
     }
   }
 
@@ -256,7 +256,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
   let content = `# 📋 締切トラッカー\n### ${todayJst}の連絡\n${pickSection}`;
   if (stale > 0) {
     content += `\n## ⚠️ 長く残っています（${stale}件）\n${staleLines}`;
-    if (stale > 3) content += `-# ほか ${stale - 3} 件 · ${dueRange(staleHidden)}\n`;
+    if (stale > 3) content += `-# ほか ${stale - 3}件 · ${dueRange(staleHidden)}\n`;
     content += '-# 完了か削除をおすすめします\n';
   }
   if (overdue > 0) content += `\n## 🔴 期限切れ（${count(overdue, overdueAuto)}）\n${overLines}`;

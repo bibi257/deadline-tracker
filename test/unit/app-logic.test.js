@@ -288,7 +288,7 @@ test('remainText・statusOf: 今日・明日・期間の途中・期限切れ（
   const table = [
     // [項目, 残り日数の表示, 状態]
     [{ due: t(30, 9) }, { n: '—', u: '期限切れ' }, 'over'],                 // 今日の過ぎた時刻
-    [{ due: t(27, 9) }, { n: 3, u: '日 超過' }, 'over'],
+    [{ due: t(27, 9) }, { n: 3, u: '日超過' }, 'over'],
     [{ due: t(30, 17), allDay: false }, { n: 5, u: '時間後・今日' }, 'today'],
     [{ due: t(30, 12, 30) }, { n: 0, u: '時間後・今日' }, 'today'],           // 1時間未満は 0
     [{ due: t(30, 23, 59), allDay: true }, { n: '今日', u: '締切' }, 'today'],
