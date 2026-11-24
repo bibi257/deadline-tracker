@@ -102,7 +102,7 @@ export function buildEvening(data, { now, appUrl = '', doneLinks = true, windowD
     seen.add(id);
     const d = daysFromToday(r.epoch);
     let state;
-    if (r.epoch < nowS) state = d === 0 ? '🔴 締切を過ぎました' : `🔴 ${-d} 日超過`;
+    if (r.epoch < nowS) state = d === 0 ? '🔴 締切を過ぎました' : `🔴 ${-d}日超過`;
     else if (alt(r.it.allDay, false) === true) state = '⚡ 今日中';
     else state = `⚡ 今日 ${hhmm(r.epoch)} まで`;
     add(`- ${r.rep !== 'none' ? '🔁 ' : ''}**${clean(alt(r.it.title, ''))}**　\`${clean(alt(r.it.cat, 'その他'))}\`　${state}${doneLink(id)}\n`, r.it);

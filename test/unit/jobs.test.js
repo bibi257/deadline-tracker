@@ -242,7 +242,7 @@ test('夜の Cron（20:23）は翌日分、朝の Cron（5:23）は当日分の�
     assert.match(raw, /^From: me@example\.com\r\nTo: me@example\.com\r\n/);
     const body = decodedBody(raw);
     assert.match(body, /■ おすすめの順番（上位5件）/);
-    assert.match(body, new RegExp(`この日付: ${date} `));
+    assert.match(body, new RegExp(`この日付： ${date} `));
     assert.doesNotMatch(raw, /CLIENT-SECRET|REFRESH-TOKEN|ya29/);
     assert.equal(net.calls.filter((c) => c.kind === 'discord').length, cron === CRON_MAIL_EVENING ? 1 : 0, '夜の Cron だけ、メールのあとに夜の再通知を Discord へ送る。朝の Cron は Discord へ送らない');
   }

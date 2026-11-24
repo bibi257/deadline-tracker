@@ -33,10 +33,10 @@ test('feed・メール: 文字列でない memo があっても落ちず、メ�
     assert.equal(feed.items[0].memo, undefined);
     const body = buildMailBody(feed, '2026-02-02');
     assert.match(body, /テスト課題/);
-    assert.doesNotMatch(body, /メモ:/);
+    assert.doesNotMatch(body, /メモ：/);
   }
   const ok = buildFeed({ items: [{ ...base, memo: '持ち物\n筆記用具' }] }, { now: NOW });
-  assert.match(buildMailBody(ok.feed, '2026-02-02'), /メモ: 持ち物 筆記用具/, '文字列のメモは従来どおり出る');
+  assert.match(buildMailBody(ok.feed, '2026-02-02'), /メモ： 持ち物 筆記用具/, '文字列のメモは従来どおり出る');
 });
 
 test('ics: id に改行があっても、UID の行から別の行を作れない', () => {

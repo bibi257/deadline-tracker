@@ -318,7 +318,7 @@ function remainText(it){
   var now=new Date(), d=refDate(it), due=parseItemDate(it);
   if(due<now){
     var od=daysBetween(due,now);
-    return {n:od===0?"—":od, u:od===0?"期限切れ":"日 超過"};
+    return {n:od===0?"—":od, u:od===0?"期限切れ":"日超過"};
   }
   var n=daysBetween(now,d);
   if(n<0) return {n:"—", u:"進行中"};  // 期間の途中
@@ -829,7 +829,7 @@ function render(){
   if(overBadge){
     overBadge.hidden=!over.length;
     overBadge.textContent=over.length||"";
-    overBadge.setAttribute("aria-label","期限切れ "+over.length+" 件");
+    overBadge.setAttribute("aria-label","期限切れ "+over.length+"件");
   }
   var gear=document.getElementById("gearBtn");
   if(gear) gear.setAttribute("aria-pressed", view==="set"?"true":"false");
@@ -1242,7 +1242,7 @@ function memoChecklistHtml(memo, locked){
     }
     if(fold && (n>CHECK_SHOW || (n===CHECK_SHOW && !r.check))){ more+=html; if(r.check) hidden++; } else out+=html;
   });
-  if(hidden) out+='<button type="button" class="memo-more">ほか '+hidden+' 件</button><div class="memo-rest" hidden>'+more+'</div>';
+  if(hidden) out+='<button type="button" class="memo-more">ほか '+hidden+'件</button><div class="memo-rest" hidden>'+more+'</div>';
   return out+'</div>';
 }
 /* カードのチェック欄を動くようにし、進み具合（☑ 3/7）を出す。押したらメモを書き換えて保存・同期する（描き直しはせず、その場で表示を直す） */
@@ -1936,7 +1936,7 @@ function todaySummary(){
   });
   if(!lines.length) ul.appendChild(h('<li class="c-ink3">今日の予定はありません</li>'));
   var more=total-lines.length;
-  if(more>0) ul.appendChild(h('<li class="c-ink3">ほか '+more+' 件</li>'));
+  if(more>0) ul.appendChild(h('<li class="c-ink3">ほか '+more+'件</li>'));
   el.appendChild(ul);
   return el;
 }
@@ -1986,7 +1986,7 @@ function renderListBody(){
     if(g[0]==="期限切れ"){
       arr.sort(function(a,b){ return overdueDays(b)-overdueDays(a); });
       var stale=arr.filter(isStale).length;
-      var lbl=h('<div class="group-label">'+escHtml(title)+(stale?'（うち '+stale+' 件が7日以上）':'')+'<button type="button" class="group-link">超過の一覧 ›</button></div>');
+      var lbl=h('<div class="group-label">'+escHtml(title)+(stale?'（うち '+stale+'件が7日以上）':'')+'<button type="button" class="group-link">超過の一覧 ›</button></div>');
       lbl.querySelector("button").onclick=function(){ view="over"; window.scrollTo(0,0); render(); };
       body.appendChild(lbl);
     } else {
@@ -2038,7 +2038,7 @@ function renderOverdue(){
   }
   var stale=list.filter(isStale).length;
   main.appendChild(h('<div class="notice mt-14">'+
-    '合計 '+list.length+' 件が期限を過ぎています'+(stale?'（うち '+stale+' 件は7日以上）':'')+'。'+
+    '合計 '+list.length+'件が締切を過ぎています'+(stale?'（うち '+stale+'件は7日以上）':'')+'。'+
     '対応済みのものは完了か削除にしておくと、毎朝の連絡が見やすくなります。</div>'));
 
   var groups=[
@@ -2324,7 +2324,7 @@ function weekCell(n, cats){
   var names=Object.keys(cats).sort(function(a,b){ return cats[b]-cats[a]; });
   var warn=n>=LOAD_WARN || names.some(function(c){ return cats[c]>=CAT_WARN; });
   var detail=names.map(function(c){ return c+" "+cats[c]+(cats[c]>=CAT_WARN?" ⚠":""); }).join("・");
-  var label=n?"この週の締切 "+n+" 件"+(warn?"（多め）":"")+(detail?"："+detail:""):"この週の締切はありません";
+  var label=n?"この週の締切 "+n+"件"+(warn?"（多め）":"")+(detail?"："+detail:""):"この週の締切はありません";
   return h('<div class="wk'+(warn?" warn":"")+'" title="'+escHtml(label)+'" aria-label="'+escHtml(label)+'">'+
     (n?(warn?'<i aria-hidden="true">⚠</i>':'')+'<span class="num">'+n+'</span>':'')+'</div>');
 }
@@ -2379,7 +2379,7 @@ function renderCal(){
     wkN+=dayLoad;
     (loadByDay[key]||[]).forEach(function(i){ var c=i.cat||"その他"; wkCats[c]=(wkCats[c]||0)+1; });
     var hol=holidayName(key);
-    var dayTitle=[hol, dayLoad?"締切 "+dayLoad+" 件":""].filter(Boolean).join("・");
+    var dayTitle=[hol, dayLoad?"締切 "+dayLoad+"件":""].filter(Boolean).join("・");
     var dayLabel=(d.getMonth()+1)+"月"+d.getDate()+"日"+(dayTitle?" "+dayTitle:"");
     var day=h('<button class="day'+(d.getMonth()!==m?" out":"")+(key===todayKey?" is-today":"")+(selDay===key?" sel":"")+(hol?" holiday":"")+
       (dayLoad?" load"+Math.min(dayLoad,3):"")+'" aria-label="'+escHtml(dayLabel)+'" '+
@@ -3009,7 +3009,7 @@ function renderSettings(){
   put("display",s3w);
 
   // 完了の演出
-  var s3b=h('<div class="sec"><h3>演出</h3><p>「ゲーム風」は、登録したときに「クエスト受注」、完了にしたときに「ミッション達成」、今日の締切を全部片付けたら「全クリア」（ボーナス +'+ALL_CLEAR_BONUS+' EXP）の帯を出します（タップですぐ閉じます）。「手帳風」は帯を出さず、完了にしたカードに「済」の印を押し、全部片付けた日は「皆済」の印を出します。「なし」にすると、延期・休み・削除のカードの動き、期限切れの点滅、数字の数え上げも止まります。端末で「視差効果を減らす」をオンにしている場合は動きを出しません。<br>いまの記録：Lv.'+levelOf(totalExp())+'（累計 '+totalExp()+' EXP・完了 '+db.completions.length+' 件の記録）。記録は同期で端末間に共有され、週次レビューにも載ります。</p><div class="row"></div></div>');
+  var s3b=h('<div class="sec"><h3>演出</h3><p>「ゲーム風」は、登録したときに「クエスト受注」、完了にしたときに「ミッション達成」、今日の締切を全部片付けたら「全クリア」（ボーナス +'+ALL_CLEAR_BONUS+' EXP）の帯を出します（タップですぐ閉じます）。「手帳風」は帯を出さず、完了にしたカードに「済」の印を押し、全部片付けた日は「皆済」の印を出します。「なし」にすると、延期・休み・削除のカードの動き、期限切れの点滅、数字の数え上げも止まります。端末で「視差効果を減らす」をオンにしている場合は動きを出しません。<br>いまの記録：Lv.'+levelOf(totalExp())+'（累計 '+totalExp()+' EXP・完了 '+db.completions.length+'件の記録）。記録は同期で端末間に共有され、週次レビューにも載ります。</p><div class="row"></div></div>');
   [["on","ゲーム風"],["techo","手帳風"],["off","なし"]].forEach(function(p){
     var b=h('<button class="chip">'+p[1]+'</button>');
     b.setAttribute("aria-pressed", (db.settings.motion||"on")===p[0]?"true":"false");
@@ -4508,10 +4508,10 @@ function buildBadges(completions, expCarry){
    色だけに頼らず、各マスに日付と件数を title に入れ、押すと下に同じ文が出る（スマホでも読める） */
 function achievementGrid(){
   var g=buildActivityGrid(db.completions, new Date());
-  var el=h('<section class="ach" aria-label="達成カレンダー"><div class="ach-head"><b>達成カレンダー</b><span class="note">直近'+g.weeks+'週・完了した日 '+g.activeDays+' 日／'+g.total+' 件</span></div>'+
+  var el=h('<section class="ach" aria-label="達成カレンダー"><div class="ach-head"><b>達成カレンダー</b><span class="note">直近'+g.weeks+'週・完了した日 '+g.activeDays+'日／'+g.total+'件</span></div>'+
     '<div class="ach-board"><span></span><div class="ach-months" aria-hidden="true"></div>'+
     '<div class="ach-dows" aria-hidden="true"><span>月</span><span>水</span><span>金</span></div>'+
-    '<div class="ach-grid" role="img" aria-label="直近'+g.weeks+'週に完了した日は '+g.activeDays+' 日、合計 '+g.total+' 件'+(g.kaisaiDays?'、その日の締切を全部片付けた（皆済の）日は '+g.kaisaiDays+' 日':'')+'"></div></div>'+
+    '<div class="ach-grid" role="img" aria-label="直近'+g.weeks+'週に完了した日は '+g.activeDays+'日、合計 '+g.total+'件'+(g.kaisaiDays?'、その日の締切を全部片付けた（皆済の）日は '+g.kaisaiDays+'日':'')+'"></div></div>'+
     '<p class="ach-pick note" role="status">マスを押すと、その日の件数が出ます</p>'+
     '<div class="ach-legend note">少<span class="ach-sw g0"></span><span class="ach-sw g1"></span><span class="ach-sw g2"></span><span class="ach-sw g3"></span><span class="ach-sw g4"></span>多'+
     '<span class="ach-sw g1 early"></span>前倒しで完了した日<span class="ach-key"><span class="ach-sw kaisai"></span>✓＝その日の締切を全部片付けた日</span></div></section>');
@@ -4547,8 +4547,8 @@ function streakHtml(st, warn){
   }).join("");
   var onDays=st.week.filter(function(w){ return w.on; }).length;
   var full=(onDays===st.week.length); // 直近7日すべて完了した日がある＝皆勤
-  var label="連続 "+st.n+" 日"+(warn?"・今日まだ":"")+"。直近7日で完了した日："+onDays+" 日"+(full?"（皆勤）":"");
-  return '<span class="lv-streak'+(warn?' warn':'')+'" role="img" aria-label="'+label+'" title="'+(warn?"今日1件完了すると連続が続きます":full?"直近7日、毎日1件以上完了しました（皆勤）":"毎日1件以上完了した日数（マスは左が6日前、右端が今日）")+'">'+
+  var label="連続 "+st.n+"日"+(warn?"・今日まだ":"")+"。直近7日で完了した日："+onDays+"日"+(full?"（皆勤）":"");
+  return '<span class="lv-streak'+(warn?' warn':'')+'" role="img" aria-label="'+label+'" title="'+(warn?"今日1件完了すると連続記録が続きます":full?"直近7日、毎日1件以上完了しました（皆勤）":"毎日1件以上完了した日数（マスは左が6日前、右端が今日）")+'">'+
     '<small>連続</small><b class="num">'+st.n+'</b>日<span class="lv-cells" aria-hidden="true">'+cells+'</span>'+
     (full?'<span class="lv-kaikin" aria-hidden="true">皆勤</span>':'')+
     (warn?'<span class="lv-todo">今日まだ</span>':'')+'</span>';
@@ -4622,13 +4622,13 @@ function playQuestAccept(it){
   var old=document.querySelector(".quest"); if(old) old.remove();
   var due=parseItemDate(it), hours=(due-new Date())/3600000;
   var exp=hours<0?5:hours<24?10:10+Math.min(40, 5*Math.floor(hours/24)); // logCompletion と同じ計算
-  var left=hours<0?"期限を過ぎています":hours<24?"今日が締切":"あと"+Math.floor(hours/24)+"日";
+  var left=hours<0?"締切を過ぎています":hours<24?"今日が締切":"あと"+Math.floor(hours/24)+"日";
   var el=h('<div class="quest accept" role="status" aria-live="polite">'+
     '<div class="quest-band">'+
       '<div class="quest-kicker">NEW QUEST</div>'+
       '<div class="quest-title">クエスト受注！</div>'+
       '<div class="quest-name">「'+escHtml(it.title)+'」</div>'+
-      '<div class="quest-sub">期限 '+fmtDue(due,it.allDay)+'　'+left+(isRepeating(it)?'　🔁 定期クエスト':'')+'</div>'+
+      '<div class="quest-sub">締切 '+fmtDue(due,it.allDay)+'　'+left+(isRepeating(it)?'　🔁 定期クエスト':'')+'</div>'+
       '<div class="quest-reward"><span class="quest-exp">報酬 EXP +'+exp+'</span><span class="quest-bonus">'+(hours>=24?"早く片付けるほど増える":"今クリアした場合")+'</span></div>'+
     '</div></div>');
   var gone=false;
@@ -4722,7 +4722,7 @@ function srvBarText(state){
   if(state==="loading") return "保存先の最新の内容を読み込んでいます…";
   var raw=store.get("gh-last-pulled"), t=raw?new Date(raw):null;
   var when=(t && !isNaN(t.getTime())) ? "（"+(t.getMonth()+1)+"/"+t.getDate()+" "+pad(t.getHours())+":"+pad(t.getMinutes())+" 時点）" : "";
-  return "圏外のため、前回の内容"+when+"を表示しています。編集はでき、つながったときに送ります。";
+  return "圏外のため、前回の内容"+when+"を表示しています。編集は可能で、つながったときに送ります。";
 }
 /* 画面の状態: loading=読み込み中（編集不可）、fresh=最新、offline=読めず前回の内容 */
 function setSrvState(state){

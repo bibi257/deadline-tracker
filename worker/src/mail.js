@@ -36,7 +36,7 @@ function line(e, today) {
   else if (today && e.due_date > today) extra = `（あと${diffDays(e.due_date, today)}日）`;
   let s = `- ${mark}${e.title} ［${e.category ?? ''}］ ${when}${extra}`;
   if (e.repeat) s += ` ／${e.repeat}`;
-  if (typeof e.memo === 'string' && e.memo) s += `\n    メモ: ${e.memo.replaceAll('\n', ' ')}`;
+  if (typeof e.memo === 'string' && e.memo) s += `\n    メモ： ${e.memo.replaceAll('\n', ' ')}`;
   return s;
 }
 
@@ -143,7 +143,7 @@ export function buildMailBody(feed, target) {
     out.push('');
   }
   out.push('-- ');
-  out.push(`この日付: ${target} ／ データ更新: ${feed.source_updated_at || '不明'}`);
+  out.push(`この日付： ${target} ／ データ更新： ${feed.source_updated_at || '不明'}`);
   out.push('このメールは deadline-tracker の Cloudflare Worker が自動で送っています。返信不要です。');
   return out.join('\n');
 }
