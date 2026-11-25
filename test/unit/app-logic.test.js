@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildIcs } from '../../worker/src/ics.js';
 import { parseNow } from '../../worker/src/time.js';
-import { extractFunction, loadAppFunctions } from '../support/appFns.js';
+import { extractFunction, extractVar, loadAppFunctions } from '../support/appFns.js';
 
 process.env.TZ = 'Asia/Tokyo'; // app.js は端末の時刻（ローカル）で計算する。日本時間に固定する
 
@@ -15,9 +15,9 @@ const FNS = [
   'pad', 'toLocalISO', 'startOfDay', 'daysBetween', 'parseItemDate', 'refDate', 'isRepeating', 'statusOf', 'remainText', 'fmtDay', 'groupTitle', 'listGroupOf', 'matchesKw', 'listConds', 'nearestDue', 'hiddenNotes', 'hiddenNoteText', 'emptyListHtml',
   'anchorDayOf', 'nextOccurrence', 'advanceRepeating', 'expandOccurrences', 'upcomingDue', 'monthEndRule',
   'toHalfWidth', 'parseQuick', 'trimCompletions', 'logCompletion', 'applyCompletionCore', 'levelOf', 'rewardOf',
-  'normalizeItemTypes', 'cleanCompletions', 'parseChecklist', 'toggleChecklist', 'checklistProgress', 'picksFor', 'canPick', 'addPickDay', 'pickDaysIn', 'sanitizeIncomingItems', 'headerCount', 'needsKeyCard', 'versionInfo', 'metaContent', 'escHtml', 'prevOccurrence', 'progressOf', 'esc', 'utc', 'dateOnly', 'fold', 'alarm', 'relAlarm', 'remindersFor', 'reminderLabel', 'veventOf', 'buildICS',
+  'normalizeItemTypes', 'cleanCompletions', 'parseChecklist', 'toggleChecklist', 'checklistProgress', 'picksFor', 'canPick', 'addPickDay', 'pickDaysIn', 'sanitizeIncomingItems', 'headerCount', 'needsKeyCard', 'versionInfo', 'metaContent', 'escHtml', 'prevOccurrence', 'progressOf', 'cardStateOf', 'esc', 'utc', 'dateOnly', 'fold', 'alarm', 'relAlarm', 'remindersFor', 'reminderLabel', 'veventOf', 'buildICS',
 ];
-const VARS = ['CHECK_RE', 'PICK_MAX', 'DOW', 'QUICK_DOW', 'EXP_PER_LEVEL', 'KIND_LABEL', 'REMINDER_DEFAULT', 'COMPLETION_LIMIT'];
+const VARS = ['CHECK_RE', 'PICK_MAX', 'DOW', 'QUICK_DOW', 'EXP_PER_LEVEL', 'KIND_LABEL', 'REMINDER_DEFAULT', 'COMPLETION_LIMIT', 'STATE_STAMP'];
 
 /** 「今」を固定した Date（引数なしの new Date() と Date.now() だけが固定される） */
 function fixedDate(nowMs) {
@@ -53,6 +53,26 @@ test('取り出しの仕組み: 1行で書かれた関数も、そこで終わ�
   // 取り出した範囲は、読み込むとちょうどその関数が1つ定義される
   const { app } = load();
   for (const n of FNS) assert.equal(typeof app[n], 'function', n);
+});
+
+test('STATE_STAMP: 日表示とカードの状態記号・文言が一致する', () => {
+  const ctx = {};
+  vm.runInNewContext(extractVar('STATE_STAMP'), ctx);
+  assert.deepEqual(plain(ctx.STATE_STAMP), {
+    over: ['!', '期限切れ'], today: ['●', '今日'], soon: ['▲', '3日以内'], near: ['◆', '7日以内'],
+  });
+});
+
+test('cardStateOf: 状態バッジは STATE_STAMP の記号・文言を使う', () => {
+  const { app, now } = load();
+  const stamp = {};
+  vm.runInNewContext(extractVar('STATE_STAMP'), stamp);
+  for (const [state, days] of [['over', -1], ['today', 0], ['soon', 2], ['near', 5]]) {
+    const due = new Date(now.getTime() + days * 86400000);
+    const got = app.cardStateOf({ due: due.toISOString() });
+    assert.equal(got.cls, state);
+    assert.deepEqual(plain(got.badge), [...plain(stamp.STATE_STAMP[state]), 'st'], state);
+  }
 });
 
 // ---- 繰り返しの次の回 ----

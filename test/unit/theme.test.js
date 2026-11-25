@@ -81,6 +81,23 @@ test('styles.css: 部品の CSS に、色コードと px の文字サイズを�
   assert.deepEqual(components.match(/font-size:\s*[\d.]+px/g) || [], []);
 });
 
+test('styles.css: カード・週・日表示・注記に太い左線を戻さず、期限切れの停止指定をタイルに適用する', () => {
+  assert.deepEqual(components.match(/border-left(?:-width)?:\s*(?:[2-9]|\d{2,})(?:\.\d+)?px/g) || [], []);
+  assert.doesNotMatch(components, /border-width:\s*(?:\d+(?:\.\d+)?px\s+){3}(?:[2-9]|\d{2,})(?:\.\d+)?px/);
+  assert.doesNotMatch(components, /box-shadow:\s*inset\s+-?(?:[2-9]|\d{2,})(?:\.\d+)?px\s+0/);
+  for (const selector of ['.card', '.dv-band', '.dv-ev', '.wday', '.memo', '.ai-info', '.stale-note', '.quick-help']) {
+    const re = new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\{([^}]*)\\}`);
+    const match = re.exec(components);
+    assert.ok(match, `${selector} の定義がある`);
+    assert.doesNotMatch(match[1], /border-left(?:-[a-z]+)?\s*:/, `${selector} に左線がない`);
+  }
+  const pulse = /@keyframes over-pulse\{(?:[^{}]*\{[^{}]*\})+\}/.exec(components);
+  assert.ok(pulse);
+  assert.doesNotMatch(pulse[0], /border-left-color/);
+  assert.match(components, /\.no-motion[^{}]*\.card\.over:not\(\.done\) \.left/);
+  assert.match(components, /@media \(prefers-reduced-motion:reduce\)\{[^}]*\.card\.over:not\(\.done\) \.left/);
+});
+
 test('styles.css: 3つのテーマのブロックが、同じ名前の色・影の変数をすべて定義している', () => {
   const names = Object.keys(THEME_BLOCKS.matcha);
   assert.ok(names.length > 30, '変数の数');
@@ -103,6 +120,7 @@ function lum(hex) {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const mixSrgb = (a, b, amountA) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * amountA + parseInt(b.slice(i, i + 2), 16) * (1 - amountA)).toString(16).padStart(2, '0')).join('')}`;
 
 test('styles.css: どのテーマも、文字・状態色・バッジ・ボタンが WCAG AA（本文 4.5 以上・枠とフォーカス 3 以上）を満たす', () => {
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
@@ -119,6 +137,15 @@ test('styles.css: どのテーマも、文字・状態色・バッジ・ボタ�
     check('--color-on-danger', '--color-danger', 4.5, '赤い地');
     check('--color-on-mark', '--color-mark', 4.5, '蛍光ペン');
     for (const s of ['overdue', 'today', 'soon', 'later']) check(`--color-status-${s}-text`, `--color-status-${s}-bg`, 4.5, 'バッジ');
+    for (const s of ['overdue', 'today', 'soon', 'later']) check('--color-text-tertiary', `--color-status-${s}-bg`, 4.5, '残り日数の単位');
+    assert.doesNotMatch(components, /[^{}]*\.left \.n[^{}]*\{[^}]*color:\s*var\(--color-(?:danger|warning|info)\)/);
+    const routineTile = mixSrgb(v['--color-routine'], surf, 0.12);
+    assert.ok(ratio(v['--color-text-tertiary'], routineTile) >= 4.5, `${t}: 定期タイルの単位`);
+    assert.ok(ratio(v['--color-routine'], routineTile) >= 4.5, `${t}: 定期タイルの定期色`);
+    const pulseMid = mixSrgb(v['--color-danger'], v['--color-status-overdue-bg'], 0.18);
+    assert.ok(ratio(v['--color-status-overdue-text'], pulseMid) >= 4.5, `${t}: 脈動中間色`);
+    check('--color-text-secondary', '--color-background-muted', 4.5, 'メモ');
+    for (const c of ['--color-text-tertiary', '--color-danger']) check(c, '--color-background-muted', 4.5, 'AI 情報');
     assert.ok(body && surf);
   }
 });
