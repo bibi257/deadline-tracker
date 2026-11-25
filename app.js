@@ -298,6 +298,7 @@ function sanitizeIncomingMeta(d){
 
 /* ========== 日付ユーティリティ ========== */
 var DOW=["日","月","火","水","木","金","土"];
+var STATE_STAMP={over:["!","期限切れ"],today:["●","今日"],soon:["▲","3日以内"],near:["◆","7日以内"]};
 
 /* 日付だけ（時刻なし）。例：11/17（火） */
 function fmtDay(d){ return (d.getMonth()+1)+"/"+d.getDate()+"（"+DOW[d.getDay()]+"）"; }
@@ -1111,8 +1112,7 @@ function cardStateOf(it){
     var n=daysBetween(now, ongoing?due:refDate(it));
     st=n<=0?"today":n<=3?"soon":n<=7?"near":"far";
   }
-  var labels={over:["!","期限切れ"],today:["●","今日"],soon:["▲","3日以内"],near:["◆","7日以内"]};
-  var badge=ongoing?["→","進行中","st"]:(labels[st]?labels[st].concat("st"):null);
+  var badge=ongoing?["→","進行中","st"]:(STATE_STAMP[st]?STATE_STAMP[st].concat("st"):null);
   return {cls:st, badge:badge};
 }
 /* カードの下の線（経過メーター）の長さ（0〜100）。
@@ -2235,11 +2235,11 @@ function renderDay(){
   evs.forEach(function(ev){
     var top=(ev.s.getHours()*60+ev.s.getMinutes())/60*hh;
     var mins=Math.max(20,(ev.e-ev.s)/60000);
-    var i=ev.it, cls=isRepeating(i)?"routine":statusOf(i);
+    var i=ev.it, cls=isRepeating(i)?"routine":statusOf(i), state=statusOf(i), stamp=STATE_STAMP[state];
     var byCat=calColorMode()==="cat";
-    var el=h('<div class="dv-ev '+cls+(byCat?" bycat":"")+'" data-st="top:'+top+'px;height:'+(mins/60*hh-2)+'px;'+(byCat?'--cc:'+itemColor(i)+';':'')+
+    var el=h('<div class="dv-ev '+cls+(byCat?" bycat":"")+'" aria-label="'+escHtml((stamp?stamp[1]:"締切")+'：'+i.title)+'" data-st="top:'+top+'px;height:'+(mins/60*hh-2)+'px;'+(byCat?'--cc:'+itemColor(i)+';':'')+
       'left:calc('+(ev.col*100/ev.ncol)+'% + 2px);width:calc('+(100/ev.ncol)+'% - 4px)">'+
-      '<b>'+(isRepeating(i)?"🔁 ":"")+escHtml(i.title)+'</b><span class="num">'+
+      '<b><i aria-hidden="true">'+(!isRepeating(i)&&stamp?stamp[0]:"")+'</i> '+(isRepeating(i)?"🔁 ":"")+escHtml(i.title)+'</b><span class="num">'+
       (i.start?fmtTime(ev.s)+"–":"")+fmtTime(ev.e)+(i.start?"":" 締切")+'</span></div>');
     el.onclick=function(){ openFromDayView(i); };
     grid.appendChild(el);

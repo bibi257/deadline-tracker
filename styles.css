@@ -152,24 +152,26 @@ header{
 /* ---- 台帳の一枚（カード） ---- */
 .card{
   position:relative;display:grid;grid-template-columns:64px 1fr;gap:14px;
-  background:var(--color-background-surface);border:1px solid var(--color-border);border-left:4px solid var(--color-text-tertiary);
+  background:var(--color-background-surface);border:1px solid var(--color-border);
   border-radius:var(--radius-element);box-shadow:var(--shadow-low);padding:var(--spacing-3) 14px 11px;margin-bottom:var(--spacing-2)
 }
-.card.over,.card.today{border-left-color:var(--color-danger)}
-.card.soon{border-left-color:var(--color-warning)}
-.card.near{border-left-color:var(--color-info)}
-.card.routine{border-left-color:var(--color-routine)}
-.card.stale{border-left-style:double;border-left-width:6px}
-.card.done{border-left-color:var(--color-border);background:transparent}
-.left{text-align:center;padding-top:2px;border-right:1px dashed var(--color-border-subtle);padding-right:var(--spacing-3);margin-right:-2px}
+.card.done{border-style:dashed;background:transparent}
+.left{text-align:center;align-self:start;padding:var(--spacing-2) var(--spacing-1);border-radius:var(--radius-element);background:var(--color-status-later-bg)}
+.card.over .left,.card.today .left{background:var(--color-status-overdue-bg)}
+.card.soon .left{background:var(--color-status-today-bg)}
+.card.near .left{background:var(--color-status-soon-bg)}
+.card.routine:not(.over):not(.today) .left{background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
+.card.stale:not(.done) .left{background-color:var(--color-status-overdue-bg);background-image:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--color-danger) 25%,transparent) 0 1px,transparent 1px 5px)}
+.card.done .left{background:transparent;box-shadow:inset 0 0 0 1px var(--color-border)}
+
+.card.over .left .n,.card.today .left .n{color:var(--color-status-overdue-text)}
+.card.soon .left .n{color:var(--color-status-today-text)}
+.card.near .left .n{color:var(--color-status-soon-text)}
+.card.routine:not(.over):not(.today) .left .n{color:var(--color-routine)}
+.card.routine.over .left .n,.card.routine.today .left .n{color:var(--color-status-overdue-text)}
 .left .n{font-family:var(--font-family-num);font-size:var(--font-size-6xl);font-weight:600;line-height:.95;display:block}
 .left .n.word{font-family:var(--font-family-body);font-size:var(--font-size-3xl);font-weight:var(--font-weight-bold);line-height:1.2}
-.left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-xs);color:var(--color-text-tertiary);letter-spacing:.06em}
-.card.over .left .n,.card.today .left .n{color:var(--color-danger)}
-.card.soon .left .n{color:var(--color-warning)}
-.card.near .left .n{color:var(--color-info)}
-.card.routine .left .n{color:var(--color-routine)}
-.card.routine.over .left .n,.card.routine.today .left .n{color:var(--color-danger)}
+.left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-xs);letter-spacing:.06em;color:var(--color-text-tertiary)}
 .card.done .left .n{color:var(--color-text-tertiary)}
 .title{font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);margin:0 0 var(--spacing-1);line-height:1.45;word-break:break-word}
 .card.done .title{text-decoration:line-through;text-decoration-color:var(--color-text-tertiary);color:var(--color-text-secondary)}
@@ -194,11 +196,11 @@ header{
 .badge.rt{border-color:var(--color-routine)}
 .badge.rt i{color:var(--color-routine)}
 .badge.ok{border-color:var(--color-border);color:var(--color-text-tertiary)}
-.memo{font-size:var(--font-size-m);color:var(--color-text-secondary);margin:6px 0 0;white-space:pre-wrap;padding-left:var(--spacing-2);border-left:2px solid var(--color-border-subtle)}
+.memo{font-size:var(--font-size-m);color:var(--color-text-secondary);margin:6px 0 0;white-space:pre-wrap;padding:var(--spacing-2);border:1px solid var(--color-border-subtle);border-radius:var(--radius-inner);background:var(--color-background-muted)}
 /* AI が Discord から足した未確認の項目（docs/DISCORD-IMPORT.md のフェーズ5） */
 .badge.ai-unverified{border-color:var(--color-info);border-style:dashed}
 .badge.ai-unverified i{color:var(--color-info)}
-.ai-info{margin:6px 0 0;padding-left:var(--spacing-2);border-left:2px dashed var(--color-info);font-size:var(--font-size-s);color:var(--color-text-secondary);line-height:1.5}
+.ai-info{margin:6px 0 0;padding:var(--spacing-2);border:1px dashed var(--color-info);border-radius:var(--radius-element);background:var(--color-background-muted);font-size:var(--font-size-s);color:var(--color-text-secondary);line-height:1.5}
 .ai-head{display:flex;align-items:center;gap:var(--spacing-2);color:var(--color-text-primary)}
 .ai-conf{font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
 .ai-conf.low{color:var(--color-danger)}
@@ -206,7 +208,7 @@ header{
 .ai-k{flex:none;color:var(--color-text-tertiary);min-width:4em}
 .ai-v{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .ai-hint{margin:4px 0 0;font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
-.stale-note{font-size:var(--font-size-s);color:var(--color-text-primary);margin:6px 0 0;line-height:1.5;padding-left:var(--spacing-2);border-left:2px solid var(--color-danger)}
+.stale-note{font-size:var(--font-size-s);color:var(--color-status-overdue-text);margin:6px 0 0;line-height:1.5;padding:var(--spacing-2);border:1px solid var(--color-danger);border-radius:var(--radius-inner);background:var(--color-status-overdue-bg)}
 /* 経過メーター */
 .rail{height:3px;background:var(--color-border-subtle);border-radius:var(--radius-inner);margin:10px 0 var(--spacing-2);overflow:hidden}
 .rail i{display:block;height:100%;background:var(--color-text-tertiary);width:0;border-radius:var(--radius-inner)}
@@ -242,7 +244,7 @@ header{
 .quick-prev{font-size:var(--font-size-s);color:var(--color-text-secondary);margin:5px 2px 0;min-height:1.2em}
 .quick-prev b{color:var(--color-text-primary)}
 .quick-prev a{color:var(--color-text-tertiary)}
-.quick-help{font-size:var(--font-size-s);color:var(--color-text-secondary);border-left:2px solid var(--color-border);padding:var(--spacing-1) 0 var(--spacing-1) 10px;margin:var(--spacing-2) 0 0}
+.quick-help{font-size:var(--font-size-s);color:var(--color-text-secondary);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-muted);padding:var(--spacing-2);margin:var(--spacing-2) 0 0}
 .quick-help code{font-size:var(--font-size-s);background:var(--color-background-surface);border:1px solid var(--color-border-subtle);padding:0 var(--spacing-1);border-radius:var(--radius-element)}
 
 /* ---- 今日のサマリー（台帳の集計行） ---- */
@@ -298,7 +300,7 @@ header{
 .week{margin-top:14px;border-top:1px solid var(--color-text-primary);
   /* 見出しの3つの欄の幅（日付・曜日と›・今日／明日）。全行で同じ位置から始める */
   --wk-date:3.9rem;--wk-dow:3.6rem;--wk-tag:3.2rem;--wk-head:calc(var(--wk-date) + var(--wk-dow) + var(--wk-tag) + var(--spacing-2))}
-.wday{display:grid;grid-template-columns:var(--wk-head) 1fr;gap:10px;padding:9px 0 9px 6px;border-bottom:1px solid var(--color-border);border-left:3px solid transparent}
+.wday{display:grid;grid-template-columns:var(--wk-head) 1fr;gap:10px;padding:9px 0 9px 9px;border-bottom:1px solid var(--color-border)}
 .wday-head{display:grid;grid-template-columns:var(--wk-date) var(--wk-dow) var(--wk-tag);column-gap:var(--spacing-1);align-items:baseline;align-content:start;white-space:nowrap}
 .wday-head .w-full{grid-column:1/-1}
 .wcol-dow{display:inline-flex;align-items:baseline;gap:3px}
@@ -306,7 +308,7 @@ header{
 .wday-head.tap:hover .num{text-decoration:underline;text-underline-offset:3px}
 .wday-head .num{display:inline-block;justify-self:start;line-height:1;padding:3px 5px 2px;font-family:var(--font-family-num);font-size:var(--font-size-2xl);font-weight:600}
 /* 今日：蛍光ペン風の帯は書体の上下余白で位置がずれるため、墨の反転ブロックにする */
-.wday.is-today{border-left-color:var(--color-text-primary);background:var(--color-background-surface)}
+.wday.is-today{outline:1px solid var(--color-text-primary);outline-offset:-1px;background:var(--color-background-surface)}
 .wday.is-today .wday-head .num{background:var(--color-accent);color:var(--color-on-accent)}
 .wday.is-today .wtag{border-color:var(--color-text-primary);color:var(--color-text-primary);font-weight:var(--font-weight-bold)}
 .wday-head .wgo{font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
@@ -316,7 +318,7 @@ header{
 .wtag{font-size:var(--font-size-xs);border:1px solid var(--color-text-tertiary);color:var(--color-text-secondary);border-radius:var(--radius-element);padding:0 var(--spacing-1);letter-spacing:.06em;margin-top:2px}
 .wday-body{min-width:0}
 /* 予定のない日：日付・曜日・「予定なし」を1行に詰める */
-.wday.wday-empty{padding:5px 0 5px 6px;align-items:center}
+.wday.wday-empty{padding:5px 0 5px 9px;align-items:center}
 .wday-empty .wday-head{align-items:center}
 .wday-empty .wday-head .num{font-size:var(--font-size-l);font-weight:var(--font-weight-medium);color:var(--color-text-secondary)}
 .wday-empty .wtag{margin-top:0}
@@ -339,8 +341,8 @@ header{
 .dv-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-medium)}
 .dv-head h2 .num{font-size:var(--font-size-4xl);font-weight:600;margin-right:var(--spacing-1)}
 .dv-allday{display:flex;flex-direction:column;gap:var(--spacing-1);margin-bottom:var(--spacing-2)}
-.dv-band{border:1px solid var(--color-border);border-left:3px solid var(--color-text-tertiary);background:var(--color-background-surface);border-radius:var(--radius-element);padding:3px var(--spacing-2);font-size:var(--font-size-m);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dv-band.routine{border-left-color:var(--color-routine)}
+.dv-band{border:1px solid var(--color-border);background:var(--color-background-surface);border-radius:var(--radius-element);padding:3px var(--spacing-2);font-size:var(--font-size-m);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-band.routine{border-color:var(--color-routine);background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
 .dv-band small{color:var(--color-text-tertiary);margin-left:6px}
 .dv-scroll{max-height:62vh;overflow-y:auto;border:1px solid var(--color-border);border-top:1px solid var(--color-text-primary);background:var(--color-background-surface)}
 .dv-grid{position:relative;height:calc(24 * var(--hh));--hh:44px;margin-left:44px;border-left:1px solid var(--color-border)}
@@ -348,12 +350,12 @@ header{
 .dv-hour:first-child{border-top:0}
 .dv-ev{
   position:absolute;box-sizing:border-box;border-radius:var(--radius-element);padding:1px 6px;font-size:var(--font-size-s);line-height:1.35;overflow:hidden;cursor:pointer;
-  background:var(--color-background-body);border:1px solid var(--color-border);border-left:3px solid var(--color-text-tertiary);color:var(--color-text-primary)
+  background:var(--color-background-body);border:1px solid var(--color-text-tertiary);color:var(--color-text-primary)
 }
-.dv-ev.over,.dv-ev.today{border-left-color:var(--color-danger)}
-.dv-ev.soon{border-left-color:var(--color-warning)}
-.dv-ev.near{border-left-color:var(--color-info)}
-.dv-ev.routine{border-left-color:var(--color-routine)}
+.dv-ev.over,.dv-ev.today{border-color:var(--color-status-overdue-text);background:var(--color-status-overdue-bg)}
+.dv-ev.soon{border-color:var(--color-status-today-text);background:var(--color-status-today-bg)}
+.dv-ev.near{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
+.dv-ev.routine{border-color:var(--color-routine);background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
 .dv-ev b{font-weight:var(--font-weight-bold);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dv-ev .num{font-size:var(--font-size-xs);color:var(--color-text-secondary)}
 .dv-now{position:absolute;left:0;right:0;height:0;border-top:1.5px solid var(--color-danger);z-index:2}
@@ -448,7 +450,7 @@ dialog::backdrop{background:var(--color-overlay)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (max-width:420px){
   .card{grid-template-columns:54px 1fr;gap:10px}
-  .left{padding-right:var(--spacing-2)}
+  .left{padding:var(--spacing-2) var(--spacing-1)}
   .left .n{font-size:var(--font-size-5xl)}
   .left .n.word{font-size:var(--font-size-2xl)}
   .day{min-height:54px}
@@ -510,8 +512,8 @@ dialog::backdrop{background:var(--color-overlay)}
 @keyframes pulse-soft{0%,100%{opacity:1}50%{opacity:.55}}
 
 /* ---- 期限切れカードの脈動と、超過タブの ENEMY 印 ---- */
-.card.over:not(.done){animation:over-pulse 2.4s ease-in-out infinite}
-@keyframes over-pulse{0%,100%{border-left-color:var(--color-danger)}50%{border-left-color:color-mix(in srgb,var(--color-danger) 35%,var(--color-background-surface))}}
+.card.over:not(.done) .left{animation:over-pulse 2.4s ease-in-out infinite}
+@keyframes over-pulse{0%,100%{background-color:var(--color-status-overdue-bg)}50%{background-color:color-mix(in srgb,var(--color-danger) 18%,var(--color-status-overdue-bg))}}
 body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY";display:block;white-space:nowrap;font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);letter-spacing:.12em;color:var(--color-danger);margin-bottom:var(--spacing-1)}
 
 /* ---- カードを消す前の演出（延期・休み・削除） ---- */
@@ -535,8 +537,8 @@ body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY";d
 @keyframes page-in{from{opacity:.25;transform:translateX(12px)}to{opacity:1;transform:none}}
 
 /* 演出「なし」・視差効果を減らす設定では、常時動くものも止める */
-.no-motion .card.over:not(.done),.no-motion .lv-streak.warn,.no-motion .lv-num.up,.no-motion #main.page-in{animation:none}
-@media (prefers-reduced-motion:reduce){.card.over:not(.done),.lv-streak.warn,.lv-num.up,.card.leaving,#main.page-in{animation:none!important}.lv-gauge b.grow{transition:none}}
+.no-motion .card.over:not(.done) .left,.no-motion .lv-streak.warn,.no-motion .lv-num.up,.no-motion #main.page-in{animation:none}
+@media (prefers-reduced-motion:reduce){.card.over:not(.done) .left,.lv-streak.warn,.lv-num.up,.card.leaving,#main.page-in{animation:none!important}.lv-gauge b.grow{transition:none}}
 
 /* ---- カテゴリの色 ---- */
 .sw{display:inline-block;width:9px;height:9px;border-radius:var(--radius-inner);margin-right:5px;vertical-align:0;flex-shrink:0;box-shadow:inset 0 0 0 1px var(--color-swatch-edge)}
@@ -544,7 +546,7 @@ body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY";d
 .catg .sw{margin-right:var(--spacing-1)}
 .catg::before{display:none}
 .witem .sw{align-self:center;margin-right:0}
-.dv-ev.bycat{border-left-color:var(--cc);background:color-mix(in srgb,var(--cc) 14%,var(--color-background-surface))}
+.dv-ev.bycat{border-color:var(--cc);background:color-mix(in srgb,var(--cc) 14%,var(--color-background-surface))}
 .cal-mode{gap:6px;cursor:default}
 .cal-mode .chip{padding:1px 9px;font-size:var(--font-size-s)}
 .cpick{position:relative;display:inline-block}
