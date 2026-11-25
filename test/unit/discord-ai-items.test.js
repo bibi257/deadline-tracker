@@ -134,6 +134,7 @@ test('削除: ふつうの項目（dmid なし）は何も記録しない', () =
 test('aiInfoHtml: 根拠・確度・補足・送り主・サーバーを出し、文字は必ずエスケープする', () => {
   const ctx = loadAppFunctions(['escHtml', 'aiInfoHtml'], {}, ['CONF_LABEL']);
   const html = ctx.aiInfoHtml({ ...AI, ev: '<img src=x onerror=alert(1)>', conf: 'low' });
+  assert.ok(html.includes('読み取りの根拠'));
   assert.ok(html.includes('確度 低') && html.includes('class="ai-conf low"'));
   assert.ok(html.includes('「月初」とだけある') && html.includes('架空さん') && html.includes('架空サーバー'));
   assert.ok(!html.includes('<img') && html.includes('&lt;img'));

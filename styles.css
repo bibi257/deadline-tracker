@@ -193,6 +193,8 @@ header{
 .card.soon .badge.st i{color:var(--color-status-today-text)}
 .card.near .badge.st{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .card.near .badge.st i{color:var(--color-status-soon-text)}
+.badge.ai{border-color:var(--color-border-strong);color:var(--color-text-secondary);font-weight:var(--font-weight-medium)}
+.badge.ai i{color:var(--color-info)}
 .badge.rt{border-color:var(--color-routine)}
 .badge.rt i{color:var(--color-routine)}
 .badge.ok{border-color:var(--color-border);color:var(--color-text-tertiary)}
@@ -637,7 +639,7 @@ body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY";d
 .fbar .hs-next{right:0}
 .ftools{display:flex;gap:6px;align-items:center;padding:0 0 2px var(--spacing-2);border-left:1px solid var(--color-border)}
 .rt-chip i{font-style:normal;color:var(--color-routine);margin-right:3px}
-.rt-chip[aria-pressed="true"]{background:transparent;color:var(--color-text-primary);border-color:var(--color-routine);box-shadow:inset 0 0 0 1px var(--color-routine)}
+.rt-chip[aria-pressed="true"],.ai-chip[aria-pressed="true"]{background:transparent;color:var(--color-text-primary);border-color:var(--color-routine);box-shadow:inset 0 0 0 1px var(--color-routine)}
 .icon-chip{display:inline-flex;align-items:center;justify-content:center;width:32px;padding:3px 0}
 .icon-chip svg{width:14px;height:14px}
 .icon-chip[aria-expanded="true"]{border-color:var(--color-text-primary);color:var(--color-text-primary)}

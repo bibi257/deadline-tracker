@@ -12,12 +12,12 @@ import { extractFunction, extractVar, loadAppFunctions } from '../support/appFns
 process.env.TZ = 'Asia/Tokyo'; // app.js は端末の時刻（ローカル）で計算する。日本時間に固定する
 
 const FNS = [
-  'pad', 'toLocalISO', 'startOfDay', 'daysBetween', 'parseItemDate', 'refDate', 'isRepeating', 'statusOf', 'remainText', 'fmtDay', 'groupTitle', 'listGroupOf', 'matchesKw', 'listConds', 'nearestDue', 'hiddenNotes', 'hiddenNoteText', 'emptyListHtml',
+  'pad', 'toLocalISO', 'startOfDay', 'daysBetween', 'parseItemDate', 'refDate', 'isRepeating', 'statusOf', 'remainText', 'fmtDay', 'groupTitle', 'listGroupOf', 'matchesKw', 'isAiAdded', 'aiFilter', 'aiTagHtml', 'listConds', 'itemsOnDay', 'nearestDue', 'hiddenNotes', 'hiddenNoteText', 'emptyListHtml',
   'anchorDayOf', 'nextOccurrence', 'advanceRepeating', 'expandOccurrences', 'upcomingDue', 'monthEndRule',
   'toHalfWidth', 'parseQuick', 'trimCompletions', 'logCompletion', 'applyCompletionCore', 'levelOf', 'rewardOf',
   'normalizeItemTypes', 'cleanCompletions', 'parseChecklist', 'toggleChecklist', 'checklistProgress', 'picksFor', 'canPick', 'addPickDay', 'pickDaysIn', 'sanitizeIncomingItems', 'headerCount', 'needsKeyCard', 'versionInfo', 'metaContent', 'escHtml', 'prevOccurrence', 'progressOf', 'cardStateOf', 'esc', 'utc', 'dateOnly', 'fold', 'alarm', 'relAlarm', 'remindersFor', 'reminderLabel', 'veventOf', 'buildICS',
 ];
-const VARS = ['CHECK_RE', 'PICK_MAX', 'DOW', 'QUICK_DOW', 'EXP_PER_LEVEL', 'KIND_LABEL', 'REMINDER_DEFAULT', 'COMPLETION_LIMIT', 'STATE_STAMP'];
+const VARS = ['AI_SRCS', 'CHECK_RE', 'PICK_MAX', 'DOW', 'QUICK_DOW', 'EXP_PER_LEVEL', 'KIND_LABEL', 'REMINDER_DEFAULT', 'COMPLETION_LIMIT', 'STATE_STAMP'];
 
 /** 「今」を固定した Date（引数なしの new Date() と Date.now() だけが固定される） */
 function fixedDate(nowMs) {
@@ -42,6 +42,32 @@ const iso = (y, m, d, h = 0, mi = 0) => new Date(y, m - 1, d, h, mi).toISOString
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const keyTime = (d) => `${key(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+
+test('isAiAdded・aiFilter: Discord AI の出所を判定し、未設定・不正値・AI項目なしを安全に all とする', () => {
+  const item = { src: 'discord-ai' };
+  assert.equal(load().app.isAiAdded(item), true);
+  for (const bad of [{}, { src: 'bonus' }, { src: 1 }, { src: null }, { src: undefined }, null]) assert.equal(load().app.isAiAdded(bad), false);
+  for (const [stored, items, expected] of [[null, [item], 'all'], ['odd', [item], 'all'], ['only', [item], 'only'], ['hide', [item], 'hide'], ['only', [], 'all']]) {
+    const ctx = loadAppFunctions(['isAiAdded', 'aiFilter'], { db: { items }, store: { get: () => stored } }, ['AI_SRCS']);
+    assert.equal(ctx.aiFilter(), expected);
+  }
+});
+
+test('listConds: AI の only と hide は逆の条件になり、all は無効', () => {
+  const { app } = load();
+  const ai = { src: 'discord-ai' }, normal = {};
+  const cond = (state) => app.listConds({ showRoutine: true, filter: 'ALL', kw: '', ai: state }).find((c) => c.key === 'ai');
+  assert.equal(cond('all').on, false);
+  assert.deepEqual(['only', 'hide'].map((s) => [cond(s).pass(ai), cond(s).pass(normal)]), [[true, false], [false, true]]);
+});
+
+test('aiTagHtml: AI 出所のタグを返し、通常項目は空文字（cardOf 側の条件付けは対象外）', () => {
+  const { app } = load();
+  assert.match(app.aiTagHtml({ src: 'discord-ai' }), /class="badge ai"/);
+  assert.match(app.aiTagHtml({ src: 'discord-ai', done: true, isExpanded: true }), /AI追加/);
+  assert.equal(app.aiTagHtml({ src: 'manual' }), '');
+});
 
 // ---- 取り出しの仕組み ----
 
@@ -167,10 +193,10 @@ test('expandOccurrences: 繰り返しでなければそのまま。週次は範�
   const { app, now } = load();
   const once = { id: 'o', due: iso(2026, 2, 1, 10) };
   assert.deepEqual(plain(app.expandOccurrences(once, now, new Date(2026, 5, 1))), [once]);
-  const it = { id: 'w', rep: 'weekly', due: iso(2026, 1, 30, 17, 0), title: 't' };
+  const it = { id: 'w', rep: 'weekly', due: iso(2026, 1, 30, 17, 0), title: 't', src: 'discord-ai' };
   const out = app.expandOccurrences(it, new Date(2026, 1, 1), new Date(2026, 1, 28, 23, 59));
   assert.deepEqual(Array.from(out, (o) => keyTime(new Date(o.due))), ['2026-02-06 17:00', '2026-02-13 17:00', '2026-02-20 17:00', '2026-02-27 17:00']);
-  assert.ok(out.every((o) => o.isExpanded === true && o.title === 't'));
+  assert.ok(out.every((o) => o.isExpanded === true && o.title === 't' && o.src === 'discord-ai'));
   assert.equal(it.due, iso(2026, 1, 30, 17, 0), '元のデータは変えない');
   assert.equal(it.isExpanded, undefined);
 });
@@ -485,6 +511,52 @@ test('hiddenNotes: 複数の理由が同時に効くとき、理由ごとに1行
     'ほかに定期予定 1件（次は 11/20（金））',   // 定期A（課題）は、定期予定を外すと出てくる。定期B（バイト）は両方の理由で隠れるので、どちらの件数にも入らない
     '「課題」以外に 1件（最も近いのは 11/19（木））', // シフト（バイト・定期予定ではない）は、カテゴリを外すと出てくる
   ]);
+});
+
+
+test('hiddenNotes: AI の絞り込み解除案内とカテゴリ併用時の件数', () => {
+  const { app, now } = load('2026-11-16 12:00');
+  const items = [
+    { id: 'a', title: 'AI課題', cat: '課題', due: iso(2026, 11, 20, 9), src: 'discord-ai' },
+    { id: 'b', title: '通常課題', cat: '課題', due: iso(2026, 11, 21, 9) },
+    { id: 'c', title: 'AIバイト', cat: 'バイト', due: iso(2026, 11, 18, 9), src: 'discord-ai' },
+  ];
+  const notes = (st) => [...app.hiddenNotes(items, app.listConds(st), now).map((n) => app.hiddenNoteText(n, now))];
+  assert.deepEqual(notes({ showRoutine: true, filter: 'ALL', kw: '', ai: 'hide' }), ['AIが追加した締切 2件（最も近いのは 11/18（水））']);
+  assert.deepEqual(notes({ showRoutine: true, filter: '課題', kw: '', ai: 'only' }), ['「課題」以外に 1件（最も近いのは 11/18（水））', 'AIの追加以外に 1件（最も近いのは 11/21（土））']);
+});
+
+test('itemsOnDay: AI 条件が指定されない重なり判定では AI 項目を含め、指定時だけ絞る', () => {
+  const db = { items: [
+    { id: 'ai', due: iso(2026, 11, 20, 9), src: 'discord-ai' },
+    { id: 'normal', due: iso(2026, 11, 20, 10) },
+  ] };
+  const ctx = loadAppFunctions(['itemsOnDay', 'isAiAdded'], { db, Date, toLocalISO: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }, ['AI_SRCS']);
+  assert.deepEqual([...ctx.itemsOnDay('2026-11-20').map((i) => i.id)], ['ai', 'normal']);
+  assert.deepEqual([...ctx.itemsOnDay('2026-11-20', { ai: 'hide' }).map((i) => i.id)], ['normal']);
+});
+
+test('findOverlaps: 保存設定が AI 非表示でも、AI が追加した項目を重なりとして返す', () => {
+  const db = { items: [
+    { id: 'ai', due: iso(2026, 11, 20, 9, 30), src: 'discord-ai' },
+  ] };
+  const ctx = loadAppFunctions(
+    ['findOverlaps', 'itemsOnDay', 'timeRangeOf', 'rangesOverlap', 'sortByDue', 'isAiAdded', 'aiFilter'],
+    {
+      db,
+      store: { get: (name) => name === 'ui-ai-filter' ? 'hide' : null },
+      Date,
+      toLocalISO: (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+      refDate: (i) => new Date(i.due),
+    },
+    ['AI_SRCS', 'EVENT_MINUTES'],
+  );
+  const hits = ctx.findOverlaps(
+    { start: new Date(2026, 10, 20, 9, 15), end: new Date(2026, 10, 20, 9, 45) },
+    '2026-11-20',
+  );
+  assert.equal(ctx.aiFilter(), 'hide');
+  assert.deepEqual([...hits.map((i) => i.id)], ['ai']);
 });
 
 test('hiddenNotes: 隠れた項目がすべて期限切れなら、いちばん最近の締切を言う。何も隠れていなければ何も出さない', () => {
@@ -908,7 +980,8 @@ test('編集の保存: 開いたあとに項目が別の更新（版 seq が進�
 
 test('取り込み: Z の無い締切日時は端末の時刻（JST）として読み、Z の付いた形にそろえて残す', () => {
   const { sanitizeIncomingItems } = loadAppFunctions(['sanitizeIncomingItems', 'normalizeItemTypes']);
-  const { kept, quarantined } = sanitizeIncomingItems([{ id: 'a', title: 't', due: '2026-10-25T09:00', start: '2026-10-24T10:00' }]);
+  const { kept, quarantined } = sanitizeIncomingItems([{ id: 'a', title: 't', due: '2026-10-25T09:00', start: '2026-10-24T10:00', src: 'discord-ai' }]);
+  assert.equal(kept[0].src, 'discord-ai');
   assert.equal(quarantined.length, 0);
   assert.equal(kept[0].due, '2026-10-25T00:00:00.000Z');
   assert.equal(kept[0].start, '2026-10-24T01:00:00.000Z');
