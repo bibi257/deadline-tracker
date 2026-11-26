@@ -81,6 +81,27 @@ test('styles.css: 部品の CSS に、色コードと px の文字サイズを�
   assert.deepEqual(components.match(/font-size:\s*[\d.]+px/g) || [], []);
 });
 
+test('styles.css: 残り日数タイルは単位を折らず、3桁数字と超過印を欄に合わせる', () => {
+  assert.match(components, /\.left \.u\{[^}]*white-space:\s*nowrap/);
+  assert.match(components, /\.left \.n\.long\{font-size:var\(--font-size-4xl\)\}/);
+  const mobileBlocks = [...components.matchAll(/@media \(max-width:420px\)\{[^]*?\n\}/g)];
+  assert.ok(mobileBlocks.length);
+  const mobile = mobileBlocks.map((m) => m[0]).join('\n');
+  assert.match(mobile, /\.left \.n\.long\{font-size:var\(--font-size-3xl\)\}/);
+  const enemy = [...components.matchAll(/body\[data-view="over"\] \.card\.over:not\(\.done\) \.left::before\{([^}]*)\}/g)]
+    .map((m) => m[1]).find((body) => /letter-spacing:/.test(body));
+  assert.ok(enemy);
+  assert.ok(parseFloat(/letter-spacing:([\d.]+)em/.exec(enemy)[1]) <= 0.06);
+  const baseEnemyIndex = components.indexOf('body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY"');
+  const mobileEnemyIndex = components.indexOf('body[data-view="over"] .card.over:not(.done) .left::before{content:"ENEMY"');
+  const mobileMediaIndex = components.indexOf('@media (max-width:420px){', baseEnemyIndex);
+  const mobileBlockEnd = components.indexOf('\n}', mobileMediaIndex);
+  const overMobileBlock = components.slice(mobileMediaIndex, mobileBlockEnd + 2);
+  assert.ok(baseEnemyIndex >= 0 && mobileMediaIndex > baseEnemyIndex);
+  assert.ok(mobileEnemyIndex > mobileMediaIndex && mobileEnemyIndex < mobileBlockEnd);
+  assert.ok(overMobileBlock.includes('html.techo body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ 超過"}'));
+});
+
 test('styles.css: カード・週・日表示・注記に太い左線を戻さず、期限切れの停止指定をタイルに適用する', () => {
   assert.deepEqual(components.match(/border-left(?:-width)?:\s*(?:[2-9]|\d{2,})(?:\.\d+)?px/g) || [], []);
   assert.doesNotMatch(components, /border-width:\s*(?:\d+(?:\.\d+)?px\s+){3}(?:[2-9]|\d{2,})(?:\.\d+)?px/);

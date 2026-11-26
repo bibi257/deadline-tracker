@@ -12,7 +12,7 @@ import { extractFunction, extractVar, loadAppFunctions } from '../support/appFns
 process.env.TZ = 'Asia/Tokyo'; // app.js は端末の時刻（ローカル）で計算する。日本時間に固定する
 
 const FNS = [
-  'pad', 'toLocalISO', 'startOfDay', 'daysBetween', 'parseItemDate', 'refDate', 'isRepeating', 'statusOf', 'remainText', 'fmtDay', 'groupTitle', 'listGroupOf', 'matchesKw', 'isAiAdded', 'aiFilter', 'aiTagHtml', 'listConds', 'itemsOnDay', 'nearestDue', 'hiddenNotes', 'hiddenNoteText', 'emptyListHtml',
+  'pad', 'toLocalISO', 'startOfDay', 'daysBetween', 'parseItemDate', 'refDate', 'isRepeating', 'statusOf', 'remainText', 'tileNumClass', 'fmtDay', 'groupTitle', 'listGroupOf', 'matchesKw', 'isAiAdded', 'aiFilter', 'aiTagHtml', 'listConds', 'itemsOnDay', 'nearestDue', 'hiddenNotes', 'hiddenNoteText', 'emptyListHtml',
   'anchorDayOf', 'nextOccurrence', 'advanceRepeating', 'expandOccurrences', 'upcomingDue', 'monthEndRule',
   'toHalfWidth', 'parseQuick', 'trimCompletions', 'logCompletion', 'applyCompletionCore', 'levelOf', 'rewardOf',
   'normalizeItemTypes', 'cleanCompletions', 'parseChecklist', 'toggleChecklist', 'checklistProgress', 'picksFor', 'canPick', 'addPickDay', 'pickDaysIn', 'sanitizeIncomingItems', 'headerCount', 'needsKeyCard', 'versionInfo', 'metaContent', 'escHtml', 'prevOccurrence', 'progressOf', 'cardStateOf', 'esc', 'utc', 'dateOnly', 'fold', 'alarm', 'relAlarm', 'remindersFor', 'reminderLabel', 'veventOf', 'buildICS',
@@ -335,8 +335,8 @@ test('remainText・statusOf: 今日・明日・期間の途中・期限切れ（
     // [項目, 残り日数の表示, 状態]
     [{ due: t(30, 9) }, { n: '—', u: '期限切れ' }, 'over'],                 // 今日の過ぎた時刻
     [{ due: t(27, 9) }, { n: 3, u: '日超過' }, 'over'],
-    [{ due: t(30, 17), allDay: false }, { n: 5, u: '時間後・今日' }, 'today'],
-    [{ due: t(30, 12, 30) }, { n: 0, u: '時間後・今日' }, 'today'],           // 1時間未満は 0
+    [{ due: t(30, 17), allDay: false }, { n: 5, u: '時間後', w: '今日' }, 'today'],
+    [{ due: t(30, 12, 30) }, { n: 0, u: '時間後', w: '今日' }, 'today'],           // 1時間未満は 0
     [{ due: t(30, 23, 59), allDay: true }, { n: '今日', u: '締切' }, 'today'],
     [{ due: t(30, 23, 59), allDay: true, start: t(30, 0) }, { n: '今日', u: '開始' }, 'today'],
     [{ due: t(31, 9) }, { n: '明日', u: '締切' }, 'soon'],                       // 1日後は「明日」（今日と同じ語の表示）
@@ -347,12 +347,51 @@ test('remainText・statusOf: 今日・明日・期間の途中・期限切れ（
     [{ due: iso(2026, 2, 5, 9) }, { n: 6, u: '日後', w: '木曜' }, 'near'],       // 2/5 = あと6日
     [{ due: iso(2026, 2, 6, 9) }, { n: 7, u: '日後' }, 'near'],                 // 7日後からは曜日を付けない
     [{ due: iso(2026, 2, 7, 9) }, { n: 8, u: '日後' }, 'far'],
-    [{ due: iso(2026, 2, 10, 9), start: iso(2026, 2, 3, 9) }, { n: 4, u: '日後に開始', w: '火曜' }, 'near'], // 期間つきは開始日まで（曜日も開始日、別の行）
+    [{ due: iso(2026, 2, 10, 9), start: iso(2026, 2, 3, 9) }, { n: 4, u: '日後開始', w: '火曜' }, 'near'], // 期間つきは開始日まで（曜日も開始日、別の行）
     [{ due: iso(2026, 2, 5, 9), start: t(29, 9) }, { n: '—', u: '進行中' }, 'today'],           // 期間の途中
   ];
   for (const [it, remain, status] of table) {
     assert.deepEqual(R(it), remain, JSON.stringify(it));
     assert.equal(S(it), status, JSON.stringify(it));
+  }
+});
+
+test('remainText: 3桁境界と超過・期間の単位', () => {
+  const { app } = load('2026-01-30 12:00');
+  const day = (n) => { const d = new Date(2026, 0, 30 + n); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate(), 9); };
+  const past = (n) => { const d = new Date(2026, 0, 30 - n); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate(), 9); };
+  const R = (it) => plain(app.remainText(it));
+  assert.deepEqual(R({ due: day(170), start: day(170) }), { n: 170, u: '日後開始' });
+  assert.deepEqual(R({ due: past(120) }), { n: 120, u: '日超過' });
+  assert.deepEqual(R({ due: past(999) }), { n: 999, u: '日超過' });
+  assert.deepEqual(R({ due: past(1000) }), { n: '999+', u: '日超過' });
+  assert.deepEqual(R({ due: day(999) }), { n: 999, u: '日後' });
+  assert.deepEqual(R({ due: day(1000) }), { n: '999+', u: '日後' });
+  assert.deepEqual(R({ due: day(1000), start: day(1000) }), { n: '999+', u: '日後開始' });
+  assert.equal(app.tileNumClass({ n: 7 }), '');
+  assert.equal(app.tileNumClass({ n: 99 }), '');
+  assert.equal(app.tileNumClass({ n: 100 }), 'long');
+  assert.equal(app.tileNumClass({ n: 999 }), 'long');
+  for (const n of ['今日', '—', '999+']) assert.equal(app.tileNumClass({ n }), 'word');
+});
+
+test('タイルの文字が欄に収まる形になっている', () => {
+  const { app } = load('2026-01-30 12:00');
+  const cases = [
+    { due: iso(2026, 1, 30, 9) }, { due: iso(2026, 1, 30, 17) },
+    { due: iso(2026, 1, 30, 23, 59), allDay: true },
+    { due: iso(2026, 1, 30, 23, 59), allDay: true, start: iso(2026, 1, 30, 0) },
+    { due: iso(2026, 1, 31, 9) }, { due: iso(2026, 2, 1, 9) },
+    { due: iso(2026, 2, 10, 9), start: iso(2026, 2, 3, 9) },
+    { due: iso(2026, 2, 20, 9), start: iso(2026, 2, 10, 9) },
+    { due: iso(2027, 1, 1, 9) }, { due: iso(2026, 1, 29, 9) },
+    { due: iso(2026, 1, 30, 9), start: iso(2026, 1, 29, 9) },
+  ];
+  for (const it of cases) {
+    const r = app.remainText(it);
+    for (const s of [r.u, r.w].filter(Boolean)) assert.ok([...s].length <= 4, `${s} は4字以下`);
+    if (typeof r.n === 'number') assert.ok(r.n <= 999);
+    else assert.ok([...r.n].length <= 4);
   }
 });
 
