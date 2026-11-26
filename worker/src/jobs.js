@@ -101,7 +101,7 @@ export async function importStaleNote(env, nowSec) {
   if (!at || nowSec - at <= IMPORT_STALE_SEC) return null;
   const ms = at * 1000;
   const [, m, d] = dateStr(ms).split('-').map(Number);
-  return `⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：${m}/${d} ${timeStr(ms)} の回）。スケジュール済みタスクの実行履歴を確認してください`;
+  return `⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：${m}/${d} ${timeStr(ms)} の回）。定期実行のジョブ（Muse など）の実行履歴を確認してください`;
 }
 
 /** Cron の通知を、届いたかの記録（notify_log）をつけて送る。Discord には、直近7日で届かなかった通知を末尾に添える */

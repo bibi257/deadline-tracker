@@ -172,7 +172,7 @@
 
 * **Gmail 連携・JSON 出力**：モーニングブリーフ用の定時メール送信、設定からの即時送信、JSON 形式での手動バックアップに対応しています。
 
-* **Discord 転送の取り込み（任意）**：自分用の Discord サーバーに転送したメッセージを、毎晩 Claude Code のスケジュール済みタスクが読みます。その日の振り返りを Discord に投稿し、締切や開催日などの予定を「未確認」で追加します。アプリでは「? 未確認」の印と根拠が出て、「確認する」で題名や期日を直してから確定できます。削除した項目は、次の回から追加されません。設定方法は [Step 5](#step-5discord-転送の取り込みを設定する任意)、仕組みは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) を参照してください。
+* **Discord 転送の取り込み（任意）**：自分用の Discord サーバーに転送したメッセージを、毎晩、定期実行のジョブ（今は Muse）が読みます。その日の振り返りを Discord に投稿し、締切や開催日などの予定を「未確認」で追加します。アプリでは「? 未確認」の印と根拠が出て、「確認する」で題名や期日を直してから確定できます。削除した項目は、次の回から追加されません。設定方法は [Step 5](#step-5discord-転送の取り込みを設定する任意)、仕組みは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) を参照してください。
 
 ---
 
@@ -235,12 +235,12 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 
 ### Step 5：Discord 転送の取り込みを設定する（任意）
 
-メッセージの取得と出力は Worker が、AI の処理は Claude Code のスケジュール済みタスクが行います。詳しい仕組み・項目・安全のための決まりは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) にあります。
+メッセージの取得と出力は Worker が、AI の処理は毎晩の定期実行のジョブ（今は Muse）が行います。詳しい仕組み・項目・安全のための決まりは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) にあります。
 
 1. **Bot を作る**：Discord の開発者ポータルで Bot を作り、**Message Content Intent** をオンにします。OAuth2 の URL Generator で、スコープ `bot`、権限「チャンネルを見る」「メッセージ履歴を読む」だけを選び、連携タイプ「Guild Install」で自分のサーバーに招待します。
 2. **Worker のシークレットを登録する**：`DISCORD_BOT_TOKEN`・`DISCORD_CHANNELS`・`DISCORD_IMPORT_TOKEN`（24 文字以上のランダム値、`APP_KEY` と別値）、任意で `DISCORD_SERVERS`。振り返りの投稿先は `DISCORD_WEBHOOK_URL` です。
-3. **クラウド環境に鍵を置く**：claude.ai の Claude Code の環境設定で、タスクを動かす環境の Network secrets に、ホスト（自分の Worker のホスト。この README では `deadline-tracker.bibi257.workers.dev`）、ヘッダー `Authorization`、値 `Bearer <DISCORD_IMPORT_TOKEN>` を登録します。タスクの `curl` に鍵が自動で付き、タスク自身は鍵を見ません。同じ環境の許可ホストに `raw.githubusercontent.com` を足します（タスクが毎回 [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の最新版を読むため）。
-4. **スケジュール済みタスクを作る**：上の環境で、毎晩新しいセッションで動くタスクを作ります。プロンプトは「指示ファイル（`docs/discord-task-prompt.md` の raw の URL）を `curl` で取得し、その指示に従って本番の取り込みを1回行う。`raw.githubusercontent.com` から取るのはこの1ファイルだけ」とします。実行時刻・モデル・プロンプトの全文は [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」にまとめています。リポジトリを複製して使うときは、次の URL・ホストを自分のものに置き換えてください：README（この節）、[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) のタスクのプロンプト全文、[docs/discord-task-prompt.md](docs/discord-task-prompt.md) の `curl` の URL。
+3. **ジョブ側に鍵を置く**：Muse の Vault に、ホスト（自分の Worker のホスト。この README では `deadline-tracker.bibi257.workers.dev`）用のコネクタを登録し、ヘッダー `Authorization`、値 `Bearer <DISCORD_IMPORT_TOKEN>` を入れます。コネクタを通した通信にだけ鍵が付き、ジョブ自身は鍵を見ません。ジョブが `raw.githubusercontent.com` から指示ファイル（[docs/discord-task-prompt.md](docs/discord-task-prompt.md)）を読めることも確かめます。
+4. **毎晩のジョブを作る**：Muse に、毎晩1回、指示ファイルを `curl` で取得してその指示どおりに本番の取り込みを行うジョブを登録します。`raw.githubusercontent.com` から取るのは指示ファイル1つだけにします。実行時刻・登録した文の全文は [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」にまとめています。Claude Code のスケジュール済みタスク（クラウド環境の Network secrets に鍵を置く形）でも同じように動かせます。ただし、2つのジョブを同時に有効にはしません。リポジトリを複製して使うときは、次の URL・ホストを自分のものに置き換えてください：README（この節）、[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) のジョブの文の全文、[docs/discord-task-prompt.md](docs/discord-task-prompt.md) の `curl` の URL。
 5. **試す**：試し方は2つあります。どちらも投稿・追加はしません。頼み方と付ける引数は [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の表を参照してください。
    * 「架空データで試して」：架空の8ケース（`?sample=1`）を検査し、ケースごとの合否を返します。
    * 「本番のデータで試して」：実際の新しいメッセージで JSON を作り、検査と「何をするか」の表示だけを行います（`?dry=1`）。ただし本物の受付番号を作るので、その時点の受付番号は使えなくなります。毎晩の実行の前後（タスクの時刻から30分ほど）は避けてください。
@@ -249,18 +249,18 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 
 **止まったときの知らせ方**
 * 締切の追加で失敗したとき：Worker が Discord に短く知らせます（本文は含めません）。
-* それ以外で失敗したとき（`pending` の取得、JSON を作れない・422 が続く、振り返りの投稿、受付番号が使えない（409・404。取り込み済み・取り込み中・失敗済み・期限切れ・置き換え済み・見つからない）など）：Discord には知らせが出ません。タスクの完了通知（スマホ）の報告で分かります。
+* それ以外で失敗したとき（`pending` の取得、JSON を作れない・422 が続く、振り返りの投稿、受付番号が使えない（409・404。取り込み済み・取り込み中・失敗済み・期限切れ・置き換え済み・見つからない）など）：Discord には知らせが出ません。ジョブの報告（Muse のチャット）で分かります。
 * どの失敗でも、続きの位置は進めないので、次の回に同じメッセージを読み直します（重複は除かれます）。
 * タスクが動かなかった、または失敗が続いているとき：最後に成功した取り込みから 30時間を過ぎると、毎朝 6:47 の一覧の最後に「⚠️ Discord の取り込みが30時間以上成功していません」と1行出ます。
 
 **費用の目安**
 * Cloudflare：1日に `pending`・`import` が 1回ずつと、Discord API の読み取り数回だけです。無料枠の範囲に収まります。
-* AI：Claude のプラン（スケジュール済みタスク）の使用量の範囲で動き、API の従量課金はかかりません。1回に渡す本文は合計 40,000 文字までに抑えています（超えた分は次の回）。
+* AI：Muse の使用量の範囲で動き、API の従量課金はかかりません（1回あたり数万トークン程度）。1回に渡す本文は合計 40,000 文字までに抑えています（超えた分は次の回）。
 
 **移行・停止するとき**
-* 止める：スケジュール済みタスクを無効にします。Worker のシークレット `DISCORD_CHANNELS` を消すと、取り込みの API も止まり、朝の「動いていません」も出なくなります。
-* 鍵を入れ替える：新しい `DISCORD_IMPORT_TOKEN` を Worker に登録し、環境の Network secrets の値も同じものに直します。古い鍵はその時点で使えなくなります。
-* 環境やアカウントを移す：新しい環境に、手順 3 の Network secrets と許可ホストを登録し、手順 4 のタスクを作り直します。古いタスクは消します（2つ動くと、後から動いた方は「取り込み済み」で止まりますが、プランの使用量が無駄になります）。
+* 止める：毎晩のジョブを無効にします。Worker のシークレット `DISCORD_CHANNELS` を消すと、取り込みの API も止まり、朝の「動いていません」も出なくなります。
+* 鍵を入れ替える：新しい `DISCORD_IMPORT_TOKEN` を Worker に登録し、ジョブ側の鍵（Muse のコネクタ。予備の Claude Code の環境にも置いているならその Network secrets）も同じ値に直します。古い鍵はその時点で使えなくなります。
+* ジョブを移す：移す先に手順 3 の鍵を置き、手順 4 のジョブを作ります。古いジョブを止めてから、新しいジョブを有効にします（同じ夜に2つ動くと、先に動いた方の取り込みが 409 で失敗します）。
 * Discord のサーバーやチャンネルを変える：`DISCORD_CHANNELS` を直します。新しいチャンネルは、初回だけ直近 24時間分を読みます。
 
 ### Cloudflare のシークレット一覧
@@ -455,7 +455,7 @@ Cron は UTC 指定（`UTC = JST - 9時間`）です。同一トリガー内の�
 | `23 11 * * *` | 毎日 20:23 | 翌日分の締切メールを Gmail へ送信 ＋ 月〜土は夜の再通知、日曜は週次レビューを Discord へ送信 |
 | `23 20 * * *` | 毎日 5:23 | 当日分の締切メールを Gmail へ送信 ＋ 世代バックアップの間引きと古いログの掃除 |
 
-* **Discord 転送の取り込み**は Worker の Cron ではなく、Claude Code のスケジュール済みタスク（毎晩）が `pending`・`import` を呼んで行います（[Step 5](#step-5discord-転送の取り込みを設定する任意)）。止まっていれば、朝の一覧の最後に1行出ます。
+* **Discord 転送の取り込み**は Worker の Cron ではなく、毎晩の定期実行のジョブ（今は Muse）が `pending`・`import` を呼んで行います（[Step 5](#step-5discord-転送の取り込みを設定する任意)）。止まっていれば、朝の一覧の最後に1行出ます。
 
 * **重複防止と未達検知**：Cron 実行結果は D1 の `notify_log` に記録し（30日保持）、同日の二重送信を防止します。送信失敗があった場合は直近7日分を次回の Discord 通知末尾に 1行で追記（`⚠️ 届いていない通知：11/8 夜の再通知`）するほか、アプリ設定の「前回届いた日時を確かめる」からも確認できます（手動 `POST` は記録対象外）。
 * **メール件名**：外部ルーティンでの検索用に「`【締切トラッカー】M/D（曜）の締切`」で固定しています。
