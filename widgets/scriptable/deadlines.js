@@ -21,10 +21,16 @@ const COLOR = {
 
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-/** 締切の日時。予定の終了が締切。終日は終了が翌日 0:00 なので、前日を締切日にする */
+/**
+ * 締切の日時。予定の終了が締切。
+ * 終日は終了の時刻で判別する：0:00 ちょうどなら翌日 0:00 なので前日が締切日、
+ * 時刻があれば（iOS が 23:59:59 を渡す場合）その日自体が締切日。
+ */
 function dueOf(ev) {
   const end = ev.endDate;
-  return ev.isAllDay ? new Date(end.getTime() - DAY) : end;
+  if (!ev.isAllDay) return end;
+  const sod = startOfDay(end);
+  return end.getTime() === sod.getTime() ? new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1) : sod;
 }
 
 /**
