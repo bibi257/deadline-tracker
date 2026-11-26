@@ -37,6 +37,7 @@ import { getUsage, putUsage } from './usage.js';
 import { HttpError, readJson } from './http.js';
 import { DISCORD_SCHEMA, collect } from './discord.js';
 import { DISCORD_IMPORT_SCHEMA, getPending, postImport } from './discord-import.js';
+import { NOTES_WEEKLY_SCHEMA, getNotesWeekly, postNotesWeekly } from './notes-weekly.js';
 
 const MIN_KEY_LENGTH = 24;
 // D1 の1行の上限は 2,000,000 バイト。日本語は1文字3バイトなので、文字数ではなくバイト数で測る（余裕を残した値）
@@ -57,6 +58,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS notify_log (kind TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY (kind, day))',
   ...DISCORD_SCHEMA,
   ...DISCORD_IMPORT_SCHEMA,
+  ...NOTES_WEEKLY_SCHEMA,
 ];
 
 const DOC_ID = 'main';
@@ -127,7 +129,7 @@ async function sameSecret(given, expected) {
 }
 
 // 鍵ごとに失敗の数を分けて数える（別の鍵の失敗で、アプリが止まらないように）
-const AUTH_PREFIX = { APP_KEY: 'auth:', USAGE_TOKEN: 'auth:usage:', DISCORD_IMPORT_TOKEN: 'auth:discord:' };
+const AUTH_PREFIX = { APP_KEY: 'auth:', USAGE_TOKEN: 'auth:usage:', DISCORD_IMPORT_TOKEN: 'auth:discord:', NOTES_DIGEST_TOKEN: 'auth:notes:' };
 
 async function authorize(env, request, secretName = 'APP_KEY') {
   // ダッシュボードに貼ったキーの前後に空白や改行が混ざっても通るようにする
@@ -500,6 +502,14 @@ async function route(env, request) {
     await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
     const r = await postImport(env, now(env), url, await readJson(request, 200_000), { appendItems: (build) => appendItems(env, build), loadDoc: () => loadRaw(env) });
     return json(r, r.valid === false ? 422 : 200); // 形が合わないときは 422（ジョブは problems を見て1回だけ作り直す）
+  }
+  if (path === '/api/notes/weekly' && ['GET', 'POST'].includes(method)) {
+    const token = secret(env, 'NOTES_DIGEST_TOKEN');
+    if (token && [secret(env, 'DISCORD_IMPORT_TOKEN'), secret(env, 'USAGE_TOKEN')].includes(token)) throw new HttpError(503, 'NOTES_DIGEST_TOKEN は他の用途の鍵と別の値にしてください');
+    await authorize(env, request, 'NOTES_DIGEST_TOKEN');
+    if (method === 'GET') return json(await getNotesWeekly(env, url));
+    const result = await postNotesWeekly(env, now(env), url, await readJson(request, 8_000));
+    return json(result.body, result.status);
   }
   const usageRoute = path === '/api/usage' && ['GET', 'PUT'].includes(method);
   await authorize(env, request, usageRoute ? 'USAGE_TOKEN' : 'APP_KEY');

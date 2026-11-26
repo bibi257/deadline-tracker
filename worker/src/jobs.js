@@ -7,6 +7,7 @@ import { gmailConfig, sendGmail, subjectFor, targetDate, buildMailBody } from '.
 import { runMaintenance } from './maintenance.js';
 import { failureNote, recentFailures, withNotifyLog } from './notify.js';
 import { lastImportAt } from './discord-import.js';
+import { notesWeeklySent, previousIsoWeek } from './notes-weekly.js';
 
 export const CRON_DIGEST = '47 21 * * *'; // 毎朝 6:47（JST）。Cron は UTC で書く
 // 無料プランの Cron Triggers はアカウント全体で5本まで。時刻を3本にまとめ、1本で複数の仕事をする
@@ -104,6 +105,19 @@ export async function importStaleNote(env, nowSec) {
   return `⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：${m}/${d} ${timeStr(ms)} の回）。定期実行のジョブの実行履歴を確認してください`;
 }
 
+/** 火曜の朝、前週の claude-notes まとめが未着なら朝の一覧に添える */
+export async function notesStaleNote(env, nowSec) {
+  if (typeof env.NOTES_DIGEST_TOKEN !== 'string' || !env.NOTES_DIGEST_TOKEN.trim() || jstDow(nowSec * 1000) !== 2) return null;
+  const week = previousIsoWeek(nowSec);
+  try {
+    if (await notesWeeklySent(env, week)) return null;
+    return `⚠️ claude-notes の週次まとめが届いていません（${week}）`;
+  } catch (e) {
+    console.error('claude-notes の週次まとめの記録を読めませんでした', e.message);
+    return null;
+  }
+}
+
 /** Cron の通知を、届いたかの記録（notify_log）をつけて送る。Discord には、直近7日で届かなかった通知を末尾に添える */
 function notified(env, kind, nowSec, send) {
   return withNotifyLog(env, kind, nowSec, async () => send(failureNote(await recentFailures(env, nowSec, kind))));
@@ -175,7 +189,8 @@ export async function runScheduled(cron, env, nowSec) {
   if (cron === CRON_DIGEST) {
     // 朝の一覧の末尾には、届かなかった通知の1行に加えて、Discord の取り込みが止まっていることの1行も添える
     const importNote = await importStaleNote(env, nowSec);
-    const withImportNote = (failedNote) => [failedNote, importNote].filter(Boolean).join('\n') || null;
+    const notesNote = await notesStaleNote(env, nowSec);
+    const withImportNote = (failedNote) => [failedNote, importNote, notesNote].filter(Boolean).join('\n') || null;
     return { digest: await notified(env, 'morning', nowSec, (failedNote) => sendDigest(env, nowMs, 'morning', undefined, withImportNote(failedNote))) };
   }
   if (cron === CRON_MAIL_EVENING) {

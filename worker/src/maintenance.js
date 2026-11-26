@@ -52,5 +52,7 @@ export async function runMaintenance(env, nowSec) {
   }
   const limits = await env.DB.prepare('DELETE FROM limits WHERE until < ?').bind(nowSec).run();
   const notifyLog = await pruneNotifyLog(env, nowSec);
+  const notesWeekly = await env.DB.prepare('DELETE FROM notes_weekly WHERE at < ?').bind(nowSec - 90 * DAY_S).run();
+  const notesWeeklyFail = await env.DB.prepare('DELETE FROM notes_weekly_fail WHERE at < ?').bind(nowSec - 90 * DAY_S).run();
   return { snapshots: drop.length, kept: results.length - drop.length, limits: limits.meta.changes, notifyLog };
 }
