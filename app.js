@@ -319,19 +319,24 @@ function remainText(it){
   var now=new Date(), d=refDate(it), due=parseItemDate(it);
   if(due<now){
     var od=daysBetween(due,now);
-    return {n:od===0?"—":od, u:od===0?"期限切れ":"日超過"};
+    return {n:od===0?"—":(od>=1000?"999+":od), u:od===0?"期限切れ":"日超過"};
   }
   var n=daysBetween(now,d);
   if(n<0) return {n:"—", u:"進行中"};  // 期間の途中
   if(n===0){
     if(it.allDay) return {n:"今日", u:it.start?"開始":"締切"};
     var h=Math.max(0,Math.floor((d-now)/3600000));
-    return {n:h, u:"時間後・今日"};
+    return {n:h, u:"時間後", w:"今日"};
   }
   if(n===1) return {n:"明日", u:it.start?"開始":"締切"}; // 今日と同じく語で出す
-  // 2〜6日後は、数字の下に曜日を別の行で添える（d は数える日＝締切、期間つきは開始日）。64px の欄で「日後・水曜」が途中で折れないように、曜日は w に分けて持つ
-  if(n<=6) return {n:n, u:it.start?"日後に開始":"日後", w:DOW[d.getDay()]+"曜"};
-  return {n:n, u:it.start?"日後に開始":"日後"};
+  // 単位は1行4字まで。長いものは w に分ける。数字は3桁まで、1000以上は 999+ と出す
+  if(n<=6) return {n:n, u:it.start?"日後開始":"日後", w:DOW[d.getDay()]+"曜"};
+  return {n:n>=1000?"999+":n, u:it.start?"日後開始":"日後"};
+}
+function tileNumClass(r){
+  if(typeof r.n==="string") return "word";
+  if(r.n>=100) return "long";
+  return "";
 }
 
 /* ========== 祝日 ==========
@@ -1169,11 +1174,11 @@ function cardOf(it){
   var isCopy=!!it.isExpanded;
   // 状態は色だけに頼らず、記号と文字の判子でも示す（色覚の違いや印刷でも区別できるように）
   var badge=cs.badge;
-  var isWord=(typeof r.n!=="number");
+  var numClass=tileNumClass(r);
   // AI が足して、まだ確認していない項目（完了したものは、確認の手段がないので、ふつうの項目と同じに出す）
   var aiPending=!!it.unverified && !it.done;
   var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+'" data-id="'+escHtml(it.id)+'">'+
-    '<div class="left"><b class="n num'+(isWord?" word":"")+'">'+escHtml(r.n)+'</b><span class="u">'+escHtml(r.u)+'</span>'+(r.w?'<span class="u">'+escHtml(r.w)+'</span>':'')+'</div>'+
+    '<div class="left"><b class="n num'+(numClass?" "+numClass:"")+'">'+escHtml(r.n)+'</b><span class="u">'+escHtml(r.u)+'</span>'+(r.w?'<span class="u">'+escHtml(r.w)+'</span>':'')+'</div>'+
     '<div class="body">'+
       '<h3 class="title">'+escHtml(it.title)+'</h3>'+
       // 1行目は「いつ」（状態の判子と日時）、2行目は属性。日時がどのカードでも同じ位置に来る

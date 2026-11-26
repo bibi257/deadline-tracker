@@ -171,7 +171,8 @@ header{
 .card.routine.over .left .n,.card.routine.today .left .n{color:var(--color-status-overdue-text)}
 .left .n{font-family:var(--font-family-num);font-size:var(--font-size-6xl);font-weight:600;line-height:.95;display:block}
 .left .n.word{font-family:var(--font-family-body);font-size:var(--font-size-3xl);font-weight:var(--font-weight-bold);line-height:1.2}
-.left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-xs);letter-spacing:.06em;color:var(--color-text-tertiary)}
+.left .n.long{font-size:var(--font-size-4xl)}
+.left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-xs);letter-spacing:.06em;color:var(--color-text-tertiary);white-space:nowrap}
 .card.done .left .n{color:var(--color-text-tertiary)}
 .title{font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);margin:0 0 var(--spacing-1);line-height:1.45;word-break:break-word}
 .card.done .title{text-decoration:line-through;text-decoration-color:var(--color-text-tertiary);color:var(--color-text-secondary)}
@@ -455,6 +456,7 @@ dialog::backdrop{background:var(--color-overlay)}
   .left{padding:var(--spacing-2) var(--spacing-1)}
   .left .n{font-size:var(--font-size-5xl)}
   .left .n.word{font-size:var(--font-size-2xl)}
+  .left .n.long{font-size:var(--font-size-3xl)}
   .day{min-height:54px}
   .brand{font-size:var(--font-size-3xl)}
 }
@@ -516,7 +518,11 @@ dialog::backdrop{background:var(--color-overlay)}
 /* ---- 期限切れカードの脈動と、超過タブの ENEMY 印 ---- */
 .card.over:not(.done) .left{animation:over-pulse 2.4s ease-in-out infinite}
 @keyframes over-pulse{0%,100%{background-color:var(--color-status-overdue-bg)}50%{background-color:color-mix(in srgb,var(--color-danger) 18%,var(--color-status-overdue-bg))}}
-body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY";display:block;white-space:nowrap;font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);letter-spacing:.12em;color:var(--color-danger);margin-bottom:var(--spacing-1)}
+body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY";display:block;white-space:nowrap;font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);letter-spacing:.04em;color:var(--color-danger);margin-bottom:var(--spacing-1)}
+@media (max-width:420px){
+  body[data-view="over"] .card.over:not(.done) .left::before{content:"ENEMY"}
+  html.techo body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ 超過"}
+}
 
 /* ---- カードを消す前の演出（延期・休み・削除） ---- */
 .card.leaving{position:relative;overflow:hidden;pointer-events:none}
