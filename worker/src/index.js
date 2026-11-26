@@ -15,8 +15,8 @@
 //   GET  /api/notify-log        定時の通知が届いたか（種類ごとの最新の成功の時刻と、直近7日の失敗）
 //   GET  /api/discord/preview   Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。何も保存・投稿しない）
 //                               ?hours=48 で、続きの位置を無視して直近 N 時間分。?raw=1 で API の応答の形（欄の名前だけ）も返す
-//   GET  /api/discord/pending   取り込みのタスク向け。新しいメッセージの中間データと受付番号（DISCORD_IMPORT_TOKEN）。?sample=1 は架空データ
-//   POST /api/discord/import    取り込みのタスク向け。受付番号と AI の出力を受け取り検査する（DISCORD_IMPORT_TOKEN）。?dry=1 は検査だけ
+//   GET  /api/discord/pending   取り込みのジョブ向け。新しいメッセージの中間データと受付番号（DISCORD_IMPORT_TOKEN）。?sample=1 は架空データ
+//   POST /api/discord/import    取り込みのジョブ向け。受付番号と AI の出力を受け取り検査する（DISCORD_IMPORT_TOKEN）。?dry=1 は検査だけ
 //   GET  /api/usage             AI 使用量の取得（USAGE_TOKEN）
 //   PUT  /api/usage             AI 使用量の保存（USAGE_TOKEN）
 //
@@ -491,7 +491,7 @@ async function route(env, request) {
   const method = request.method;
   if (path === '/api/health' && method === 'GET') return json({ ok: true });
 
-  // Discord 取り込みのタスク（AI 処理）とのやり取りは、取り込み専用の鍵だけで通す（APP_KEY では通さない）
+  // Discord 取り込みのジョブ（AI 処理）とのやり取りは、取り込み専用の鍵だけで通す（APP_KEY では通さない）
   if (path === '/api/discord/pending' && method === 'GET') {
     await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
     return json(await getPending(env, now(env), url, () => loadRaw(env)));
@@ -499,7 +499,7 @@ async function route(env, request) {
   if (path === '/api/discord/import' && method === 'POST') {
     await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
     const r = await postImport(env, now(env), url, await readJson(request, 200_000), { appendItems: (build) => appendItems(env, build), loadDoc: () => loadRaw(env) });
-    return json(r, r.valid === false ? 422 : 200); // 形が合わないときは 422（タスクは problems を見て1回だけ作り直す）
+    return json(r, r.valid === false ? 422 : 200); // 形が合わないときは 422（ジョブは problems を見て1回だけ作り直す）
   }
   const usageRoute = path === '/api/usage' && ['GET', 'PUT'].includes(method);
   await authorize(env, request, usageRoute ? 'USAGE_TOKEN' : 'APP_KEY');

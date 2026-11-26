@@ -1,6 +1,6 @@
-# Discord 振り返りタスクへの指示
+# Discord 取り込みのジョブへの指示
 
-Claude Code のスケジュール済みタスクが、毎晩これに従って動きます。直したいときはこのファイルを編集してください。タスクは実行のたびに、このファイルの最新版を読みます。
+毎晩の定期実行のジョブ（どこで動かしているかは DISCORD-IMPORT.md の「定期実行と運用」）が、これに従って動きます。直したいときはこのファイルを編集してください。ジョブは実行のたびに、このファイルの最新版を読みます。
 
 仕組みの全体は [DISCORD-IMPORT.md](DISCORD-IMPORT.md) にあります。
 
@@ -20,21 +20,28 @@ Claude Code のスケジュール済みタスクが、毎晩これに従って�
 ## 手順
 
 1. 取得する
-   `curl -sS https://deadline-tracker.bibi257.workers.dev/api/discord/pending`
-   （認証の鍵は実行環境が自動で付けます。自分で鍵を探したり、付けたりしないでください）
+   `curl -sS -w '\nHTTP %{http_code}\n' https://deadline-tracker.bibi257.workers.dev/api/discord/pending`
+   - 出力の最後の行（`HTTP 200` など）が状態コードで、その前までが応答の本文（JSON）です。`HTTP 000` は接続できなかったことを表します。手順4も同じです。
+   - 認証の鍵は、実行環境（コネクタやネットワークの秘密情報）が付けます。自分で鍵を探したり、書いたりしないでください。
    - 架空データで試すときだけ、URL の末尾に `?sample=1` を付けます（上の表）。
    - 応答の `batch` が受付番号です。`messages` が今日処理するメッセージ、`categories` が締切のカテゴリーの一覧です。
 2. `count` が 0 のときは、AI の処理はしません。手順4で、`deadlines` と `summary` の各配列を空にして送ります。
 3. `messages` を読み、下の「出力の形」の JSON を1つ作ります。
 4. 送る
-   `curl -sS -X POST -H 'Content-Type: application/json' --data-binary @result.json 'https://deadline-tracker.bibi257.workers.dev/api/discord/import'`
+   `curl -sS -w '\nHTTP %{http_code}\n' -X POST -H 'Content-Type: application/json' --data-binary @result.json 'https://deadline-tracker.bibi257.workers.dev/api/discord/import'`
    - 送る内容は `{"batch": "<受付番号>", "result": <作った JSON>}` です。
    - Worker が振り返りを Discord に投稿し、締切を「未確認」で追加します。
    - 試し実行（上の表）のときは、URL の末尾に `?dry=1` を付けます。検査と「何をするか」の表示だけで、投稿も追加もしません。
    - 応答が 422 で `problems` が返ったら、その指摘に合わせて JSON を直し、**1回だけ**送り直します。それでも通らなければ、そこで終わります。
-5. 最後に、応答の内容（`valid`、追加した件数 `added`・追加しなかった件数 `skipped`、試し実行なら `sample` の合否）を短く報告して終わります。
-   409 や 502 などのエラーが返ったときは、送り直さずにエラーの内容を報告して終わります（次の回に自動でやり直されます）。
-   メッセージの本文は報告に書き写さないでください。
+5. 最後に、短く報告して終わります。報告に書いてよいのは、次の値だけです。
+   - 受付番号（`batch`）、`valid`、件数（本番は `added`、試し実行は `wouldAdd` の件数）、`skipped`、架空データならケース番号ごとの合否
+   - 失敗したときは、どの手順か、`HTTP` の行の状態コード、Worker が返した `error` の文言（422 なら `problems` の件数だけ。`HTTP 000` なら curl のエラーの文言）。`error` が「」で囲んだチャンネル名で始まるとき（例：「…」: Bot にこのチャンネルを読む権限がありません）は、最初の「」の中を「（チャンネル名）」に置き換えます
+   それ以外（メッセージの本文、題名、内容の要約、送り主、作業ファイルの場所）は書きません。内容は Discord の振り返りとアプリで確かめます。次の回にやり直されるかどうかも判断しません。
+
+   報告の例：
+   - 「本番の取り込みが終わりました。batch: 1a2b3c4d5e6f7a8b、valid: true、added: 2、skipped: 0。」
+   - 「架空データで試しました。batch: sample、valid: true、wouldAdd: 8件、skipped: 0。ケース 1〜8：すべて合格。」
+   - 「取り込みは行えませんでした。手順4、HTTP 409：この受付番号は取り込み済みです。」
 
 ## 出力の形
 

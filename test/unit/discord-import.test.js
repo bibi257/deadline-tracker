@@ -398,7 +398,7 @@ test('朝の一覧: 最後の成功から30時間以内なら何も添えない�
   // 2晩抜けた朝（30時間を過ぎた）は添える。届かなかった通知（前日の夜の再通知）の行のあとに、改行でつなぐ
   const morning = batchAt + IMPORT_STALE_SEC + 3600;
   await t.env.DB.prepare("INSERT INTO notify_log (kind, day, at, ok) VALUES ('evening', ?, 0, 0)").bind(dateStr((morning - 86400) * 1000)).run();
-  const note = '⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：11/20 23:37 の回）。スケジュール済みタスクの実行履歴を確認してください';
+  const note = '⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：11/20 23:37 の回）。定期実行のジョブの実行履歴を確認してください';
   assert.equal(await importStaleNote(t.env, morning), note);
   t.posts.length = 0;
   await runScheduled(CRON_DIGEST, t.env, morning);
