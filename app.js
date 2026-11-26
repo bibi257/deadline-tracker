@@ -854,6 +854,32 @@ function render(){
 /* カテゴリの絞り込み。数が多くて画面に収まらないときは横に動かせる（スワイプ・ホイール・ドラッグ・‹ ›）。
    描き直しても前の位置を保ち、選んでいるカテゴリが見える位置に寄せる */
 var _filterScrollLeft=0;
+var AI_SRCS=["discord-ai"];
+function isAiAdded(it){ return !!it && typeof it.src==="string" && AI_SRCS.indexOf(it.src)>=0; }
+function aiFilter(){
+  var v=store.get("ui-ai-filter");
+  if(!db.items.some(isAiAdded)) return "all";
+  return v==="only"||v==="hide"?v:"all";
+}
+function aiFilterChip(){
+  var state=aiFilter(), labels={all:"✦ AI",only:"✦ AIのみ",hide:"✦ AIを除く"};
+  var next={all:"only",only:"hide",hide:"all"}[state];
+  var currentLabel={all:"すべて",only:"AIのみ",hide:"AIを除く"}[state];
+  var nextLabel={all:"AIのみ",only:"AIを除く",hide:"すべて"}[state];
+  var b=h('<button type="button" class="chip ai-chip" aria-pressed="'+(state!=="all")+'" title="AIが追加した締切の表示：'+currentLabel+'（押すと '+nextLabel+'）" aria-label="AIが追加した締切の表示：'+currentLabel+'（押すと '+nextLabel+'）">'+labels[state]+'</button>');
+  b.onclick=function(){ store.set("ui-ai-filter",next); render(); };
+  return b;
+}
+function filterRow(extraTools){
+  var row=h('<div class="fbar"></div>');
+  row.appendChild(filterBar());
+  var tools=h('<div class="ftools"></div>');
+  if(extraTools) extraTools(tools);
+  else if(db.items.some(isAiAdded)) tools.appendChild(aiFilterChip());
+  if(tools.children.length) row.appendChild(tools);
+  return row;
+}
+function aiTagHtml(it){ return isAiAdded(it)?'<span class="badge ai"><i aria-hidden="true">✦</i>AI追加</span>':""; }
 function filterBar(){
   var bar=h('<div class="filters"></div>');
   var cats=["ALL"].concat(db.categories);
@@ -1131,7 +1157,7 @@ var CONF_LABEL={high:"高",medium:"中",low:"低"};
 function aiInfoHtml(it){
   function row(k,v){ return (typeof v==="string"&&v.trim())?'<div class="ai-row"><span class="ai-k">'+k+'</span><span class="ai-v">'+escHtml(v)+'</span></div>':''; }
   var conf=Object.prototype.hasOwnProperty.call(CONF_LABEL,it.conf)?CONF_LABEL[it.conf]:"";
-  return '<div class="ai-info"><div class="ai-head"><b>AIが追加</b>'+(conf?'<span class="ai-conf '+escHtml(it.conf)+'">確度 '+conf+'</span>':'')+'</div>'+
+  return '<div class="ai-info"><div class="ai-head"><b>読み取りの根拠</b>'+(conf?'<span class="ai-conf '+escHtml(it.conf)+'">確度 '+conf+'</span>':'')+'</div>'+
     row("根拠",it.ev)+row("補足",it.aiNote)+row("送り主",it.sender)+row("サーバー",it.srv)+
     '<p class="ai-hint">内容を確かめて「確認する」を押してください。違っていたら、題名や期日を直してから確認できます</p></div>';
 }
@@ -1157,7 +1183,7 @@ function cardOf(it){
       (!isCopy&&!it.done&&it.pick===tomorrowKey()?'<span class="badge pk"><i aria-hidden="true">◎</i>明日の一手</span>':'')+
       '<span class="num">'+
       escHtml(it.start?(fmtDue(new Date(it.start),it.allDay)+" 〜 "+fmtDue(d,it.allDay)):fmtDue(d,it.allDay))+'</span></div>'+
-      '<div class="meta meta-attr">'+(isRepeating(it)&&!it.done?'<span class="badge rt"><i aria-hidden="true">↻</i>定期</span>':'')+
+      '<div class="meta meta-attr">'+aiTagHtml(it)+(isRepeating(it)&&!it.done?'<span class="badge rt"><i aria-hidden="true">↻</i>定期</span>':'')+
       '<span class="cat catg">'+swatch(itemColor(it))+catIcon(it.cat)+escHtml(it.cat||"その他")+'</span>'+
       (!aiPending&&checklistProgress(it.memo)?'<span class="chk-prog num"></span>':"")+
       (it.allDay?'<span class="cat">終日</span>':"")+
@@ -1621,21 +1647,20 @@ function searchBar(){
 /* 一覧の絞り込みの列：カテゴリの右に「↻ 定期」（定期予定も出すか）と虫めがね（検索欄を開く）を置く */
 function listFilterRow(){
   var showRoutine=store.get("list-show-routine")!=="0";
-  var row=h('<div class="fbar"></div>');
-  row.appendChild(filterBar());
-  var tools=h('<div class="ftools">'+
-    '<button type="button" class="chip rt-chip" aria-pressed="'+showRoutine+'" title="定期予定も一覧に出す"><i aria-hidden="true">↻</i>定期</button>'+
-    '<button type="button" class="chip icon-chip" aria-label="タイトル・メモで検索" aria-expanded="'+searchOpen+'">'+
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button></div>');
-  tools.children[0].onclick=function(){ store.set("list-show-routine", showRoutine?"0":"1"); render(); };
-  tools.children[1].onclick=function(){
+  return filterRow(function(tools){
+    var routine=h('<button type="button" class="chip rt-chip" aria-pressed="'+showRoutine+'" title="定期予定も一覧に出す"><i aria-hidden="true">↻</i>定期</button>');
+    var search=h('<button type="button" class="chip icon-chip" aria-label="タイトル・メモで検索" aria-expanded="'+searchOpen+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>');
+    routine.onclick=function(){ store.set("list-show-routine", showRoutine?"0":"1"); render(); };
+    search.onclick=function(){
     searchOpen=!searchOpen;
     if(!searchOpen) searchKw="";
     render();
     var box=document.getElementById("searchBox"); if(box) box.focus();
-  };
-  row.appendChild(tools);
-  return row;
+    };
+    tools.appendChild(routine);
+    if(db.items.some(isAiAdded)) tools.appendChild(aiFilterChip());
+    tools.appendChild(search);
+  });
 }
 /* タイトル・メモに検索語が含まれるか（空の検索語は全部に一致） */
 function matchesKw(it,kw){
@@ -1643,12 +1668,14 @@ function matchesKw(it,kw){
   var k=kw.trim().toLowerCase();
   return (it.title||"").toLowerCase().indexOf(k)>=0 || (it.memo||"").toLowerCase().indexOf(k)>=0;
 }
-/* 一覧を絞る理由（定期予定・カテゴリ・検索）。on は効いているか、pass は項目が通るかを表す。
+/* 一覧を絞る理由（定期予定・カテゴリ・AI・検索）。on は効いているか、pass は項目が通るかを表す。
    一覧もこの条件で絞り、「ほかN件」の案内も同じ条件で数えるので、両者がずれない */
 function listConds(st){
+  var ai=st.ai||"all";
   return [
     {key:"routine", on:!st.showRoutine, pass:function(i){ return !isRepeating(i); }},
     {key:"cat", label:"「"+st.filter+"」以外に", on:st.filter!=="ALL", pass:function(i){ return i.cat===st.filter; }},
+    {key:"ai", label:ai==="only"?"AIの追加以外に":"AIが追加した締切", on:ai!=="all", pass:function(i){ return ai==="only"?isAiAdded(i):!isAiAdded(i); }},
     {key:"search", label:"「"+st.kw.trim()+"」に合わない", on:!!st.kw.trim(), pass:function(i){ return matchesKw(i,st.kw); }}
   ];
 }
@@ -1889,7 +1916,7 @@ function picksSection(){
 function goToCard(id){
   function find(){ return document.querySelector('.card[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]'); }
   var card=find();
-  if(!card){ filter="ALL"; searchKw=""; render(); card=find(); }
+  if(!card){ filter="ALL"; searchKw=""; store.set("ui-ai-filter","all"); render(); card=find(); }
   if(!card) return;
   try{ card.scrollIntoView({block:"center", behavior:motionOn()?"smooth":"auto"}); }catch(e){}
   if(motionOn()){ card.classList.add("fresh"); setTimeout(function(){ card.classList.remove("fresh"); }, 2200); }
@@ -1958,7 +1985,7 @@ function renderListBody(){
   body.innerHTML="";
   // 定期予定は次の回だけを並べる（この端末だけの設定で隠せる。切り替えは絞り込みの列の「↻ 定期」）
   // 絞り込みの条件は listConds にまとめ、一覧と「ほかN件」の案内で同じものを使う
-  var conds=listConds({showRoutine:store.get("list-show-routine")!=="0", filter:filter, kw:searchKw});
+  var conds=listConds({showRoutine:store.get("list-show-routine")!=="0", filter:filter, kw:searchKw, ai:aiFilter()});
   var now=new Date();
   var list=activeItems().filter(function(i){ return conds.every(function(c){ return !c.on||c.pass(i); }); }).sort(sortByDue);
   var notes=hiddenNotes(activeItems(), conds, now);
@@ -2004,12 +2031,13 @@ function renderListBody(){
 /* 隠している理由の案内（ほかN件）を一覧の末尾に出す。「表示する」で、その理由を外す */
 function appendHiddenNotes(body,notes,now){
   // 「表示する」は3種類あるので、ボタンの読み上げ名で何を出すかを区別する
-  var showLabel={routine:"定期予定を表示する", cat:"すべてのカテゴリを表示する", search:"検索を解除して表示する"};
+  var showLabel={routine:"定期予定を表示する", cat:"すべてのカテゴリを表示する", search:"検索を解除して表示する", ai:"AIの絞り込みを解除して表示する"};
   notes.forEach(function(n){
     var el=h('<div class="hidden-note"><span>'+escHtml(hiddenNoteText(n,now))+'</span><button type="button" class="group-link" aria-label="'+showLabel[n.key]+'">表示する</button></div>');
     el.querySelector("button").onclick=function(){
       if(n.key==="routine") store.set("list-show-routine","1");
       else if(n.key==="cat") filter="ALL";
+      else if(n.key==="ai") store.set("ui-ai-filter","all");
       else searchKw="";
       render();
     };
@@ -2025,11 +2053,12 @@ function subHead(title){
   return el;
 }
 function renderOverdue(){
+  var ai=aiFilter();
   main.appendChild(subHead("超過"));
-  main.appendChild(filterBar());
+  main.appendChild(filterRow());
   // 完了にし忘れた定期予定の回もここに出す（完了にすると次回へ進む）
   var list=activeItems()
-    .filter(function(i){ return (filter==="ALL"||i.cat===filter)&&parseItemDate(i)<new Date(); })
+    .filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&parseItemDate(i)<new Date(); })
     .sort(function(a,b){ return overdueDays(b)-overdueDays(a); });
 
   if(!list.length){
@@ -2071,13 +2100,14 @@ function renderOverdue(){
 
 /* 今日から7日分を縦に並べる。予定のない日も行として出す（空白に意味がある） */
 function renderWeek(){
-  main.appendChild(filterBar());
+  var ai=aiFilter();
+  main.appendChild(filterRow());
   var today=startOfDay(new Date());
   var last=new Date(today.getFullYear(),today.getMonth(),today.getDate()+6,23,59,59);
 
   // 繰り返しは表示範囲ぶんだけ展開する（カレンダーと同じ処理を流用）
   var items=[];
-  db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&!i.done; })
+  db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&!i.done; })
     .forEach(function(i){ items=items.concat(expandOccurrences(i, today, last)); });
 
   var wrap=h('<div class="week"></div>');
@@ -2156,6 +2186,7 @@ function itemsOnDay(key, opt){
   db.items.forEach(function(i){
     if(i.done || (opt.excludeId && i.id===opt.excludeId)) return;
     if(opt.cat && opt.cat!=="ALL" && i.cat!==opt.cat) return;
+    if(opt.ai==="only"&&!isAiAdded(i) || opt.ai==="hide"&&isAiAdded(i)) return;
     // 期間つきは開始日から締切日までどこかにかかっていれば拾う
     var from=i.start?new Date(d0.getTime()-(parseItemDate(i)-new Date(i.start))):d0;
     expandOccurrences(i, from, new Date(d1.getTime()+(i.start?(parseItemDate(i)-new Date(i.start)):0))).forEach(function(c){
@@ -2189,10 +2220,10 @@ function renderDay(){
   prev.onclick=function(){ shift(-1); }; next.onclick=function(){ shift(1); };
   back.onclick=function(){ view="week"; render(); };
   head.querySelector(".row").append(prev,back,next);
-  main.appendChild(filterBar());
+  main.appendChild(filterRow());
   main.appendChild(head);
 
-  var all=itemsOnDay(key,{cat:filter});
+  var all=itemsOnDay(key,{cat:filter,ai:aiFilter()});
   var timed=[], bands=[];
   all.forEach(function(i){ (timeRangeOf(i)?timed:bands).push(i); });
 
@@ -2264,9 +2295,10 @@ function openFromDayView(i){
 }
 
 function renderRepeat(){
+  var ai=aiFilter();
   main.appendChild(subHead("定期予定"));
-  main.appendChild(filterBar());
-  var list=activeItems().filter(function(i){ return (filter==="ALL"||i.cat===filter)&&isRepeating(i); }).sort(sortByDue);
+  main.appendChild(filterRow());
+  var list=activeItems().filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&isRepeating(i); }).sort(sortByDue);
   if(!list.length){
     main.appendChild(h('<div class="empty mt-18"><b>定期予定はありません</b>締切を登録するとき「繰り返し」を選ぶと、ここにまとまります。</div>'));
     return;
@@ -2330,7 +2362,8 @@ function weekCell(n, cats){
 }
 
 function renderCal(){
-  main.appendChild(filterBar());
+  var ai=aiFilter();
+  main.appendChild(filterRow());
   // 広い画面（960px以上）では、月の表と選んだ日の予定を左右に並べる（styles.css）
   var layout=h('<div class="cal-layout"><div class="cal-main"></div><div class="cal-side"></div></div>');
   var cm=layout.querySelector(".cal-main"), side=layout.querySelector(".cal-side");
@@ -2353,7 +2386,7 @@ function renderCal(){
   var gridEnd=new Date(start.getFullYear(),start.getMonth(),start.getDate()+41,23,59,59);
   // 繰り返しは表示範囲ぶんだけ展開する
   var items=[];
-  db.items.filter(function(i){ return filter==="ALL"||i.cat===filter; })
+  db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i))); })
     .forEach(function(i){ items=items.concat(expandOccurrences(i, start, gridEnd)); });
   var todayKey=toLocalISO(new Date());
 

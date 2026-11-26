@@ -86,12 +86,17 @@ test('初回は data が null・rev 0。If-Match: 0 で保存でき rev 1 にな
   const { call } = setup();
   const g = await call('GET', '/api/data');
   assert.deepEqual([g.body.rev, g.body.data], [0, null]);
-  const p = await call('PUT', '/api/data', { body: sample(2), headers: { 'If-Match': '0' } });
+  const body = sample(2);
+  body.items[0].src = 'discord-ai';
+  const p = await call('PUT', '/api/data', { body, headers: { 'If-Match': '0' } });
   assert.equal(p.status, 201);
   assert.equal(p.body.rev, 1);
   const g2 = await call('GET', '/api/data');
   assert.equal(g2.body.rev, 1);
   assert.equal(g2.body.data.items.length, 2);
+  assert.equal(g2.body.data.items[0].src, 'discord-ai', 'src は保存・取得で残る');
+  const bad = sample(1); bad.items[0].src = 42;
+  assert.equal((await call('PUT', '/api/data', { body: bad, headers: { 'If-Match': '1' } })).status, 400, '文字列以外の src は拒否する');
   assert.equal(g2.body.updatedAt, '2026-10-23T00:00:00.000Z');
 });
 
