@@ -235,12 +235,12 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 
 ### Step 5：Discord 転送の取り込みを設定する（任意）
 
-メッセージの取得と出力は Worker が、AI の処理は毎晩の定期実行のジョブが行います（どこで動かしているかは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」）。詳しい仕組み・項目・安全のための決まりは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) にあります。
+メッセージの取得と出力は Worker が、AI の処理は毎晩の定期実行のジョブが行います。どこで動かしているか、詳しい仕組み・項目・安全のための決まりは [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) にあります。
 
 1. **Bot を作る**：Discord の開発者ポータルで Bot を作り、**Message Content Intent** をオンにします。OAuth2 の URL Generator で、スコープ `bot`、権限「チャンネルを見る」「メッセージ履歴を読む」だけを選び、連携タイプ「Guild Install」で自分のサーバーに招待します。
 2. **Worker のシークレットを登録する**：`DISCORD_BOT_TOKEN`・`DISCORD_CHANNELS`・`DISCORD_IMPORT_TOKEN`（24 文字以上のランダム値、`APP_KEY` と別値）、任意で `DISCORD_SERVERS`。振り返りの投稿先は `DISCORD_WEBHOOK_URL` です。
 3. **ジョブ側に鍵を置く**：Muse の Vault（[4.2](#42-ai-の使用量ウィジェット) で `USAGE_TOKEN` を入れたのと同じ場所）に、ホスト（自分の Worker のホスト。この README では `deadline-tracker.bibi257.workers.dev`）用のコネクタを登録し、ヘッダー `Authorization`、値 `Bearer <DISCORD_IMPORT_TOKEN>` を入れます。そのホストへの通信にだけ鍵が付き、ジョブ自身は鍵を見ません。登録できたかは、手順 5 の「架空データで試して」で確かめます（指示ファイルの取得と `pending` が `HTTP 200` になれば、通信と鍵の両方が通っています）。
-4. **毎晩のジョブを作る**：Muse に、毎晩1回、指示ファイルを `curl` で取得してその指示どおりに本番の取り込みを行うジョブを登録します。`raw.githubusercontent.com` から取るのは指示ファイル1つだけにします。実行時刻・登録した文の全文は [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」にまとめています。Claude Code のスケジュール済みタスク（クラウド環境の Network secrets に鍵を置く形）でも同じように動かせます（予備として無効のまま残しています）。ただし、2つを同時に有効にはしません。リポジトリを複製して使うときは、次の URL・ホストを自分のものに置き換えてください：README（この節）、[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) のジョブの文の全文、[docs/discord-task-prompt.md](docs/discord-task-prompt.md) の `curl` の URL。
+4. **毎晩のジョブを作る**：Muse に、毎晩1回、指示ファイルを `curl` で取得してその指示どおりに本番の取り込みを行うジョブを登録します。`raw.githubusercontent.com` から取るのは指示ファイル1つだけにします。実行時刻・登録した文の全文は [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」にまとめています。Claude Code のスケジュール済みタスク（クラウド環境の Network secrets に鍵を置く形）でも同じ文で動かせます（今の予備の状態は [docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の表）。ただし、2つを同時に有効にはしません。リポジトリを複製して使うときは、次の URL・ホストを自分のものに置き換えてください：README（この節）、[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) のジョブの文の全文、[docs/discord-task-prompt.md](docs/discord-task-prompt.md) の `curl` の URL。
 5. **試す**：試し方は2つあります。どちらも投稿・追加はしません。頼み方と付ける引数は [docs/discord-task-prompt.md](docs/discord-task-prompt.md) の表を参照してください。
    * 「架空データで試して」：架空の8ケース（`?sample=1`）を検査し、ケースごとの合否を返します。
    * 「本番のデータで試して」：実際の新しいメッセージで JSON を作り、検査と「何をするか」の表示だけを行います（`?dry=1`）。ただし本物の受付番号を作るので、その時点の受付番号は使えなくなります。毎晩の実行の前後（ジョブの時刻から30分ほど）は避けてください。
@@ -259,7 +259,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 
 **移行・停止するとき**
 * 止める：毎晩のジョブを無効にします。Worker のシークレット `DISCORD_CHANNELS` を消すと、取り込みの API も止まり、朝の「動いていません」も出なくなります。
-* 鍵を入れ替える：新しい `DISCORD_IMPORT_TOKEN` を Worker に登録し、ジョブ側の鍵（Muse のコネクタ。予備の Claude Code の環境にも置いているならその Network secrets）も同じ値に直します。古い鍵はその時点で使えなくなります。
+* 鍵を入れ替える：新しい `DISCORD_IMPORT_TOKEN` を Worker に登録し、ジョブ側の鍵（Muse のコネクタ。予備のジョブの環境にも置いているなら、そちらも）を同じ値に直します。古い鍵はその時点で使えなくなります。
 * ジョブを移す：移す先に手順 3 の鍵を置き、手順 4 のジョブを作ります。古いジョブを止めてから、新しいジョブを有効にします（同じ夜に2つ動くと、取り込みが失敗したり、使用量が2回分かかったりします）。[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md) の「定期実行と運用」の表も直します。
 * Discord のサーバーやチャンネルを変える：`DISCORD_CHANNELS` を直します。新しいチャンネルは、初回だけ直近 24時間分を読みます。
 
@@ -275,7 +275,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 | `DISCORD_WEBHOOK_URL` | Discord 通知先の Webhook URL | 任意 | Discord 通知を送らない |
 | `DISCORD_BOT_TOKEN` | 転送メッセージを読む Bot のトークン（[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md)） | 任意 | Discord からの取り込みをしない |
 | `DISCORD_CHANNELS` | 転送用チャンネル。`ID:表示名` をカンマ区切り | 任意 | 同上 |
-| `DISCORD_IMPORT_TOKEN` | Discord 取り込みのタスク専用の鍵（24 文字以上、`APP_KEY` と別値）。`/api/discord/pending`・`import` だけに使える | 任意 | 取り込みのタスクが `503` |
+| `DISCORD_IMPORT_TOKEN` | Discord 取り込みのジョブ専用の鍵（24 文字以上、`APP_KEY` と別値）。`/api/discord/pending`・`import` だけに使える | 任意 | 取り込みのジョブが `503` |
 | `DISCORD_SERVERS` | 元のサーバーの対応表。`ID:表示名` をカンマ区切り | 任意 | サーバー名の代わりに ID を出す |
 | `APP_URL` | 通知内のリンク（「アプリを開く」「✅完了」）に使う URL | 任意 | リンクを出さない |
 | `DONE_LINKS` | `0` を指定すると「✅完了」リンクを非表示 | 任意 | リンクを付与する |
@@ -398,7 +398,7 @@ deadline-tracker（Public）
 │   ├── maintenance.js                    世代バックアップの間引き・古い記録の削除
 │   ├── usage.js                          AI 使用量の保存・取得（/api/usage）
 │   ├── discord.js                        Discord の転送用チャンネルの読み取り（取り込みのフェーズ2）
-│   ├── discord-import.js                 取り込みのタスクとのやり取り・AI 出力の検査（フェーズ3）
+│   ├── discord-import.js                 取り込みのジョブとのやり取り・AI 出力の検査（フェーズ3）
 │   └── discord-sample.js                 取り込みの確認用の架空データ
 ├── widgets/scriptable/                   iPhone ウィジェット（締切・AI 使用量）
 ├── scripts/                              build.mjs（web/ へのビルド・キャッシュバスター）、check-data.mjs（書き出した JSON の検査）
@@ -441,8 +441,8 @@ deadline-tracker（Public）
 | `GET /api/mail` / `POST /api/mail` | 締切メールのプレビュー生成（`GET`）／即時送信（`POST`）。`?target=today|tomorrow|auto` |
 | `GET /api/digest` / `POST /api/digest` | Discord 通知文面のプレビュー生成（`GET`）／即時送信（`POST`）。`?kind=morning|evening|weekly` |
 | `GET /api/notify-log` | 定期通知の最新成功時刻と直近7日間の失敗履歴を取得 |
-| `GET /api/discord/pending` | 取り込みのタスク向け：新しいメッセージの中間データと受付番号を取得（`DISCORD_IMPORT_TOKEN` で認証。`?sample=1` は架空データ） |
-| `POST /api/discord/import` | 取り込みのタスク向け：受付番号と AI の出力を検査する（`DISCORD_IMPORT_TOKEN` で認証。`?dry=1` は検査だけ） |
+| `GET /api/discord/pending` | 取り込みのジョブ向け：新しいメッセージの中間データと受付番号を取得（`DISCORD_IMPORT_TOKEN` で認証。`?sample=1` は架空データ） |
+| `POST /api/discord/import` | 取り込みのジョブ向け：受付番号と AI の出力を検査する（`DISCORD_IMPORT_TOKEN` で認証。`?dry=1` は検査だけ） |
 | `GET /api/discord/preview` | Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。保存・投稿はしない）。`?hours=48` で直近 N 時間分、`?raw=1` で API 応答の項目名も返す |
 
 ### 定時処理（Cron Triggers）

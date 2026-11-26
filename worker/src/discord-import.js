@@ -3,7 +3,7 @@
 //   POST /api/discord/import    受付番号と AI の出力（JSON）を受け取り、形を検査する（?dry=1 は検査と「何をするか」だけ）
 // 認証は取り込み専用の鍵 DISCORD_IMPORT_TOKEN。締切データ全体の読み書き（APP_KEY）はできない。
 //
-// タスクの AI は他人が書いた文を読むため、文の中の指示に乗っ取られても被害が小さくなるようにする:
+// ジョブの AI は他人が書いた文を読むため、文の中の指示に乗っ取られても被害が小さくなるようにする:
 //   ・どのメッセージを渡したかは Worker が受付番号ごとに記録し、その範囲のメッセージにもとづく項目しか受け付けない
 //   ・続きの位置は Worker が決める（AI から受け取った値では動かさない）
 //   ・受け取る JSON は形と長さを厳しく検査する
@@ -131,7 +131,7 @@ const isStr = (v) => typeof v === 'string';
 const realDate = (s) => DAY_KEY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 /**
- * AI の出力の形を検査する。問題をすべて並べて返す（タスクはそれを見て1回だけ作り直す）。
+ * AI の出力の形を検査する。問題をすべて並べて返す（ジョブはそれを見て1回だけ作り直す）。
  * ids は受付番号で渡したメッセージ（message_id → 元メッセージID）
  */
 export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
@@ -361,7 +361,7 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
   try {
     posted = await postDiscord(cfg.webhook, splitLines(text).map((c) => ({ content: c, allowed_mentions: { parse: [] } })), opts);
   } catch (e) {
-    return fail(502, e.message, null); // webhook に届かないので、知らせる手段もない（タスクの報告で分かる）
+    return fail(502, e.message, null); // webhook に届かないので、知らせる手段もない（ジョブの報告で分かる）
   }
   if (msgIds.length) {
     await env.DB.batch([
