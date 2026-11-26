@@ -64,6 +64,12 @@ const allDay = (title, k) => {
   return { title, endDate: new Date(t.getFullYear(), t.getMonth(), t.getDate() + k + 1), isAllDay: true };
 };
 
+/** 今日から k 日後の終日の予定（終了が締切日当日の 23:59:59。iOS がこの形で渡すことがある。締切は当日として扱われる） */
+const allDayLastSecond = (title, k) => {
+  const t = new Date();
+  return { title, endDate: new Date(t.getFullYear(), t.getMonth(), t.getDate() + k, 23, 59, 59), isAllDay: true };
+};
+
 /** ウィジェットを作り、組み立てられた ListWidget を返す */
 async function run({ family = 'medium', events = [], hasCalendar = true } = {}) {
   let captured = null;
@@ -327,6 +333,36 @@ test('時刻の表示：終日の予定は今日でも時刻を出さない', as
   const r = rows(await run({ events: [allDay('祝日', 0), allDay('明日の終日', 1)] }));
   assert.equal(r[0].titleText, '祝日');
   assert.equal(r[1].titleText, '明日の終日');
+});
+
+test('終日の締切：終了が翌日 0:00 の形（従来）では、前日が締切日（今日・明日の表示）', async () => {
+  const w = await run({
+    family: 'large',
+    events: [allDay('今日の締切', 0), allDay('明日の締切', 1), allDay('火曜の締切', 2)],
+  });
+  const r = rows(w);
+  assert.equal(r.length, 3);
+  assert.equal(r[0].labelText, '今日');
+  assert.equal(r[0].titleText, '今日の締切');
+  assert.equal(r[1].labelText, '明日');
+  assert.equal(r[1].titleText, '明日の締切');
+  assert.equal(r[2].labelText, wd(2));
+  assert.equal(r[2].titleText, '火曜の締切');
+});
+
+test('終日の締切：終了が締切日当日の 23:59:59 でも、その日が締切（1日早くならない）', async () => {
+  const w = await run({
+    family: 'large',
+    events: [allDayLastSecond('今日の締切', 0), allDayLastSecond('明日の締切', 1), allDayLastSecond('火曜の締切', 2)],
+  });
+  const r = rows(w);
+  assert.equal(r.length, 3);
+  assert.equal(r[0].labelText, '今日');
+  assert.equal(r[0].titleText, '今日の締切');
+  assert.equal(r[1].labelText, '明日');
+  assert.equal(r[1].titleText, '明日の締切');
+  assert.equal(r[2].labelText, wd(2));
+  assert.equal(r[2].titleText, '火曜の締切');
 });
 
 test('時刻の表示：時刻つきでも3日後は時刻を出さない', async () => {
