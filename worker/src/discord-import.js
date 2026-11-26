@@ -1,4 +1,4 @@
-// Discord 取り込みのうち、Claude Code のスケジュール済みタスク（AI 処理）とのやり取り（docs/DISCORD-IMPORT.md のフェーズ3）。
+// Discord 取り込みのうち、毎晩の定期実行のジョブ（AI 処理。どこで動かすかは docs/DISCORD-IMPORT.md の「定期実行と運用」）とのやり取り（docs/DISCORD-IMPORT.md のフェーズ3）。
 //   GET  /api/discord/pending   新しいメッセージの中間データと受付番号（batch）を渡す
 //   POST /api/discord/import    受付番号と AI の出力（JSON）を受け取り、形を検査する（?dry=1 は検査と「何をするか」だけ）
 // 認証は取り込み専用の鍵 DISCORD_IMPORT_TOKEN。締切データ全体の読み書き（APP_KEY）はできない。

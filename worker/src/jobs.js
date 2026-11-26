@@ -83,7 +83,7 @@ export async function sendDigest(env, nowMs, kind = 'morning', loaded, note = nu
   return postDiscord(cfg.webhook, bodies, sendOpts(env));
 }
 
-// Discord 転送の取り込み（docs/DISCORD-IMPORT.md）は、毎晩 Claude Code のスケジュール済みタスクが行う（時刻は DISCORD-IMPORT.md の「定期実行と運用」）。
+// Discord 転送の取り込み（docs/DISCORD-IMPORT.md）は、毎晩の定期実行のジョブが行う（どこで・何時に動かすかは DISCORD-IMPORT.md の「定期実行と運用」）。
 // タスクが動かなかった・途中で失敗し続けていること（プランの上限・環境の変更・タスクの停止など）は、タスク自身では知らせられないので、朝の一覧で知らせる
 // 最後に成功した取り込み（の受付の時刻）からこれ以上たったら知らせる。毎晩1回なので、ふつうは1回抜けたら翌朝に気づく。
 // ただし起点は受付の時刻なので、開始が朝の一覧の 30 時間前（0:47）より遅れた回のあとは、知らせが1日遅れることがある
@@ -101,7 +101,7 @@ export async function importStaleNote(env, nowSec) {
   if (!at || nowSec - at <= IMPORT_STALE_SEC) return null;
   const ms = at * 1000;
   const [, m, d] = dateStr(ms).split('-').map(Number);
-  return `⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：${m}/${d} ${timeStr(ms)} の回）。定期実行のジョブ（Muse など）の実行履歴を確認してください`;
+  return `⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：${m}/${d} ${timeStr(ms)} の回）。定期実行のジョブの実行履歴を確認してください`;
 }
 
 /** Cron の通知を、届いたかの記録（notify_log）をつけて送る。Discord には、直近7日で届かなかった通知を末尾に添える */
