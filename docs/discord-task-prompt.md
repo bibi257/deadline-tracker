@@ -20,35 +20,39 @@ Claude Code のスケジュール済みタスクが、毎晩これに従って�
 ## 手順
 
 1. 取得する
-   `curl -sS https://deadline-tracker.bibi257.workers.dev/api/discord/pending`
+   `curl -sS -w '\nHTTP %{http_code}\n' https://deadline-tracker.bibi257.workers.dev/api/discord/pending`
+   （最後の行の `HTTP 200` などが状態コードです。手順4も同じ）
    （認証の鍵は実行環境が自動で付けます。自分で鍵を探したり、付けたりしないでください）
    - 架空データで試すときだけ、URL の末尾に `?sample=1` を付けます（上の表）。
    - 応答の `batch` が受付番号です。`messages` が今日処理するメッセージ、`categories` が締切のカテゴリーの一覧です。
 2. `count` が 0 のときは、AI の処理はしません。手順4で、`deadlines` と `summary` の各配列を空にして送ります。
 3. `messages` を読み、下の「出力の形」の JSON を1つ作ります。
 4. 送る
-   `curl -sS -X POST -H 'Content-Type: application/json' --data-binary @result.json 'https://deadline-tracker.bibi257.workers.dev/api/discord/import'`
+   `curl -sS -w '\nHTTP %{http_code}\n' -X POST -H 'Content-Type: application/json' --data-binary @result.json 'https://deadline-tracker.bibi257.workers.dev/api/discord/import'`
    - 送る内容は `{"batch": "<受付番号>", "result": <作った JSON>}` です。
    - Worker が振り返りを Discord に投稿し、締切を「未確認」で追加します。
    - 試し実行（上の表）のときは、URL の末尾に `?dry=1` を付けます。検査と「何をするか」の表示だけで、投稿も追加もしません。
    - 応答が 422 で `problems` が返ったら、その指摘に合わせて JSON を直し、**1回だけ**送り直します。それでも通らなければ、そこで終わります。
-5. 最後に、短く報告して終わります。報告に書くのは、次の表の値だけです（`batch` は手順1の応答の受付番号、それ以外は手順4の応答の値）。応答に無い値は書きません（0 で埋めない）。
+5. 最後に、短く報告して終わります。報告に書くのは、次の表の値だけです（`batch` は手順1の応答の受付番号、それ以外は手順4の応答の値。エラーの行は、手順1・手順4のどちらで起きたエラーにも使います）。応答に無い値は書きません（0 で埋めない）。
 
    | 場合 | 書く値 |
    |---|---|
    | 毎晩の本番（成功） | `batch`、`valid`、`added`、`skipped` |
-   | 架空データで試した | `batch`（sample）、`valid`、`wouldAdd` の件数、`skipped`、`sample` のケース番号ごとの合否。不合格のケースは `why` もそのまま書いてよい（架空データで、個人の情報を含まないため） |
+   | 架空データで試した | `batch`（値は `sample`）、`valid`、`wouldAdd` の件数、`skipped`、`sample` のケース番号ごとの合否。不合格のケースは `why` もそのまま書いてよい（架空データで、個人の情報を含まないため） |
    | 本番のデータで試した | `batch`、`valid`、`wouldAdd` の件数、`skipped`。利用者が対話の中で頼んだときだけ、`wouldAdd` の題名と期日も書いてよい（頼んだ本人が中身を確かめるため）。スケジュール済みタスクの実行では書かない |
    | 422 を送り直しても通らなかった | 状態コード 422、`valid: false`、`problems` の件数（`problems` の文は書き写さない） |
-   | そのほかのエラー（409・404・502 など） | 状態コードと、Worker が返した `error` の文言。ただし文言の中の「」で囲まれたチャンネル名は「（チャンネル名）」に置き換える。送り直さずに終わる（次の回に自動でやり直される） |
+   | そのほかのエラー（手順1・手順4の 400・404・409・502 など） | どの手順で起きたか、`HTTP` の行の状態コード、Worker が返した `error` の文言。ただし文言の中の「」で囲まれたチャンネル名は「（チャンネル名）」に置き換える。送り直さずに終わる。409・502 は次の回に自動でやり直されるが、400 は設定の確認が必要（次の回も同じエラーになる）なので、そう書き添える |
+   | curl 自体が失敗した（状態コードが無い） | どの手順か、curl のエラーの文言（例：接続できない） |
 
    どの場合も、メッセージの本文、内容の要約、送り主、振り返りの文面（`wouldPost`）、`result.json` などの作業ファイルの場所は書きません（内容は Discord の振り返りとアプリで確かめます）。
 
    報告の例：
    - 本番：「本番の取り込みが終わりました。batch: 1a2b3c4d5e6f7a8b、valid: true、added: 2、skipped: 0。」
-   - 架空データ：「架空データで試しました。batch: sample、valid: true、wouldAdd: 8件、skipped: 0。ケース 1〜8：すべて合格。」
+   - 架空データ：「架空データで試しました。batch: sample、valid: true、wouldAdd: 8件、skipped: 0。ケース 1〜8：すべて合格。」（`wouldAdd` は追加する予定の締切の件数で、ケースの数とは別。今の架空データでは、たまたま同じ8になる）
+   - 本番のデータで試した（スケジュール済みタスク、または題名を頼まれていないとき）：「本番のデータで試しました。batch: 1a2b3c4d5e6f7a8b、valid: true、wouldAdd: 3件、skipped: 1。」
    - 422：「取り込みは行えませんでした。422、valid: false、problems: 3件。」
-   - そのほかのエラー：「取り込みは行えませんでした。409：この受付番号は取り込み済みです。」
+   - そのほかのエラー：「取り込みは行えませんでした。手順4、HTTP 409：この受付番号は取り込み済みです（次の回に自動でやり直されます）。」
+   - 設定の不備：「取り込みは行えませんでした。手順1、HTTP 400：（設定のエラーの文言）。設定の確認が必要です。」
 
 ## 出力の形
 
