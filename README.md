@@ -276,6 +276,8 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 | `DISCORD_BOT_TOKEN` | 転送メッセージを読む Bot のトークン（[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md)） | 任意 | Discord からの取り込みをしない |
 | `DISCORD_CHANNELS` | 転送用チャンネル。`ID:表示名` をカンマ区切り | 任意 | 同上 |
 | `DISCORD_IMPORT_TOKEN` | Discord 取り込みのジョブ専用の鍵（24 文字以上、`APP_KEY` と別値）。`/api/discord/pending`・`import` だけに使える | 任意 | 取り込みのジョブが `503` |
+| `NOTES_DIGEST_TOKEN` | claude-notes 週次まとめ通知専用の鍵（[docs/NOTES-WEEKLY.md](docs/NOTES-WEEKLY.md)） | 任意 | 週次まとめ通知を受け付けない |
+| `NOTES_DIGEST_DETAIL` | 週次まとめ通知の詳細度（[docs/NOTES-WEEKLY.md](docs/NOTES-WEEKLY.md)） | 任意 | 要点も含めて通知 |
 | `DISCORD_SERVERS` | 元のサーバーの対応表。`ID:表示名` をカンマ区切り | 任意 | サーバー名の代わりに ID を出す |
 | `APP_URL` | 通知内のリンク（「アプリを開く」「✅完了」）に使う URL | 任意 | リンクを出さない |
 | `DONE_LINKS` | `0` を指定すると「✅完了」リンクを非表示 | 任意 | リンクを付与する |
@@ -443,6 +445,7 @@ deadline-tracker（Public）
 | `GET /api/notify-log` | 定期通知の最新成功時刻と直近7日間の失敗履歴を取得 |
 | `GET /api/discord/pending` | 取り込みのジョブ向け：新しいメッセージの中間データと受付番号を取得（`DISCORD_IMPORT_TOKEN` で認証。`?sample=1` は架空データ） |
 | `POST /api/discord/import` | 取り込みのジョブ向け：受付番号と AI の出力を検査する（`DISCORD_IMPORT_TOKEN` で認証。`?dry=1` は検査だけ） |
+| `GET /api/notes/weekly` / `POST /api/notes/weekly` | claude-notes 週次まとめ通知の状態取得／受け付け（`NOTES_DIGEST_TOKEN` で認証。詳細は [docs/NOTES-WEEKLY.md](docs/NOTES-WEEKLY.md)） |
 | `GET /api/discord/preview` | Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。保存・投稿はしない）。`?hours=48` で直近 N 時間分、`?raw=1` で API 応答の項目名も返す |
 
 ### 定時処理（Cron Triggers）
