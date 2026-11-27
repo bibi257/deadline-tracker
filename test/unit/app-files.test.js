@@ -12,9 +12,13 @@ const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 // 分けたファイル：app-*.js のうち app-calc.js（即時関数で DTCalc だけを出す）を除き、app.js を含める
 const SPLIT = APP_SCRIPTS.filter((f) => (f.startsWith('app-') && f !== 'app-calc.js') || f === 'app.js');
 
-test('index.html の script の並び（?v= を除く）は APP_SCRIPTS と同じ（読み込み順が一覧と食い違わない）', () => {
-  const tags = [...read('index.html').matchAll(/<script src="([^"?]+)\?v=[^"]*"><\/script>/g)].map((m) => m[1]);
-  assert.deepEqual(tags, APP_SCRIPTS);
+test('index.html の script の並びは、theme-boot.js を除いて APP_SCRIPTS と同じ（?v= の有無を問わず全部拾う。読み込み順が一覧と食い違わない）', () => {
+  const html = read('index.html').replace(/<!--[\s\S]*?-->/g, ''); // コメントの中の書き方の例（<script> など）は数えない
+  const tags = [...html.matchAll(/<script src="([^"?]+)(?:\?v=[^"]*)?"><\/script>/g)].map((m) => m[1]);
+  // 上の形に合わない script（属性の追加・インライン）があれば数が合わない
+  assert.equal((html.match(/<script\b/g) || []).length, tags.length, 'この形に合わない <script> がある（属性つき・インラインなど）');
+  assert.ok(tags.includes('theme-boot.js'), 'theme-boot.js が index.html に無い');
+  assert.deepEqual(tags.filter((f) => f !== 'theme-boot.js'), APP_SCRIPTS);
 });
 
 test('service-worker.js の CORE_FILES に、画面のスクリプトがすべて入っている（オフラインで開けるように）', () => {
@@ -82,8 +86,82 @@ test('一番上で宣言した名前（function・var）は、ファイルをま
 });
 
 test('一番上で宣言した名前は、window の既存の名前（location・name・open など）とぶつからない', () => {
-  const WINDOW_NAMES = ['addEventListener', 'alert', 'blur', 'caches', 'close', 'closed', 'confirm', 'console', 'crypto', 'document', 'event', 'fetch', 'find', 'focus', 'frames', 'history', 'length', 'localStorage', 'location', 'name', 'navigator', 'opener', 'origin', 'parent', 'performance', 'print', 'prompt', 'screen', 'scroll', 'self', 'sessionStorage', 'status', 'stop', 'top', 'window', 'open', 'external', 'Image', 'Audio', 'Option', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'matchMedia', 'getComputedStyle', 'requestAnimationFrame', 'postMessage', 'scrollTo', 'scrollBy', 'undefined', 'NaN', 'Infinity', 'eval', 'Date', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Promise', 'Intl', 'Symbol', 'Map', 'Set'];
+  const WINDOW_NAMES = ['addEventListener', 'alert', 'blur', 'caches', 'close', 'closed', 'confirm', 'console', 'crypto', 'document', 'event', 'fetch', 'find', 'focus', 'frames', 'history', 'length', 'localStorage', 'location', 'name', 'navigator', 'opener', 'origin', 'parent', 'performance', 'print', 'prompt', 'screen', 'scroll', 'self', 'sessionStorage', 'status', 'stop', 'top', 'window', 'open', 'external', 'Image', 'Audio', 'Option', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'matchMedia', 'getComputedStyle', 'requestAnimationFrame', 'postMessage', 'scrollTo', 'scrollBy', 'undefined', 'NaN', 'Infinity', 'eval', 'Date', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Promise', 'Intl', 'Symbol', 'Map', 'Set', 'indexedDB', 'atob', 'btoa', 'getSelection', 'customElements', 'scrollX', 'scrollY', 'innerWidth', 'innerHeight', 'outerWidth', 'outerHeight', 'screenX', 'screenY', 'pageXOffset', 'pageYOffset', 'visualViewport', 'toolbar', 'menubar', 'locationbar', 'personalbar', 'statusbar', 'scrollbars', 'speechSynthesis', 'structuredClone', 'queueMicrotask', 'URL', 'URLSearchParams', 'TextDecoder', 'TextEncoder', 'AbortController', 'Headers', 'FormData', 'Request', 'Response', 'Blob', 'File', 'Event', 'Node', 'Element', 'Text', 'Notification', 'Worker'];
   const clash = [];
-  for (const f of SPLIT) for (const name of topLevelNames(read(f))) if (WINDOW_NAMES.includes(name)) clash.push(`${name}（${f}）`);
-  assert.deepEqual(clash, [], '窓の既存の名前と同じ宣言がある');
+  for (const f of SPLIT) {
+    for (const name of topLevelNames(read(f))) {
+      if (WINDOW_NAMES.includes(name)) clash.push(`${name}（${f}）`);
+      // on で始まる名前（onload・onclick など）は、window のイベント属性と同じ名前になるので使わない
+      if (/^on[a-z]+$/.test(name)) clash.push(`${name}（${f}・on で始まる名前）`);
+    }
+  }
+  assert.deepEqual(clash, [], '窓の既存の名前（または on で始まる名前）と同じ宣言がある');
+});
+
+// 読み込み順を実際に確かめる。偽の DOM（何を触っても自分自身を返す Proxy）の中で、theme-boot.js と APP_SCRIPTS を順に vm で実行する。
+// 前のファイルで宣言されていない名前をトップレベルで使うと ReferenceError、let/const の再宣言は SyntaxError になり、ここで止まる。
+// 偽の DOM が返すのは Proxy だけ。保存（localStorage）は空を返し、タイマー・通信・画面の描き直しは呼ばない（起動時の処理は動いても、外には何も出ない）。
+function fakeObject() {
+  const target = function () {};
+  const proxy = new Proxy(target, {
+    get(_t, key) {
+      if (key === 'then') return undefined; // await されても止まらないように
+      if (key === Symbol.toPrimitive) return () => '';
+      if (key === Symbol.iterator) return function* () {};
+      return proxy;
+    },
+    set() { return true; },
+    apply() { return proxy; },
+    construct() { return proxy; },
+  });
+  return proxy;
+}
+function makeSandbox() {
+  const dom = fakeObject();
+  const storage = { getItem: () => null, setItem() {}, removeItem() {}, clear() {}, key: () => null, length: 0 };
+  const noop = () => 0;
+  // 起動処理は fetch(...).then や caches.x(...).then のように、戻り値に本物の Promise を期待する。
+  // 偽の Proxy は Promise ではないので、決して解決しない Promise を返す（通信も保存もせず、then の連なりも止まる）。
+  const pending = () => new Promise(() => {});
+  const fakeCaches = { match: pending, open: pending, has: pending, delete: pending, keys: pending };
+  // location は URL として読まれる（new URL(location.href) など）ので、Proxy ではなく実物の形にする
+  const fakeLocation = { href: 'https://example.invalid/', origin: 'https://example.invalid', protocol: 'https:', host: 'example.invalid', hostname: 'example.invalid', pathname: '/', search: '', hash: '', assign() {}, replace() {}, reload() {}, toString: () => 'https://example.invalid/' };
+  const sandbox = {
+    document: dom, navigator: dom, location: fakeLocation, history: dom, screen: dom, matchMedia: dom, fetch: pending,
+    crypto: dom, indexedDB: dom, caches: fakeCaches, Notification: dom, Image: dom, Audio: dom, Option: dom,
+    localStorage: storage, sessionStorage: storage,
+    setTimeout: noop, clearTimeout() {}, setInterval: noop, clearInterval() {},
+    requestAnimationFrame: noop, cancelAnimationFrame() {},
+    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true,
+    alert() {}, confirm: () => false, prompt: () => null, open: dom, postMessage() {}, scrollTo() {}, scrollBy() {},
+    getComputedStyle: dom, getSelection: dom,
+    URL, URLSearchParams, TextDecoder, TextEncoder, atob, btoa,
+    console: { log() {}, info() {}, warn() {}, error() {}, debug() {} },
+  };
+  // ブラウザでは window が全体の名前空間。分けたファイルが root.X = … で出す名前を、ほかのファイルからトップレベルの名前として使えるようにする
+  sandbox.window = sandbox.self = sandbox.top = sandbox.parent = sandbox.frames = sandbox;
+  vm.createContext(sandbox);
+  return sandbox;
+}
+
+test('theme-boot.js と分けたファイルを読み込み順に vm で実行しても例外が出ない（前のファイルの名前の使い忘れ・let/const の再宣言を検出する）', () => {
+  const ctx = makeSandbox();
+  for (const f of ['theme-boot.js', ...APP_SCRIPTS]) {
+    try {
+      new vm.Script(read(f), { filename: f }).runInContext(ctx);
+    } catch (e) {
+      assert.fail(`${f} の読み込み中に例外: ${e.name}: ${e.message}`);
+    }
+  }
+});
+
+test('theme-boot.js・app-calc.js・webclass-import.js が出す名前（THEMES・DTCalc・DTWebClass など）は、分けたファイルの宣言とぶつからない', () => {
+  // theme-boot.js は即時関数の中で root.X = … として出すので、宣言の読み取りでは拾えない。出す名前は一覧で持つ
+  const EXPORTED = ['THEMES', 'THEME_NAMES', 'resolveTheme', 'readSavedTheme', 'saveTheme', 'bootTheme', 'themePrefersDark', 'DTCalc', 'DTWebClass'];
+  const EXPORTED_FROM = { THEMES: 'theme-boot.js', THEME_NAMES: 'theme-boot.js', resolveTheme: 'theme-boot.js', readSavedTheme: 'theme-boot.js', saveTheme: 'theme-boot.js', bootTheme: 'theme-boot.js', themePrefersDark: 'theme-boot.js', DTCalc: 'app-calc.js', DTWebClass: 'webclass-import.js' };
+  // 一覧が実際の出し方と合っているか（出している行が無くなったら、このテストを直す）
+  for (const name of EXPORTED) assert.match(read(EXPORTED_FROM[name]), new RegExp(`root\\.${name}\\s*=`), `${EXPORTED_FROM[name]} に root.${name} = の出し方が無い`);
+  const declared = new Map();
+  for (const f of SPLIT) for (const name of topLevelNames(read(f))) declared.set(name, f);
+  for (const name of EXPORTED) assert.ok(!declared.has(name), `${name} が ${declared.get(name)} で宣言されている（${EXPORTED_FROM[name]} が出す名前と重なる）`);
 });

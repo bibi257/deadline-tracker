@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- 通信先と読み込み元を必要なものだけに絞る（トークン流出・外部スクリプト混入の対策）。
      script-src に 'unsafe-inline' は付けない：スクリプトはすべて .js ファイルに置く。
-     HTMLにインラインの <script> や onclick="..." などの属性を書くと動かなくなる（イベントは app.js で付ける）。
+     HTMLにインラインの <script> や onclick="..." などの属性を書くと動かなくなる（イベントは app-*.js の各ファイルで付ける）。
      CSS は styles.css に置き、<style> 要素は許さない（style-src-elem）。
      style="..." の属性も許さない（style-src-attr 'none'）。HTML に style 属性を書くと効かなくなる。
-     固定の見た目は styles.css のクラスに置き、計算で決まる値（色・幅・位置）は data-st="プロパティ:値;…" で渡す（app.js の applyDyn が、要素ができてから CSSOM で付ける）。
+     固定の見た目は styles.css のクラスに置き、計算で決まる値（色・幅・位置）は data-st="プロパティ:値;…" で渡す（app-view.js の applyDyn が、要素ができてから CSSOM で付ける）。
      'unsafe-inline' は付けない：style-src-elem/attr を知らない古いブラウザでも、style 属性は許されない。
      外部へ通信する機能（フォントなど）を足すときは、ここにも追加すること -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-elem 'self' https://fonts.googleapis.com; style-src-attr 'none'; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
