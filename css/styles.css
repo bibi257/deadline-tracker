@@ -151,18 +151,28 @@ header{
 
 /* ---- 台帳の一枚（カード） ---- */
 .card{
-  position:relative;display:grid;grid-template-columns:64px 1fr;gap:14px;
+  position:relative;display:grid;grid-template-columns:var(--tile-w) 1fr;gap:14px;
+  --tile-w:70px;--tile-h:88px;
   background:var(--color-background-surface);border:1px solid var(--color-border);
   border-radius:var(--radius-element);box-shadow:var(--shadow-low);padding:var(--spacing-3) 14px 11px;margin-bottom:var(--spacing-2)
 }
 .card.done{border-style:dashed;background:transparent}
-.left{text-align:center;align-self:start;padding:var(--spacing-2) var(--spacing-1);border-radius:var(--radius-element);background:var(--color-status-later-bg)}
-.card.over .left,.card.today .left{background:var(--color-status-overdue-bg)}
-.card.soon .left{background:var(--color-status-today-bg)}
-.card.near .left{background:var(--color-status-soon-bg)}
-.card.routine:not(.over):not(.today) .left{background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
+.left{
+  --tile-ink:var(--color-status-later-text);
+  width:var(--tile-w);min-height:var(--tile-h);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;align-self:start;padding:var(--spacing-2) 6px;
+  border-radius:var(--radius-container);
+  background:var(--color-status-later-bg);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tile-ink) 40%,transparent);
+  outline:1px dashed color-mix(in srgb,var(--tile-ink) 45%,transparent);outline-offset:-4px
+}
+.card.over .left,.card.today .left{--tile-ink:var(--color-status-overdue-text);background:var(--color-status-overdue-bg)}
+.card.soon .left{--tile-ink:var(--color-status-today-text);background:var(--color-status-today-bg)}
+.card.near .left{--tile-ink:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
+.card.routine:not(.over):not(.today) .left{--tile-ink:var(--color-routine);background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
 .card.stale:not(.done) .left{background-color:var(--color-status-overdue-bg);background-image:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--color-danger) 25%,transparent) 0 1px,transparent 1px 5px)}
-.card.done .left{background:transparent;box-shadow:inset 0 0 0 1px var(--color-border)}
+.card.done .left{--tile-ink:var(--color-text-tertiary);background:transparent}
 
 .card.over .left .n,.card.today .left .n{color:var(--color-status-overdue-text)}
 .card.soon .left .n{color:var(--color-status-today-text)}
@@ -172,7 +182,7 @@ header{
 .left .n{font-family:var(--font-family-num);font-size:var(--font-size-6xl);font-weight:600;line-height:.95;display:block}
 .left .n.word{font-family:var(--font-family-body);font-size:var(--font-size-3xl);font-weight:var(--font-weight-bold);line-height:1.2}
 .left .n.long{font-size:var(--font-size-4xl)}
-.left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-xs);letter-spacing:.06em;color:var(--color-text-tertiary);white-space:nowrap}
+.left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-xs);line-height:1.4;letter-spacing:.06em;color:var(--color-text-tertiary);white-space:nowrap}
 .card.done .left .n{color:var(--color-text-tertiary)}
 .title{font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);margin:0 0 var(--spacing-1);line-height:1.45;word-break:break-word}
 .card.done .title{text-decoration:line-through;text-decoration-color:var(--color-text-tertiary);color:var(--color-text-secondary)}
@@ -452,8 +462,8 @@ dialog::backdrop{background:var(--color-overlay)}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (max-width:420px){
-  .card{grid-template-columns:54px 1fr;gap:10px}
-  .left{padding:var(--spacing-2) var(--spacing-1)}
+  .card{--tile-w:60px;--tile-h:82px;gap:10px}
+  .left{padding:6px 5px}
   .left .n{font-size:var(--font-size-5xl)}
   .left .n.word{font-size:var(--font-size-2xl)}
   .left .n.long{font-size:var(--font-size-3xl)}

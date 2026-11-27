@@ -180,3 +180,48 @@ test('styles.css: ボタンのホバーの動きは、ホバーできる端末�
   const kf = /@keyframes btn-hop\{([^}]*\}){3}\}/.exec(css);
   assert.ok(kf && !kf[0].includes('transform'), '.fab の位置決め（transform）を上書きしない');
 });
+
+/* ---- 日数タイル（D24）：サイズをそろえ、印紙風の装飾を付ける ---- */
+/** 部品側（components）から、セレクタに完全一致する最初のブロックの中身を取る */
+const compBlock = (selector) => {
+  const re = new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]*)\\}`);
+  const m = re.exec(components);
+  assert.ok(m, `${selector} のブロックがある`);
+  return m[1];
+};
+
+test('styles.css: 日数タイルは幅と最小の高さを変数でそろえ、420px 以下では小さくする', () => {
+  const card = compBlock('.card');
+  assert.match(card, /grid-template-columns:\s*var\(--tile-w\) 1fr/);
+  assert.match(card, /--tile-w:70px/);
+  assert.match(card, /--tile-h:88px/);
+  assert.match(components, /\.card\{--tile-w:60px;--tile-h:82px;/);
+  assert.doesNotMatch(components, /54px 1fr/);
+  assert.match(components, /\.left\{padding:6px 5px\}/);
+});
+
+test('styles.css: 日数タイルの箱は固定の幅・最小の高さ・角丸・内側の枠と破線を持つ', () => {
+  const tile = compBlock('.left');
+  assert.match(tile, /width:var\(--tile-w\)/);
+  assert.match(tile, /min-height:var\(--tile-h\)/);
+  assert.match(tile, /border-radius:var\(--radius-container\)/);
+  assert.match(tile, /box-shadow:inset 0 0 0 1px color-mix\(in srgb,var\(--tile-ink\) 40%,transparent\)/);
+  assert.match(tile, /outline:1px dashed color-mix\(in srgb,var\(--tile-ink\) 45%,transparent\)/);
+  assert.match(tile, /outline-offset:-4px/);
+  assert.match(components, /\.left \.u\{[^}]*line-height:1\.4/);
+});
+
+test('styles.css: 日数タイルの状態ごとに --tile-ink（枠の色）が決まり、完了は墨色の枠になる', () => {
+  const ink = (sel) => {
+    const re = new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]*)\\}`);
+    const m = re.exec(components);
+    assert.ok(m, `${sel} の定義がある`);
+    return m[1];
+  };
+  assert.match(ink('.card.over .left,.card.today .left'), /--tile-ink:var\(--color-status-overdue-text\)/);
+  assert.match(ink('.card.soon .left'), /--tile-ink:var\(--color-status-today-text\)/);
+  assert.match(ink('.card.near .left'), /--tile-ink:var\(--color-status-soon-text\)/);
+  assert.match(ink('.card.routine:not(.over):not(.today) .left'),/--tile-ink:var\(--color-routine\)/);
+  assert.match(ink('.card.done .left'), /--tile-ink:var\(--color-text-tertiary\)/);
+  assert.match(components, /(?:^|\n)\.left\{\s*--tile-ink:var\(--color-status-later-text\)/);
+});
