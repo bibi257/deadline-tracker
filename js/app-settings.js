@@ -245,7 +245,7 @@ function quickRun(job){
   if(_quickBusy) return;
   _quickBusy=true;
   document.querySelectorAll("#quickPanel .btn").forEach(function(b){ b.disabled=true; });
-  var done=function(){ _quickBusy=false; if(view==="set") render(); };
+  var done=function(){ _quickBusy=false; if(view==="set") render(); else _quickMsg=""; /* 実行中に設定を離れていたら、結果は残さない（次に開いたとき古い結果を出さない） */ };
   Promise.resolve().then(job).then(done, function(e){ quickSink.textContent="処理できませんでした："+((e&&e.message)||""); done(); });
 }
 function quickSync(){

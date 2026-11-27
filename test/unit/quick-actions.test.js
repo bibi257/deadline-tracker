@@ -183,3 +183,65 @@ test('トグルを外す節（sec-flat）は、決めた7つだけ', () => {
     '表示テーマ', '登録したときの自動処理', '定時の通知が届いたか',
   ].sort());
 });
+
+// ---- quickRun：押したときの共通の動き（実行中の再押し・失敗時の復帰・設定を離れたときの結果の扱い） ----
+// quickSink は app-settings.js で複数行の定義なので、同じ書き込み（_quickMsg へ覚える）をここで再現する
+function runCtx(view = 'set') {
+  const ctx = loadAppFunctions(['quickRun'], {
+    _quickMsg: '', _quickBusy: false, view,
+    render: () => { ctx.renders = (ctx.renders || 0) + 1; },
+    document: { querySelectorAll: () => [] },
+  });
+  ctx.quickSink = { set textContent(v) { ctx._quickMsg = v; } };
+  return ctx;
+}
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+test('quickRun: 処理が失敗しても _quickBusy は戻り、結果に理由を書く（次に押せる）', async () => {
+  const ctx = runCtx();
+  ctx.quickRun(() => Promise.reject(new Error('boom')));
+  await flush();
+  assert.equal(ctx._quickBusy, false, '失敗しても実行中のまま残らない');
+  assert.equal(ctx._quickMsg, '処理できませんでした：boom');
+});
+
+test('quickRun: 実行中は2回目の呼び出しを受け付けない（処理は1回だけ動く）', async () => {
+  const ctx = runCtx();
+  let calls = 0;
+  let finish;
+  const job = () => { calls++; return new Promise((r) => { finish = r; }); };
+  ctx.quickRun(job);
+  ctx.quickRun(job);
+  await flush();
+  assert.equal(calls, 1, '実行中の2回目は job を呼ばない');
+  assert.equal(ctx._quickBusy, true);
+  finish();
+  await flush();
+  assert.equal(ctx._quickBusy, false, '終わったら戻る');
+  ctx.quickRun(job);
+  await flush();
+  assert.equal(calls, 2, '終わったあとは再び押せる');
+});
+
+test('quickRun: 実行中に設定を離れたら、終わったあとに結果を残さない（次に設定を開いても古い結果が出ない）', async () => {
+  const ctx = runCtx('set');
+  let finish;
+  ctx.quickRun(() => new Promise((r) => { finish = r; }));
+  await flush();
+  // 設定を離れる：render() が結果を消す（app-view.js の描き直し）。そのあと処理が結果を書いて終わる
+  ctx.view = 'list';
+  ctx._quickMsg = '';
+  ctx.quickSink.textContent = '同期しました';
+  finish();
+  await flush();
+  assert.equal(ctx._quickMsg, '', '設定の外で終わった結果は残さない');
+  assert.equal(ctx.renders, undefined, '設定の外では render() を呼ばない');
+});
+
+test('quickRun: 設定の画面にいるまま終わったら、結果を残して描き直す', async () => {
+  const ctx = runCtx('set');
+  ctx.quickRun(() => { ctx.quickSink.textContent = '同期しました'; return Promise.resolve(); });
+  await flush();
+  assert.equal(ctx._quickMsg, '同期しました');
+  assert.equal(ctx.renders, 1, '欄を描き直して結果を出す');
+});
