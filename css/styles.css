@@ -528,7 +528,7 @@ dialog::backdrop{background:var(--color-overlay)}
 /* ---- 期限切れカードの脈動と、超過タブの ENEMY 印 ---- */
 .card.over:not(.done) .left{animation:over-pulse 2.4s ease-in-out infinite}
 @keyframes over-pulse{0%,100%{background-color:var(--color-status-overdue-bg)}50%{background-color:color-mix(in srgb,var(--color-danger) 18%,var(--color-status-overdue-bg))}}
-body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY";display:block;white-space:nowrap;font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);letter-spacing:.04em;color:var(--color-danger);margin-bottom:var(--spacing-1)}
+body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY";display:block;white-space:nowrap;font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);line-height:1.4;letter-spacing:.04em;color:var(--color-danger);margin-bottom:var(--spacing-1)}
 @media (max-width:420px){
   body[data-view="over"] .card.over:not(.done) .left::before{content:"ENEMY"}
   html.techo body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ 超過"}
