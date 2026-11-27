@@ -1,0 +1,372 @@
+// 締切トラッカーの画面（app.js から分けたもの）：今週・日表示・定期予定・完了・カレンダー。即時関数で包まず、名前は全ファイルで共有する。
+// 読み込み順は scripts/build.mjs の APP_SCRIPTS（index.html と同じ）。ファイルの先頭で実行する文は、読み込み順で前のファイルの名前しか使えない。
+"use strict";
+
+/* 今日から7日分を縦に並べる。予定のない日も行として出す（空白に意味がある） */
+function renderWeek(){
+  var ai=aiFilter();
+  main.appendChild(filterRow());
+  var today=startOfDay(new Date());
+  var last=new Date(today.getFullYear(),today.getMonth(),today.getDate()+6,23,59,59);
+
+  // 繰り返しは表示範囲ぶんだけ展開する（カレンダーと同じ処理を流用）
+  var items=[];
+  db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&!i.done; })
+    .forEach(function(i){ items=items.concat(expandOccurrences(i, today, last)); });
+
+  var wrap=h('<div class="week"></div>');
+  var total=0;
+  for(var k=0;k<7;k++){
+    var d=new Date(today.getFullYear(),today.getMonth(),today.getDate()+k);
+    var key=toLocalISO(d);
+    // その日が締切の予定と、期間の途中にある予定を集める
+    var hit=items.filter(function(i){
+      var dueKey=toLocalISO(parseItemDate(i));
+      if(dueKey===key) return true;
+      if(!i.start) return false;
+      return key>=toLocalISO(new Date(i.start)) && key<dueKey;
+    }).sort(sortByDue);
+    total+=hit.length;
+
+    var hol=holidayName(key);
+    var dowCls=(d.getDay()===0||hol?" sun":d.getDay()===6?" sat":"");
+    var label=(k===0?"今日":k===1?"明日":"");
+    // 予定のない日は細い行に詰める（予定のある日を一画面に収めやすくする）
+    // 見出しは「日付／曜日／今日・明日」の3つの欄に分け（styles.css の .wday-head）、どの行も同じ位置から始める。
+    // 予定のない日の祝日名は、見出しの欄を増やさないよう「予定なし」の側に出す
+    var row=h('<div class="wday'+(k===0?" is-today":"")+(hit.length?"":" wday-empty")+'">'+
+      '<div class="wday-head tap'+dowCls+'" title="この日を時間軸で見る"><span class="num wcol-date">'+(d.getMonth()+1)+'/'+d.getDate()+'</span>'+
+      '<span class="wcol-dow"><span class="wdow">（'+DOW[d.getDay()]+'）</span><span class="wgo">›</span></span>'+
+      '<span class="wcol-tag">'+(label?'<span class="wtag">'+label+'</span>':'')+'</span>'+
+      (hol&&hit.length?'<span class="wdow w-full">'+escHtml(hol)+'</span>':'')+'</div>'+
+      '<div class="wday-body"></div></div>');
+    row.querySelector(".wday-head").onclick=(function(key){ return function(){ openDayView(key); }; })(key);
+    var body=row.querySelector(".wday-body");
+    if(!hit.length){
+      body.appendChild(h('<div class="wnone">予定なし'+(hol?'<span class="wnone-hol">'+escHtml(hol)+'</span>':'')+'</div>'));
+    } else {
+      hit.forEach(function(i){
+        var isDue=(toLocalISO(parseItemDate(i))===key);
+        var mark=isRepeating(i)?"🔁":(isDue?"・":"↳");
+        var when=i.allDay?"終日":(isDue?fmtTime(parseItemDate(i)):"期間中");
+        var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'">'+
+          '<span class="wmark">'+mark+'</span>'+
+          swatch(itemColor(i))+catIcon(i.cat)+'<span class="wtitle">'+escHtml(i.title)+'</span>'+
+          '<span class="wcat">'+escHtml(i.cat||"")+'</span>'+
+          '<span class="wtime num">'+escHtml(when)+'</span></div>');
+        item.onclick=(function(key){ return function(){ view="cal"; selDay=key; calRef=new Date(key+"T00:00:00"); render(); }; })(key);
+        body.appendChild(item);
+      });
+    }
+    wrap.appendChild(row);
+  }
+  main.appendChild(wrap);
+  if(!total) main.appendChild(h('<div class="empty mt-14">この7日間に予定はありません。</div>'));
+  main.appendChild(h('<p class="note mt-10">日付をタップすると、その日を時間軸で表示します。</p>'));
+}
+function fmtTime(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
+
+/* 予定が占める時間帯。.ics の書き出しと同じ定義にそろえる：
+   期間つきは開始〜締切、それ以外は「締切の30分前〜締切」。
+   終日と、日をまたぐ期間つき予定は時間帯を持たないものとして null を返す */
+var EVENT_MINUTES=30;
+function timeRangeOf(it){
+  if(it.allDay) return null;
+  var end=parseItemDate(it);
+  if(it.start){
+    var st=new Date(it.start);
+    if(toLocalISO(st)!==toLocalISO(end)) return null; // 数日にまたがる期間は対象外
+    return {start:st, end:end};
+  }
+  return {start:new Date(end.getTime()-EVENT_MINUTES*60000), end:end};
+}
+function rangesOverlap(a,b){ return a.start<b.end && b.start<a.end; }
+
+/* 指定日の予定（繰り返しはその日の回だけ展開する）。完了済みは除く */
+function itemsOnDay(key, opt){
+  opt=opt||{};
+  var d0=new Date(key+"T00:00:00"), d1=new Date(key+"T23:59:59");
+  var out=[];
+  db.items.forEach(function(i){
+    if(i.done || (opt.excludeId && i.id===opt.excludeId)) return;
+    if(opt.cat && opt.cat!=="ALL" && i.cat!==opt.cat) return;
+    if(opt.ai==="only"&&!isAiAdded(i) || opt.ai==="hide"&&isAiAdded(i)) return;
+    // 期間つきは開始日から締切日までどこかにかかっていれば拾う
+    var from=i.start?new Date(d0.getTime()-(parseItemDate(i)-new Date(i.start))):d0;
+    expandOccurrences(i, from, new Date(d1.getTime()+(i.start?(parseItemDate(i)-new Date(i.start)):0))).forEach(function(c){
+      var dueKey=toLocalISO(parseItemDate(c));
+      if(dueKey===key || (c.start && key>=toLocalISO(new Date(c.start)) && key<dueKey)) out.push(c);
+    });
+  });
+  return out;
+}
+
+/* 登録・編集中の予定と時間帯が重なる、同じ日の予定を探す（案B） */
+function findOverlaps(range, key, excludeId){
+  return itemsOnDay(key,{excludeId:excludeId}).filter(function(i){
+    var r=timeRangeOf(i);
+    return r && rangesOverlap(range, r);
+  }).sort(sortByDue);
+}
+
+/* 日表示（タイムライン）。今週タブの日付やカレンダーの選択日から開く（案A） */
+var dayKey=null;
+function openDayView(key){ dayKey=key; view="day"; window.scrollTo(0,0); render(); }
+function renderDay(){
+  var key=dayKey||toLocalISO(new Date());
+  var d=new Date(key+"T00:00:00");
+  var hol=holidayName(key);
+  var head=h('<div class="dv-head"><h2><span class="num">'+(d.getMonth()+1)+'/'+d.getDate()+'</span>（'+DOW[d.getDay()]+'）'+
+    (hol?' <span class="note c-red">'+escHtml(hol)+'</span>':'')+'</h2><div class="row"></div></div>');
+  function shift(n){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()+n); openDayView(toLocalISO(x)); }
+  var prev=h('<button class="nav" title="前の日">‹</button>'), next=h('<button class="nav" title="次の日">›</button>');
+  var back=h('<button class="nav nav-wide">今週へ</button>');
+  prev.onclick=function(){ shift(-1); }; next.onclick=function(){ shift(1); };
+  back.onclick=function(){ view="week"; render(); };
+  head.querySelector(".row").append(prev,back,next);
+  main.appendChild(filterRow());
+  main.appendChild(head);
+
+  var all=itemsOnDay(key,{cat:filter,ai:aiFilter()});
+  var timed=[], bands=[];
+  all.forEach(function(i){ (timeRangeOf(i)?timed:bands).push(i); });
+
+  // 時間軸に乗らないもの（終日・数日にまたがる期間）は上部に帯で出す
+  if(bands.length){
+    var box=h('<div class="dv-allday"></div>');
+    bands.sort(sortByDue).forEach(function(i){
+      var due=parseItemDate(i), isDue=toLocalISO(due)===key;
+      var note=i.start&&!isDue?("〜"+fmtDue(due,i.allDay)):(i.allDay?"終日":"");
+      var b=h('<div class="dv-band'+(isRepeating(i)?" routine":"")+'">'+(isRepeating(i)?"🔁 ":"")+escHtml(i.title)+'<small>'+escHtml(note)+'</small></div>');
+      b.onclick=function(){ openFromDayView(i); };
+      box.appendChild(b);
+    });
+    main.appendChild(box);
+  }
+
+  var scroll=h('<div class="dv-scroll"></div>'), grid=h('<div class="dv-grid"></div>');
+  for(var hr=0;hr<24;hr++) grid.appendChild(h('<div class="dv-hour" data-st="top:calc('+hr+' * var(--hh))">'+hr+':00</div>'));
+
+  // 重なる予定は横に並べる。重なりの塊ごとに列を割り当てる
+  var evs=timed.map(function(i){ var r=timeRangeOf(i); return {it:i, s:r.start, e:r.end}; })
+    .sort(function(a,b){ return a.s-b.s || b.e-a.e; });
+  var cluster=[], clusterEnd=null;
+  function flush(){
+    var cols=[];
+    cluster.forEach(function(ev){
+      var c=0; while(cols[c] && cols[c]>ev.s) c++;
+      cols[c]=ev.e; ev.col=c;
+    });
+    cluster.forEach(function(ev){ ev.ncol=cols.length; });
+    cluster=[]; clusterEnd=null;
+  }
+  evs.forEach(function(ev){
+    if(clusterEnd && ev.s>=clusterEnd) flush();
+    cluster.push(ev);
+    clusterEnd=(!clusterEnd||ev.e>clusterEnd)?ev.e:clusterEnd;
+  });
+  flush();
+  var hh=44;
+  evs.forEach(function(ev){
+    var top=(ev.s.getHours()*60+ev.s.getMinutes())/60*hh;
+    var mins=Math.max(20,(ev.e-ev.s)/60000);
+    var i=ev.it, cls=isRepeating(i)?"routine":statusOf(i), state=statusOf(i), stamp=STATE_STAMP[state];
+    var byCat=calColorMode()==="cat";
+    var el=h('<div class="dv-ev '+cls+(byCat?" bycat":"")+'" aria-label="'+escHtml((stamp?stamp[1]:"締切")+'：'+i.title)+'" data-st="top:'+top+'px;height:'+(mins/60*hh-2)+'px;'+(byCat?'--cc:'+itemColor(i)+';':'')+
+      'left:calc('+(ev.col*100/ev.ncol)+'% + 2px);width:calc('+(100/ev.ncol)+'% - 4px)">'+
+      '<b><i aria-hidden="true">'+(!isRepeating(i)&&stamp?stamp[0]:"")+'</i> '+(isRepeating(i)?"🔁 ":"")+escHtml(i.title)+'</b><span class="num">'+
+      (i.start?fmtTime(ev.s)+"–":"")+fmtTime(ev.e)+(i.start?"":" 締切")+'</span></div>');
+    el.onclick=function(){ openFromDayView(i); };
+    grid.appendChild(el);
+  });
+  var isToday=(key===toLocalISO(new Date()));
+  if(isToday){
+    var n=new Date();
+    grid.appendChild(h('<div class="dv-now" data-st="top:'+((n.getHours()*60+n.getMinutes())/60*hh)+'px"></div>'));
+  }
+  scroll.appendChild(grid);
+  main.appendChild(scroll);
+  if(!all.length) main.appendChild(h('<div class="empty mt-12">この日の予定はありません。</div>'));
+  // 今日なら今の時刻の少し前、それ以外は最初の予定か8時あたりから見せる
+  var firstH=isToday?Math.max(0,new Date().getHours()-1):(evs.length?Math.max(0,evs[0].s.getHours()-1):8);
+  setTimeout(function(){ scroll.scrollTop=firstH*hh; },0);
+}
+/* 日表示から予定を開く。繰り返しの回は表示用の複製なので、定期予定タブへ移る */
+function openFromDayView(i){
+  if(isRepeating(i)){ view="rep"; window.scrollTo(0,0); render(); toast("定期予定はこの一覧から編集・完了できます"); return; }
+  var orig=db.items.filter(function(x){ return x.id===i.id; })[0];
+  if(orig) openDialog(orig);
+}
+
+function renderRepeat(){
+  var ai=aiFilter();
+  main.appendChild(subHead("定期予定"));
+  main.appendChild(filterRow());
+  var list=activeItems().filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&isRepeating(i); }).sort(sortByDue);
+  if(!list.length){
+    main.appendChild(h('<div class="empty mt-18"><b>定期予定はありません</b>締切を登録するとき「繰り返し」を選ぶと、ここにまとまります。</div>'));
+    return;
+  }
+  var labels={weekly:"毎週",biweekly:"隔週",monthly:"毎月",yearly:"毎年"};
+  ["weekly","biweekly","monthly","yearly"].forEach(function(rep){
+    var arr=list.filter(function(i){ return i.rep===rep; });
+    if(!arr.length) return;
+    main.appendChild(h('<div class="group-label">'+labels[rep]+'</div>'));
+    arr.forEach(function(i){
+      var card=cardOf(i);
+      // 取りやめた回があれば一覧を出し、戻せるようにする（2列のときも離れないよう、カードと一緒に包む）
+      if(!(i.skip&&i.skip.length)){ main.appendChild(card); return; }
+      var pair=h('<div class="card-pair"></div>');
+      pair.appendChild(card);
+      main.appendChild(pair);
+      var box=h('<div class="skipbox">'+
+        '<div class="note note-label">取りやめた回</div>'+
+        '<div class="row"></div></div>');
+      i.skip.slice().sort().forEach(function(k){
+        var b=h('<button class="act">'+escHtml(k)+' を戻す</button>');
+        b.onclick=(function(id,key){ return function(){ unskipOccurrence(id,key); }; })(i.id,k);
+        box.querySelector(".row").appendChild(b);
+      });
+      pair.appendChild(box);
+    });
+  });
+  var all=h('<div class="mt-20"><button class="act primary act-lg">定期予定をまとめてカレンダーへ書き出す</button></div>');
+  all.querySelector("button").onclick=function(){ downloadICS(list,"routines"); };
+  main.appendChild(all);
+}
+
+function renderDone(){
+  var list=db.items.filter(function(i){ return i.done; }).sort(sortByDue).reverse();
+  main.appendChild(achievementGrid());
+  main.appendChild(h('<div class="group-label">完了した締切</div>'));
+  if(!list.length){ main.appendChild(h('<div class="empty"><b>まだありません</b>完了にした締切がここに残ります。</div>')); return; }
+  list.forEach(function(i){ main.appendChild(cardOf(i)); });
+}
+
+/* 週の負荷の閾値。週次レビューの負荷予報（worker/src/review.js の LOAD_WARN / CAT_WARN）と同じ値にそろえる。変えるときは両方を直す */
+var LOAD_WARN=6, CAT_WARN=3;
+/* 負荷の集計：日ごとの「締切」の一覧。完了済みと、自動完了の予定（締切を過ぎると自動で完了になる予定）は数えない */
+function buildLoadByDay(items){
+  var loadByDay={};
+  items.forEach(function(i){
+    if(i.done || i.autoComplete) return;
+    var dk=toLocalISO(new Date(i.due));
+    (loadByDay[dk]=loadByDay[dk]||[]).push(i);
+  });
+  return loadByDay;
+}
+/* カレンダー右端の「週」の列：その週の未完了の件数。多い週は ⚠ を付け、内訳を title に出す */
+function weekCell(n, cats){
+  var names=Object.keys(cats).sort(function(a,b){ return cats[b]-cats[a]; });
+  var warn=n>=LOAD_WARN || names.some(function(c){ return cats[c]>=CAT_WARN; });
+  var detail=names.map(function(c){ return c+" "+cats[c]+(cats[c]>=CAT_WARN?" ⚠":""); }).join("・");
+  var label=n?"この週の締切 "+n+"件"+(warn?"（多め）":"")+(detail?"："+detail:""):"この週の締切はありません";
+  return h('<div class="wk'+(warn?" warn":"")+'" title="'+escHtml(label)+'" aria-label="'+escHtml(label)+'">'+
+    (n?(warn?'<i aria-hidden="true">⚠</i>':'')+'<span class="num">'+n+'</span>':'')+'</div>');
+}
+
+function renderCal(){
+  var ai=aiFilter();
+  main.appendChild(filterRow());
+  // 広い画面（960px以上）では、月の表と選んだ日の予定を左右に並べる（styles.css）
+  var layout=h('<div class="cal-layout"><div class="cal-main"></div><div class="cal-side"></div></div>');
+  var cm=layout.querySelector(".cal-main"), side=layout.querySelector(".cal-side");
+  main.appendChild(layout);
+  var y=calRef.getFullYear(), m=calRef.getMonth();
+  var head=h('<div class="cal-head"><h2><span class="num">'+y+"."+pad(m+1)+'</span></h2><div class="row"></div></div>');
+  var prev=h('<button class="nav">‹</button>'), today=h('<button class="nav nav-wide">今月</button>'), next=h('<button class="nav">›</button>');
+  prev.onclick=function(){ calRef=new Date(y,m-1,1); selDay=null; render(); };
+  next.onclick=function(){ calRef=new Date(y,m+1,1); selDay=null; render(); };
+  today.onclick=function(){ calRef=new Date(); selDay=null; render(); };
+  head.querySelector(".row").append(prev,today,next);
+  cm.appendChild(head);
+
+  var showRoutine=store.get("cal-show-routine")!=="0"; // 定期予定の帯を出すか（この端末だけの表示設定）
+  var mode=calColorMode(); // 帯の色分け：カテゴリ / 締切の近さ（この端末だけの表示設定）
+  var grid=h('<div class="grid"></div>');
+  DOW.forEach(function(d,i){ grid.appendChild(h('<div class="dow'+(i===0?" sun":i===6?" sat":"")+'">'+d+'</div>')); });
+  grid.appendChild(h('<div class="dow wk-h" title="その週（日〜土）の未完了の件数">週</div>'));
+  var first=new Date(y,m,1), start=new Date(y,m,1-first.getDay());
+  var gridEnd=new Date(start.getFullYear(),start.getMonth(),start.getDate()+41,23,59,59);
+  // 繰り返しは表示範囲ぶんだけ展開する
+  var items=[];
+  db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i))); })
+    .forEach(function(i){ items=items.concat(expandOccurrences(i, start, gridEnd)); });
+  var todayKey=toLocalISO(new Date());
+
+  // その日が「締切日」か「期間の途中」かを判定する
+  function hitsOn(key){
+    return items.filter(function(i){
+      var dueKey=toLocalISO(new Date(i.due));
+      if(dueKey===key) return true;
+      if(!i.start) return false;
+      return key>=toLocalISO(new Date(i.start)) && key<dueKey;
+    });
+  }
+
+  // 負荷：その日が締切の未完了の件数（定期予定の回も含む。自動完了の予定は数えない。帯の表示設定には左右されない）。
+  // 週の合計と1カテゴリの件数は、週次レビューの負荷予報（worker/src/review.js の LOAD_WARN / CAT_WARN）と同じ閾値で ⚠ を付ける
+  var loadByDay=buildLoadByDay(items);
+  var wkN=0, wkCats=Object.create(null);
+
+  for(var k=0;k<42;k++){
+    var d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+k);
+    var key=toLocalISO(d);
+    var dayLoad=(loadByDay[key]||[]).length;
+    wkN+=dayLoad;
+    (loadByDay[key]||[]).forEach(function(i){ var c=i.cat||"その他"; wkCats[c]=(wkCats[c]||0)+1; });
+    var hol=holidayName(key);
+    var dayTitle=[hol, dayLoad?"締切 "+dayLoad+"件":""].filter(Boolean).join("・");
+    var dayLabel=(d.getMonth()+1)+"月"+d.getDate()+"日"+(dayTitle?" "+dayTitle:"");
+    var day=h('<button class="day'+(d.getMonth()!==m?" out":"")+(key===todayKey?" is-today":"")+(selDay===key?" sel":"")+(hol?" holiday":"")+
+      (dayLoad?" load"+Math.min(dayLoad,3):"")+'" aria-label="'+escHtml(dayLabel)+'" '+
+      (dayTitle?'title="'+escHtml(dayTitle)+'"':'')+'><span class="d">'+d.getDate()+'</span>'+
+      (dayLoad?'<span class="cnt" aria-hidden="true">'+(dayLoad>=3?"3+":dayLoad)+'</span>':'')+ // スマホ幅では、印が細くても件数が読めるように数字を添える
+      (hol?'<span class="holname">'+escHtml(hol)+'</span>':'')+'</button>');
+    // 帯：定期予定は、全体で隠しているときと、その予定だけ隠す設定のときは出さない
+    var hit=hitsOn(key).filter(function(i){ return !isRepeating(i) || (showRoutine && !i.calHide); });
+    hit.slice(0,3).forEach(function(i){
+      var isDue=(toLocalISO(new Date(i.due))===key);
+      // 定期予定は緑、それ以外は緊急度の色。期間の途中は薄い帯にする
+      var cls=i.done?"done":(isRepeating(i)?"routine":statusOf(i));
+      var style=(mode==="cat"&&!i.done)?' data-st="background:'+itemColor(i)+'"':'';
+      day.appendChild(h('<span class="dot '+cls+(isDue?"":" span")+'"'+style+' title="'+escHtml(i.title+"（"+(i.cat||"その他")+"）")+'"></span>'));
+    });
+    (function(key){ day.onclick=function(){ selDay=(selDay===key?null:key); render(); }; })(key);
+    grid.appendChild(day);
+    if(k%7===6){ grid.appendChild(weekCell(wkN, wkCats)); wkN=0; wkCats=Object.create(null); }
+  }
+  cm.appendChild(grid);
+  // 表の下：1行の凡例（詳しい説明は「？」で開く）と、表示の切り替え
+  var foot=h('<div class="cal-foot"><div class="cal-legend"><span class="lg-sw load1"></span>1件 <span class="lg-sw load2"></span>2件 <span class="lg-sw load3"></span>3件以上 <span class="lg-warn">⚠</span>混む週'+
+    '<details class="cal-help"><summary aria-label="凡例の説明">？</summary>'+
+    '<p>マスの濃さはその日の未完了の締切の数（1・2・3件以上。自動完了の予定は数えません）。右端は週の件数で、'+LOAD_WARN+'件以上か1カテゴリ'+CAT_WARN+'件以上の週に ⚠</p></details></div></div>');
+  // 定期予定の帯をまとめて出し入れする（この端末だけの表示設定）
+  var rtToggle=h('<label class="cal-opt"><input type="checkbox"'+(showRoutine?" checked":"")+'>定期予定の帯を表示</label>');
+  rtToggle.querySelector("input").onchange=function(){ store.set("cal-show-routine", this.checked?"1":"0"); render(); };
+  // 帯の色分け：カテゴリの色 / 締切の近さ（状態）の色（この端末だけの表示設定）
+  var modeRow=h('<div class="cal-opt cal-mode">帯の色：</div>');
+  [["cat","カテゴリ"],["status","締切の近さ"]].forEach(function(p){
+    var b=h('<button type="button" class="chip">'+p[1]+'</button>');
+    b.setAttribute("aria-pressed", mode===p[0]?"true":"false");
+    b.onclick=function(){ store.set("cal-color-mode", p[0]); render(); };
+    modeRow.appendChild(b);
+  });
+
+  foot.appendChild(rtToggle); foot.appendChild(modeRow);
+  cm.appendChild(foot);
+
+  if(selDay){
+    var sel=hitsOn(selDay).sort(sortByDue);
+    var dd=new Date(selDay+"T00:00:00");
+    var selHead=h('<div class="sel-title sel-title-row">'+(dd.getMonth()+1)+"月"+dd.getDate()+"日（"+DOW[dd.getDay()]+"）の予定"+
+      '<button class="act">時間軸で見る</button></div>');
+    selHead.querySelector("button").onclick=function(){ openDayView(selDay); };
+    side.appendChild(selHead);
+    if(!sel.length) side.appendChild(h('<div class="empty">この日の締切はありません。</div>'));
+    else sel.forEach(function(i){ side.appendChild(cardOf(i)); });
+  } else {
+    side.appendChild(h('<div class="sel-title">日付をタップすると、その日の予定が出ます</div>'));
+  }
+}
+
