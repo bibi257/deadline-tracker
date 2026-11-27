@@ -221,7 +221,7 @@ function feedUrlSection(){
   return el;
 }
 
-/* ---- よく使うもの：設定画面の先頭の欄。押すと入力なしで実行が始まる（同期・読み込み・Discord へ送る・WebClass の CSV） ----
+/* ---- よく使うもの：設定画面の先頭の欄。押すと入力なしで実行が始まる（同期・読み込み・Discord へ送る・メールを送る・WebClass の CSV） ----
    結果の文言は _quickMsg に覚えておく（同期・読み込みは終わりに render() で画面を作り直すため、要素に書いたままだと消える） */
 var _quickMsg="", _quickBusy=false;
 var quickSink={ set textContent(v){ _quickMsg=v; var el=document.getElementById("quickStatus"); if(el) el.textContent=v; } };
@@ -240,7 +240,7 @@ function openSyncKeyEntry(){
   render();
   var box=document.getElementById("syncKey"); if(box) box.scrollIntoView({block:"center"});
 }
-/* 押したときの共通の動き：実行中は4つのボタンを押せなくし、終わったら欄を描き直して、押せる状態に戻す */
+/* 押したときの共通の動き：実行中は欄のボタンを押せなくし、終わったら欄を描き直して、押せる状態に戻す */
 function quickRun(job){
   if(_quickBusy) return;
   _quickBusy=true;
@@ -272,6 +272,14 @@ function quickDiscord(){
     });
   });
 }
+function quickMail(){
+  quickRun(function(){
+    return actionCfConfig().then(function(cfg){
+      if(!cfg){ quickSink.textContent="アクセスキーが未設定です。「入れる」で入力してから、もう一度押してください。"; return; }
+      return sendMail(cfg, quickSink);
+    });
+  });
+}
 function quickActionsPanel(){
   var st=quickState(CF, !!store.get("cf-key"), _cfAuthStopped);
   var emptyHere=!db.items.length; // 締切が0件なら、先にすることは読み込み（別の端末で初めて設定したときの上書き事故を防ぐ）
@@ -288,6 +296,7 @@ function quickActionsPanel(){
     add("Cloudflareに同期", !emptyHere, !st.cloud, quickSync);
     add("Cloudflareから読み込む", emptyHere, !st.cloud, quickPull);
     add("Discordへ送る", false, !st.cloud, quickDiscord);
+    add("メールを送る", false, !st.cloud, quickMail);
   }
   add("WebClass の CSV を取り込む", false, false, function(){ pickWebclassCsv(); }); // 取り込みは保存先に関係なく、この端末の中で完結する
   // 状態の行：止まっている理由 → 直前の自動同期の失敗 → 最終同期 の順に1行で出す

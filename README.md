@@ -227,7 +227,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 
 * **Discord**：対象チャンネルの「連携サービス」→「ウェブフック」で URL を発行し、シークレット `DISCORD_WEBHOOK_URL`（および任意で `APP_URL`）に登録します。
 * **Gmail**：Google Cloud で OAuth クライアント（種類は「デスクトップアプリ」）を作成し、`gmail.send` スコープ（`https://www.googleapis.com/auth/gmail.send`）のみのリフレッシュトークンを取得して `GOOGLE_*` と `MAIL_TO` に登録します（OAuth 同意画面は必ず「本番」にしてください。「テスト」のままだと 7日で失効します）。
-* **動作確認**：設定画面（☰）の「よく使うもの」の「Discordへ送る」または `GET /api/digest`・`GET /api/mail` で文面を確認できます。
+* **動作確認**：設定画面（☰）の「よく使うもの」の「Discordへ送る」または `GET /api/digest`・`GET /api/mail` で文面を確認できます。「よく使うもの」の「メールを送る」からは、締切のメールを今すぐ自分宛てに送れます。
 
 ### Step 4：アプリ内の初期設定
 
