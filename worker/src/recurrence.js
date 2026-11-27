@@ -1,4 +1,4 @@
-// 繰り返しの日付計算（アプリの app.js の nextOccurrence と同じ規則）。
+// 繰り返しの日付計算（アプリの app-calc.js の nextOccurrence と同じ規則）。
 import { DAY, jstParts, fromJst, daysInMonth } from './time.js';
 
 /**

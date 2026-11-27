@@ -9,7 +9,7 @@
 import { alt, clean, count, ep, nextOcc, parsable, uriEncode } from './digest.js';
 import { cmpStr, dateStr, diffDays, fromJst, isObj, jstDow, jstParts } from './time.js';
 
-// 負荷予報で ⚠️ を付ける件数（1週間の合計 / 1カテゴリ）。app.js の LOAD_WARN / CAT_WARN と同じ。変えるときは両方そろえる
+// 負荷予報で ⚠️ を付ける件数（1週間の合計 / 1カテゴリ）。app-calendar.js の LOAD_WARN / CAT_WARN と同じ。変えるときは両方そろえる
 export const LOAD_WARN = 6;
 export const CAT_WARN = 3;
 // 月初めに支出をまとめるカテゴリ。メモの「¥1,980」「1980円」を集計する
