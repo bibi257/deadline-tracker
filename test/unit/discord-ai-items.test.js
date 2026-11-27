@@ -8,7 +8,7 @@ import { loadAppFunctions } from '../support/appFns.js';
 import { newOnly } from '../../worker/src/discord-import.js';
 
 const calcCtx = vm.createContext({});
-vm.runInContext(readFileSync(new URL('../../app-calc.js', import.meta.url), 'utf8'), calcCtx);
+vm.runInContext(readFileSync(new URL('../../js/app-calc.js', import.meta.url), 'utf8'), calcCtx);
 const { dcCleanDropped, dcDropAdd, dcDropUndo, DC_DROPPED_MAX } = calcCtx.DTCalc;
 
 const AI = { id: 'dc1', title: '架空の提出', due: '2026-12-01T14:59:00.000Z', allDay: true, src: 'discord-ai', unverified: true, dmid: '1000000000000000001', ev: '12/1 までに提出', conf: 'low', aiNote: '「月初」とだけある', sender: '架空さん', srv: '架空サーバー', memo: '根拠：12/1 までに提出' };

@@ -91,7 +91,7 @@ function checkForUpdate(){
   // index.html・app.js・styles.css を見る（スタンプの更新を忘れて app.js や styles.css だけ変えた場合も、長さの違いで気づける）
   var fresh=function(url){ return fetch(url+"?_="+Date.now(),{cache:"no-store"}).then(function(res){ return res.ok?res.text():null; }); };
   var path=function(f){ return new URL(f,location.href).pathname; };
-  Promise.all([fresh(location.pathname), fresh(path("app.js")), fresh(path("styles.css"))])
+  Promise.all([fresh(location.pathname), fresh(path("js/app.js")), fresh(path("css/styles.css"))])
     .then(function(r){
       var html=r[0], js=r[1], css=r[2];
       if(!html || js===null || css===null) return;

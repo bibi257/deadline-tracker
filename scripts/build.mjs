@@ -10,8 +10,10 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const out = `${root}web/`;
 
 // 画面のスクリプト（index.html で読む順。theme-boot.js は <head> で別に読む）。ファイルの一覧はここだけで持つ
-export const APP_SCRIPTS = ['app-calc.js', 'webclass-import.js', 'app-store.js', 'app-ics.js', 'app-view.js', 'app-items.js', 'app-list.js', 'app-calendar.js', 'app-sync.js', 'app-settings.js', 'app-webclass.js', 'app-dialog.js', 'app-fx.js', 'app.js'];
-const files = ['index.html', 'privacy.html', 'privacy.css', ...APP_SCRIPTS, 'theme-boot.js', 'styles.css', 'service-worker.js', 'manifest.webmanifest'];
+export const APP_SCRIPTS = ['js/app-calc.js', 'js/webclass-import.js', 'js/app-store.js', 'js/app-ics.js', 'js/app-view.js', 'js/app-items.js', 'js/app-list.js', 'js/app-calendar.js', 'js/app-sync.js', 'js/app-settings.js', 'js/app-webclass.js', 'js/app-dialog.js', 'js/app-fx.js', 'js/app.js'];
+// 画面のファイル（root に置くもの）と、フォルダごと写すもの（js/ は画面のスクリプト全部、css/ は styles.css と privacy.css）
+const files = ['index.html', 'privacy.html', 'service-worker.js', 'manifest.webmanifest'];
+const dirs = ['js', 'css'];
 
 /** 内容から決まる短い版番号（SHA-256 の先頭10文字）。同じ内容なら、いつビルドしても同じ値になる */
 export function hash10(...texts) {
@@ -20,7 +22,7 @@ export function hash10(...texts) {
   return h.digest('hex').slice(0, 10);
 }
 
-const STAMP_SOURCES = ['index.html', ...APP_SCRIPTS, 'theme-boot.js', 'styles.css', 'service-worker.js'];
+const STAMP_SOURCES = ['index.html', ...APP_SCRIPTS, 'js/theme-boot.js', 'css/styles.css', 'service-worker.js'];
 
 /**
  * 画面に出す版の日時（JST の "YYYY-MM-DD HH:MM"）。画面のファイルを最後に変えたコミットの日時なので、ファイルを変えない
@@ -46,7 +48,7 @@ function replaceOnce(text, re, replacement, what) {
 /**
  * Worker から配信する index.html の版番号を、内容のハッシュに書き換える。
  *   <script src="ファイル?v=…"> → scripts の各ファイルの内容のハッシュ（APP_SCRIPTS の全部。1つでも見つからなければ失敗する）
- *   styles.css?v=…              → 内容のハッシュ（css）
+ *   css/styles.css?v=…          → 内容のハッシュ（css）
  *   build-stamp                 → 「版の日時 [全体のハッシュ] 元の説明」。元の先頭の手書きの日時は外す。
  *                                 版の日時はビルドした時刻ではなく、画面のファイルを最後に変えたコミットの日時（versionDate）。
  *                                 ファイルを変えないデプロイで値が変わると、全端末が「新しい版が見つかりました」と読み直してしまうため
@@ -58,7 +60,7 @@ export function versionIndexHtml(html, { scripts, css, all, date }) {
     const name = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     out = replaceOnce(out, new RegExp(`(<script src="${name}\\?v=)[^"]*("><\\/script>)`), `$1${hash}$2`, `index.html の ${file}?v=`);
   }
-  out = replaceOnce(out, /(<link rel="stylesheet" href="styles\.css\?v=)[^"]*(">)/, `$1${css}$2`, 'index.html の styles.css?v=');
+  out = replaceOnce(out, /(<link rel="stylesheet" href="css\/styles\.css\?v=)[^"]*(">)/, `$1${css}$2`, 'index.html の css/styles.css?v=');
   return replaceOnce(out, /(<meta name="build-stamp" content=")([^"]*)(")/, (_, a, stamp, c) => {
     // 元の先頭の手書きの日時は外す。ルートの印 `dev` は説明ではないので、web/ には残さない
     const note = stamp === 'dev' ? '' : stamp.replace(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*/, '').trim();
@@ -91,14 +93,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
   for (const f of files) await cp(`${root}${f}`, `${out}${f}`);
+  for (const d of dirs) await cp(`${root}${d}`, `${out}${d}`, { recursive: true });
   await cp(`${root}assets`, `${out}assets`, { recursive: true });
+  // 移行用。2026年12月中旬に削除予定：開きっぱなしの古い画面は、移す前の /app.js と /styles.css を取りに行く。
+  // ここに写しが無いと 404 になり、古い画面は更新を検知できない。写しは web/ だけに出し、ルートには置かない
+  await cp(`${root}js/app.js`, `${out}app.js`);
+  await cp(`${root}css/styles.css`, `${out}styles.css`);
   const text = (f) => readFile(`${root}${f}`, 'utf8');
-  const [index, css, sw, boot, ...scriptTexts] = await Promise.all(['index.html', 'styles.css', 'service-worker.js', 'theme-boot.js', ...APP_SCRIPTS].map(text));
+  const [index, css, sw, boot, ...scriptTexts] = await Promise.all(['index.html', 'css/styles.css', 'service-worker.js', 'js/theme-boot.js', ...APP_SCRIPTS].map(text));
   // ルートのファイルは `dev` のまま（手で版番号を更新しない）。web/ には、内容のハッシュと日時を自動で入れる
   const all = hash10(index, css, sw, boot, ...scriptTexts);
   const scripts = Object.fromEntries(APP_SCRIPTS.map((f, i) => [f, hash10(scriptTexts[i])]));
   await writeFile(`${out}index.html`, versionIndexHtml(index, { scripts, css: hash10(css), all, date: versionDate(root) }));
   await writeFile(`${out}service-worker.js`, versionServiceWorker(sw, all));
   await writeFile(`${out}_headers`, buildHeaders(index));
-  console.log(`web/ に ${files.length} ファイルと assets/、_headers をそろえました（版 ${all}）`);
+  console.log(`web/ に ${files.length} ファイルと js/・css/・assets/、_headers をそろえました（版 ${all}）`);
 }

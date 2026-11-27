@@ -4,16 +4,19 @@
 
 ## 1. 構成
 
-- 画面: HTML 1枚 + 画面のスクリプト（`app-*.js` と `app.js`）+ `styles.css`。フレームワークなし・ビルドなし（ES5 風の素の JavaScript）。ルートに置く
-- 画面に依存しない処理は、まとまりごとの別ファイル（`app-calc.js`＝日付・繰り返し・アイコン画像、`webclass-import.js`＝WebClass の CSV）に置く。どれも1つの名前だけを外に出す即時関数で、`db`・`store`・`document` に触れない
-- `app-*.js`（`app-store.js`・`app-view.js` など、機能ごと）は、`app.js` から分けたもの。画面と `db` に触れ、即時関数で包まず、先頭に `"use strict";` を書く。名前はファイルどうしで共有するので、ファイルの先頭で実行する文は、読み込み順で前のファイルの名前しか使えない。読み込み順は `scripts/build.mjs` の `APP_SCRIPTS`（`index.html` と同じ順）。新しく足すときは、`index.html`（script）・`service-worker.js`（CORE_FILES）・`APP_SCRIPTS` の3か所を書く。`test/unit/app-files.test.js` が食い違いと、名前の重なり（後のファイルが黙って上書きする）を見つける
+- 画面: ルートの HTML 1枚（`index.html`）+ 画面のスクリプト（`js/` の `app-*.js` と `app.js`、`js/theme-boot.js`）+ スタイル（`css/styles.css`、プライバシーポリシー用に `css/privacy.css`）。フレームワークなし・ビルドなし（ES5 風の素の JavaScript）。JS は `js/`、CSS は `css/` に置く。`service-worker.js` だけはルートに置く（スコープの都合。理由は同ファイルの先頭に書いてある）
+- 画面に依存しない処理は、まとまりごとの別ファイル（`js/app-calc.js`＝日付・繰り返し・アイコン画像、`js/webclass-import.js`＝WebClass の CSV）に置く。どれも1つの名前だけを外に出す即時関数で、`db`・`store`・`document` に触れない
+- `js/app-*.js`（`js/app-store.js`・`js/app-view.js` など、機能ごと）は、`js/app.js` から分けたもの。画面と `db` に触れ、即時関数で包まず、先頭に `"use strict";` を書く。名前はファイルどうしで共有するので、ファイルの先頭で実行する文は、読み込み順で前のファイルの名前しか使えない。読み込み順は `scripts/build.mjs` の `APP_SCRIPTS`（`js/…` のパスで書く。`index.html` と同じ順）。新しく足すときは、`js/` に置いたうえで、`index.html`（script）・`service-worker.js`（CORE_FILES）・`APP_SCRIPTS` の3か所を書く。`test/unit/app-files.test.js` が食い違いと、名前の重なり（後のファイルが黙って上書きする）を見つける。`js/` の中身が `APP_SCRIPTS` と `theme-boot.js` の集合と一致することも確かめる
 - 保管 API: Cloudflare Worker + D1（`worker/src/index.js`）。設定はルートの `wrangler.jsonc`。利用者は自分1人
 - 配信: Cloudflare の Workers Builds が `main` から自動デプロイする（PR では「Workers Builds」のチェックが走る）。`web/` は `scripts/build.mjs` が作る生成物でコミットしない
 - Cloudflare への移行は完了（2026-11-04）。経緯は `docs/cloudflare-migration.md`。旧環境（GitHub Pages・`deadline-data`）は終了していて、守る必要はない
-- ルートの `index.html` の各スクリプトの `?v=`・`styles.css?v=`・`build-stamp`、`service-worker.js` の `CACHE_NAME` は `dev` のまま手で更新しない。`web/` はビルド（`scripts/build.mjs`）が内容のハッシュと日時に書き換える
+- ルートの `index.html` の各スクリプトの `?v=`・`css/styles.css?v=`・`build-stamp`、`service-worker.js` の `CACHE_NAME` は `dev` のまま手で更新しない。`web/` はビルド（`scripts/build.mjs`）が内容のハッシュと日時に書き換える
+- 移行用（2026年12月中旬に削除予定）: `web/app.js` と `web/styles.css` は、移す前の場所を取りに来る古い画面のための写し。ルートには置かない。`scripts/build.mjs` と `test/unit/build.test.js` の該当箇所を、削除のときに一緒に消す。消す前に、使っているすべての端末で一度は新しい版を開いておくこと（開かれなかった古い画面は、二度と更新に気づけなくなる）
 
 ```
 worker/src/   API（認証・データの保存・世代バックアップ）
+js/           画面のスクリプト（app-*.js・app.js・theme-boot.js など）
+css/          画面のスタイル（styles.css・privacy.css）
 scripts/      build.mjs（画面のファイルを web/ にそろえる）
 test/unit/    単体テスト（node --test）
 test/support/ テスト用の D1 互換シム（node:sqlite）

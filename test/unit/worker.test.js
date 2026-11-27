@@ -508,7 +508,7 @@ test('削除した取り込みの記録（dcDropped）: 数字だけの文字列
   }
   // 上限と形は、アプリ（app-calc.js の dcCleanDropped）と同じ。アプリが整えた記録をちょうど上限まで受け付け、1件多いと拒む
   const ctx = vm.createContext({});
-  vm.runInContext(readFileSync(new URL('../../app-calc.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(readFileSync(new URL('../../js/app-calc.js', import.meta.url), 'utf8'), ctx);
   const { DC_DROPPED_MAX, dcCleanDropped } = ctx.DTCalc;
   const longest = '9'.repeat(25);
   const atMax = [...dcCleanDropped([longest, ...Array.from({ length: DC_DROPPED_MAX - 1 }, (_, i) => String(i))])];

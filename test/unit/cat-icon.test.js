@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const ctx = vm.createContext({});
-vm.runInContext(readFileSync(new URL('../../app-calc.js', import.meta.url), 'utf8'), ctx);
+vm.runInContext(readFileSync(new URL('../../js/app-calc.js', import.meta.url), 'utf8'), ctx);
 const { isIconData, cleanCatIcons, iconCropRect, encodeIcon, ICON_MAX_CHARS, ICON_PX } = ctx.DTCalc;
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const webp = (n) => `data:image/webp;base64,${'A'.repeat(n)}`;

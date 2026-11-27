@@ -113,7 +113,7 @@ test('再読み込み保留がない場合も、遅延取り込みを続ける',
 });
 
 test('visibilitychange と更新間隔のトリガーはいずれも呼び出し可能な保留処理を含む', () => {
-  const source = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../../js/app.js', import.meta.url), 'utf8');
   assert.match(source, /document\.addEventListener\("visibilitychange",function\(\)\{\s*runDeferredRefresh\(\);/);
   assert.match(source, /setInterval\(function\(\)\{ checkForUpdate\(\); runDeferredRefresh\(\); \}, 10\*60000\)/);
 });
@@ -121,7 +121,7 @@ test('visibilitychange と更新間隔のトリガーはいずれも呼び出し
 test('更新検知中に編集が始まったら1200ms後に保留し、新版ごとに案内する', async () => {
   const stamps = new Map([
     ['/', '<meta name="build-stamp" content="one">'],
-    ['/app.js', 'js-one'], ['/styles.css', 'css-one'],
+    ['/js/app.js', 'js-one'], ['/css/styles.css', 'css-one'],
   ]);
   const events = [], t = timers(), busy = { value: false };
   const app = loadAppFunctions(['checkForUpdate'], {

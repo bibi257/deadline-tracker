@@ -4,21 +4,26 @@
 // 名前が window の既存の名前（location・name など）とぶつかって、ブラウザの機能を壊す。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { APP_SCRIPTS } from '../../scripts/build.mjs';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 // 分けたファイル：app-*.js のうち app-calc.js（即時関数で DTCalc だけを出す）を除き、app.js を含める
-const SPLIT = APP_SCRIPTS.filter((f) => (f.startsWith('app-') && f !== 'app-calc.js') || f === 'app.js');
+const SPLIT = APP_SCRIPTS.filter((f) => (f.startsWith('js/app-') && f !== 'js/app-calc.js') || f === 'js/app.js');
 
 test('index.html の script の並びは、theme-boot.js を除いて APP_SCRIPTS と同じ（?v= の有無を問わず全部拾う。読み込み順が一覧と食い違わない）', () => {
   const html = read('index.html').replace(/<!--[\s\S]*?-->/g, ''); // コメントの中の書き方の例（<script> など）は数えない
   const tags = [...html.matchAll(/<script src="([^"?]+)(?:\?v=[^"]*)?"><\/script>/g)].map((m) => m[1]);
   // 上の形に合わない script（属性の追加・インライン）があれば数が合わない
   assert.equal((html.match(/<script\b/g) || []).length, tags.length, 'この形に合わない <script> がある（属性つき・インラインなど）');
-  assert.ok(tags.includes('theme-boot.js'), 'theme-boot.js が index.html に無い');
-  assert.deepEqual(tags.filter((f) => f !== 'theme-boot.js'), APP_SCRIPTS);
+  assert.ok(tags.includes('js/theme-boot.js'), 'theme-boot.js が index.html に無い');
+  assert.deepEqual(tags.filter((f) => f !== 'js/theme-boot.js'), APP_SCRIPTS);
+});
+
+test('js/ の中身は、APP_SCRIPTS と theme-boot.js のちょうど同じ集合（足し忘れも、余計なファイルが Worker から配信されるのも防ぐ）', () => {
+  const listed = readdirSync(new URL('../../js/', import.meta.url)).map((f) => `js/${f}`).sort();
+  assert.deepEqual(listed, ['js/theme-boot.js', ...APP_SCRIPTS].sort());
 });
 
 test('service-worker.js の CORE_FILES に、画面のスクリプトがすべて入っている（オフラインで開けるように）', () => {
@@ -146,7 +151,7 @@ function makeSandbox() {
 
 test('theme-boot.js と分けたファイルを読み込み順に vm で実行しても例外が出ない（前のファイルの名前の使い忘れ・let/const の再宣言を検出する）', () => {
   const ctx = makeSandbox();
-  for (const f of ['theme-boot.js', ...APP_SCRIPTS]) {
+  for (const f of ['js/theme-boot.js', ...APP_SCRIPTS]) {
     try {
       new vm.Script(read(f), { filename: f }).runInContext(ctx);
     } catch (e) {
@@ -158,7 +163,7 @@ test('theme-boot.js と分けたファイルを読み込み順に vm で実行�
 test('theme-boot.js・app-calc.js・webclass-import.js が出す名前（THEMES・DTCalc・DTWebClass など）は、分けたファイルの宣言とぶつからない', () => {
   // theme-boot.js は即時関数の中で root.X = … として出すので、宣言の読み取りでは拾えない。出す名前は一覧で持つ
   const EXPORTED = ['THEMES', 'THEME_NAMES', 'resolveTheme', 'readSavedTheme', 'saveTheme', 'bootTheme', 'themePrefersDark', 'DTCalc', 'DTWebClass'];
-  const EXPORTED_FROM = { THEMES: 'theme-boot.js', THEME_NAMES: 'theme-boot.js', resolveTheme: 'theme-boot.js', readSavedTheme: 'theme-boot.js', saveTheme: 'theme-boot.js', bootTheme: 'theme-boot.js', themePrefersDark: 'theme-boot.js', DTCalc: 'app-calc.js', DTWebClass: 'webclass-import.js' };
+  const EXPORTED_FROM = { THEMES: 'js/theme-boot.js', THEME_NAMES: 'js/theme-boot.js', resolveTheme: 'js/theme-boot.js', readSavedTheme: 'js/theme-boot.js', saveTheme: 'js/theme-boot.js', bootTheme: 'js/theme-boot.js', themePrefersDark: 'js/theme-boot.js', DTCalc: 'js/app-calc.js', DTWebClass: 'js/webclass-import.js' };
   // 一覧が実際の出し方と合っているか（出している行が無くなったら、このテストを直す）
   for (const name of EXPORTED) assert.match(read(EXPORTED_FROM[name]), new RegExp(`root\\.${name}\\s*=`), `${EXPORTED_FROM[name]} に root.${name} = の出し方が無い`);
   const declared = new Map();
