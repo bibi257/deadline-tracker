@@ -86,6 +86,65 @@ test('sendDigest: 通信そのものが失敗したら、通信状況を確か�
   assert.equal(status.textContent, '送信に失敗しました。通信状況を確認してください。');
 });
 
+// ---- sendMail：Worker の /api/mail（target=auto）に POST し、結果を statusEl に書く ----
+function mailCtx(respond) {
+  const toasts = [];
+  const seen = [];
+  const ctx = loadAppFunctions(['sendMail', 'syncHint'], {
+    location: { origin: ORIGIN },
+    toast: (m) => toasts.push(m),
+    fetch: async (url, opts) => { seen.push({ url, opts }); return respond(); },
+    Response,
+  });
+  return { ctx, toasts, seen };
+}
+
+test('sendMail: 成功したら件名つきで「送信しました」と書き、トーストを出す。送信先は /api/mail?target=auto（POST）', async () => {
+  const { ctx, toasts, seen } = mailCtx(() => new Response(JSON.stringify({ ok: true, subject: '締切（今日）3件' }), { status: 200 }));
+  const status = { textContent: '' };
+  await ctx.sendMail({ headers: { Authorization: 'Bearer k' } }, status);
+  assert.equal(seen[0].url, `${ORIGIN}/api/mail?target=auto`);
+  assert.equal(seen[0].opts.method, 'POST');
+  assert.equal(seen[0].opts.headers.Authorization, 'Bearer k');
+  assert.equal(status.textContent, '送信しました：締切（今日）3件');
+  assert.deepEqual(toasts, ['メールを送信しました']);
+});
+
+test('sendMail: 送信中は「Cloudflareから送信しています…」と書く', async () => {
+  let during = '';
+  const status = { textContent: '' };
+  const ctx = loadAppFunctions(['sendMail', 'syncHint'], {
+    location: { origin: ORIGIN },
+    toast: () => {},
+    fetch: async () => { during = status.textContent; return new Response(JSON.stringify({ ok: true, subject: 's' }), { status: 200 }); },
+    Response,
+  });
+  await ctx.sendMail({ headers: {} }, status);
+  assert.equal(during, 'Cloudflareから送信しています…');
+});
+
+test('sendMail: 失敗したらエラー文と助言を書き、トーストは出さない', async () => {
+  const { ctx, toasts } = mailCtx(() => new Response(JSON.stringify({ ok: false, error: 'アクセスキーが違います' }), { status: 401 }));
+  const status = { textContent: '' };
+  await ctx.sendMail({ headers: {} }, status);
+  assert.equal(status.textContent, '送信に失敗しました：アクセスキーが違います　→ 設定のアクセスキーが正しいか確認してください。');
+  assert.deepEqual(toasts, []);
+});
+
+test('sendMail: 締切がまだ無いなど、Worker が 400 を返したら、そのエラー文を書く', async () => {
+  const { ctx } = mailCtx(() => new Response(JSON.stringify({ ok: false, error: 'Gmail の設定が未設定か、締切データがまだありません' }), { status: 400 }));
+  const status = { textContent: '' };
+  await ctx.sendMail({ headers: {} }, status);
+  assert.equal(status.textContent, '送信に失敗しました：Gmail の設定が未設定か、締切データがまだありません');
+});
+
+test('sendMail: 通信そのものが失敗したら、通信状況を確かめるよう書く（例外にしない）', async () => {
+  const { ctx } = mailCtx(() => { throw new Error('offline'); });
+  const status = { textContent: '' };
+  await ctx.sendMail({ headers: {} }, status); // 解決する
+  assert.equal(status.textContent, '送信に失敗しました。通信状況を確認してください。');
+});
+
 // ---- quickState：欄の状態（純粋な関数） ----
 const stateOf = (cf, hasKey, authStopped) => {
   const { quickState } = loadAppFunctions(['quickState']);
@@ -160,12 +219,12 @@ test('settingsAccordion: sec-flat の節は開け閉めの見出しにしない�
 });
 
 // ---- 置き場所・節の並び（画面の組み立ては DOM が無いと動かせないので、ソースの並びで確かめる） ----
-test('よく使うものの欄は、設定画面の先頭（目次とグループより前）に置き、4つのボタンの文言を持つ', () => {
+test('よく使うものの欄は、設定画面の先頭（目次とグループより前）に置き、5つのボタンの文言を持つ', () => {
   const src = appSourceAll();
   const at = src.indexOf('main.appendChild(quickActionsPanel());');
   assert.ok(at > 0, 'renderSettings の先頭で欄を置く');
   assert.ok(at < src.indexOf('settingsAssemble(groups);'), '目次・グループより前');
-  for (const label of ['Cloudflareに同期', 'Cloudflareから読み込む', 'Discordへ送る', 'WebClass の CSV を取り込む']) {
+  for (const label of ['Cloudflareに同期', 'Cloudflareから読み込む', 'Discordへ送る', 'メールを送る', 'WebClass の CSV を取り込む']) {
     assert.ok(src.includes(`"${label}"`), `ボタン「${label}」`);
   }
 });

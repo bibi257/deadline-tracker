@@ -477,6 +477,20 @@ function sendDigest(cfg,statusEl){
     .catch(function(){ statusEl.textContent="送信に失敗しました。通信状況を確認してください。"; });
 }
 
+/* Worker から、締切のメール（定時の予定メールと同じ文面）を今すぐ自分宛てに送る（target=auto：15時以降は翌日分、それ以外は当日分）。結果は statusEl に書く。Promise を返す */
+function sendMail(cfg,statusEl){
+  statusEl.textContent="Cloudflareから送信しています…";
+  return fetch(location.origin+"/api/mail?target=auto",{method:"POST", headers:cfg.headers})
+    .then(function(res){
+      return res.json().catch(function(){ return {}; }).then(function(j){
+        if(res.ok && j.ok){ statusEl.textContent="送信しました："+j.subject; toast("メールを送信しました"); return; }
+        var m=j.error||("HTTP "+res.status), hint=syncHint(m);
+        statusEl.textContent="送信に失敗しました："+m+(hint?"　→ "+hint:"");
+      });
+    })
+    .catch(function(){ statusEl.textContent="送信に失敗しました。通信状況を確認してください。"; });
+}
+
 /* Cloudflare のデータを読み込んで、この端末のデータを置き換える */
 function pullFromCloud(g,s5){
   var statusEl=s5.querySelector("#syncStatus");
