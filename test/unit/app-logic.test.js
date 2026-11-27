@@ -1,13 +1,12 @@
 // app.js の日付・繰り返し・入力解析・完了の計算（残り日数・EXP・.ics）。コードは変えず、境目のケースを表にして確かめる。
 // 画面まわりに依存しない関数だけを test/support/appFns.js で取り出して、「今」を固定した vm の中で動かす。
 // 月末・うるう年・取りやめた回・回数指定は、間違えやすい境目。Worker の .ics（buildIcs）とのずれも、ここで気づけるようにする。
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildIcs } from '../../worker/src/ics.js';
 import { parseNow } from '../../worker/src/time.js';
-import { extractFunction, extractVar, loadAppFunctions } from '../support/appFns.js';
+import { appSourceAll, extractFunction, extractVar, loadAppFunctions } from '../support/appFns.js';
 
 process.env.TZ = 'Asia/Tokyo'; // app.js は端末の時刻（ローカル）で計算する。日本時間に固定する
 
@@ -1149,7 +1148,7 @@ function sfxWorld(sound = 'on', { motion = 'techo', hour = 12, store, nightQuiet
     SFX: { done: [[523.25, 0, .8], [659.25, .12, .9]] }, // 音の表は複数行の定義なので、テスト用の小さな表を渡す
   });
   // 複数行で書いてある音の値（手帳風の「ぺたっ」「どん」）は、app.js のソースからそのまま取り出して読み込む
-  const appSrc = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
+  const appSrc = appSourceAll();
   for (const name of ['SEAL_PARAMS', 'DON_PARAMS']) vm.runInContext(new RegExp(`\\nvar ${name}=\\{[\\s\\S]*?\\n\\};`).exec(appSrc)[0], ctx);
   return { ctx, log };
 }
@@ -1196,7 +1195,7 @@ test('opts.delay で、鳴らす時刻を遅らせられる', () => {
 });
 
 test('ボタンの共通の音は、専用の音がある操作（data-sfx="own"）と、タブでは鳴らさない', () => {
-  const src = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
+  const src = appSourceAll();
   assert.match(src, /t\.closest\('\[inert\], \.tab, \[data-sfx="own"\]'\)/, '共通の音の除外に data-sfx="own" がある');
   assert.match(src, /label==="完了にする"\|\|label==="削除"\|\|\(techoStyle\(\) && \["今日の一手にする","明日の一手にする","明日に延期","この回は休み"\]\.indexOf\(label\)>=0\)\) b\.setAttribute\("data-sfx","own"\)/, '完了・削除（と、手帳風のときの一手・延期・休み）のボタンに印が付く');
   assert.match(src, /dlgSave\.setAttribute\("data-sfx","own"\)/, '新しく登録する保存ボタンに印が付く');
@@ -1412,7 +1411,7 @@ test('完了の回数：その日の手動の完了を端末内で数え、日�
 });
 
 test('夜の静音は既定でオフ：夜（23時）でも、手帳風の音は昼と同じに鳴る', () => {
-  const src = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
+  const src = appSourceAll();
   assert.match(src, /\nvar NIGHT_QUIET=false;/, '既定はオフ');
   const w = sfxWorld('on', { hour: 23 });
   ['seal', 'knock', 'pencil', 'tick', 'pita', 'turn', 'ton', 'crumple', 'unfold'].forEach((k) => w.ctx.playSfx(k));

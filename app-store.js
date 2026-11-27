@@ -1,0 +1,300 @@
+// 締切トラッカーの画面（app.js から分けたもの）：保存領域・秘密の保存・db・保存と取り込みの検査。即時関数で包まず、名前は全ファイルで共有する。
+// 読み込み順は scripts/build.mjs の APP_SCRIPTS（index.html と同じ）。ファイルの先頭で実行する文は、読み込み順で前のファイルの名前しか使えない。
+"use strict";
+
+
+/* 画面に依存しない計算は app-calc.js（index.html で先に読む）。今までどおりの名前で受け取る */
+var pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth,
+    WC=DTWebClass,
+    ICON_PX=DTCalc.ICON_PX, isIconData=DTCalc.isIconData, cleanCatIcons=DTCalc.cleanCatIcons, iconCropRect=DTCalc.iconCropRect, encodeIcon=DTCalc.encodeIcon,
+    dcCleanDropped=DTCalc.dcCleanDropped, dcDropAdd=DTCalc.dcDropAdd, dcDropUndo=DTCalc.dcDropUndo;
+
+/* ========== 保存領域（localStorage が使えない環境ではメモリに退避） ========== */
+var KEY="deadline-tracker-v1";
+var mem={}, hasLS=false;
+try{ localStorage.setItem("__t","1"); localStorage.removeItem("__t"); hasLS=true; }catch(e){ hasLS=false; }
+var store={
+  get:function(k){ return hasLS?localStorage.getItem(k):(k in mem?mem[k]:null); },
+  set:function(k,v){ if(hasLS){try{localStorage.setItem(k,v);}catch(e){toast("保存できませんでした（空き容量を確認してください）");}} else {mem[k]=v;} }
+};
+
+/* ========== 秘密の保存（Cloudflare のアクセスキー） ==========
+   localStorage に平文では置かない。この端末のブラウザに「取り出せない鍵」（WebCrypto・extractable:false）を作って
+   IndexedDB に置き、AES-GCM で暗号化した文字列（enc1:...）だけを localStorage に保存する。
+   守れるもの：localStorage の中身だけが漏れた場合（端末のバックアップ・画面の写り込み・保存領域の抜き出しなど）。
+   守れないもの：このページで動くスクリプト自体が乗っ取られた場合（鍵を使って復号できてしまう。そちらはCSPで防ぐ）。
+   暗号化できない環境（IndexedDB/WebCrypto が使えない）では、平文で残さず「保存しない」ことにする。 */
+var _secretCache={};   // 復号済みの値（このページを開いている間だけ。画面を閉じる直前の自動同期が間に合うように）
+function _b64(buf){ var a=new Uint8Array(buf), s=""; for(var i=0;i<a.length;i++) s+=String.fromCharCode(a[i]); return btoa(s); }
+function _unb64(str){ var s=atob(str), a=new Uint8Array(s.length); for(var i=0;i<s.length;i++) a[i]=s.charCodeAt(i); return a; }
+function _secretKey(){
+  if(!(window.crypto&&crypto.subtle&&window.indexedDB)) return Promise.resolve(null);
+  return new Promise(function(resolve){
+    var req;
+    try{ req=indexedDB.open("deadline-secret",1); }catch(e){ resolve(null); return; }
+    req.onupgradeneeded=function(){ req.result.createObjectStore("keys"); };
+    req.onerror=function(){ resolve(null); };
+    req.onsuccess=function(){
+      var idb=req.result;
+      var done=function(k){ idb.close(); resolve(k||null); };
+      try{
+        var got=idb.transaction("keys").objectStore("keys").get("k");
+        got.onerror=function(){ done(null); };
+        got.onsuccess=function(){
+          if(got.result) return done(got.result);
+          crypto.subtle.generateKey({name:"AES-GCM",length:256}, false, ["encrypt","decrypt"]).then(function(key){
+            // 別のタブが先に作っていたらそちらを使う（二重に作ると、先に暗号化した値が読めなくなるため）
+            var tx=idb.transaction("keys","readwrite"), os=tx.objectStore("keys"), again=os.get("k"), use=key;
+            again.onsuccess=function(){ if(again.result) use=again.result; else os.put(key,"k"); };
+            tx.oncomplete=function(){ done(use); };
+            tx.onerror=tx.onabort=function(){ done(null); };
+          }).catch(function(){ done(null); });
+        };
+      }catch(e){ done(null); }
+    };
+  });
+}
+/* name の値を暗号化して保存する。保存できたら true、できなければ false（平文では残さない） */
+function secretSet(name, value){
+  if(!value){ secretDel(name); return Promise.resolve(true); }
+  _secretCache[name]=value;
+  if(!hasLS){ store.set(name, value); return Promise.resolve(true); } // 保存領域が無い環境では、もともとメモリにしか残らない
+  return _secretKey().then(function(key){
+    if(!key) throw 0;
+    var iv=crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({name:"AES-GCM",iv:iv}, key, new TextEncoder().encode(value)).then(function(ct){
+      store.set(name, "enc1:"+_b64(iv)+":"+_b64(ct));
+      return true;
+    });
+  }).catch(function(){
+    // 鍵を取れなかっただけで、すでに暗号化して保存してある値まで消さない（平文で残っている値だけを消す）
+    try{ var old=localStorage.getItem(name); if(old&&old.indexOf("enc1:")!==0) localStorage.removeItem(name); }catch(e){}
+    return false;
+  });
+}
+function secretDel(name){
+  delete _secretCache[name];
+  if(hasLS){ try{ localStorage.removeItem(name); }catch(e){} } else { delete mem[name]; }
+}
+/* 旧環境（GitHub 同期・Discord の直接送信）で、この端末に保存した設定を消す。
+   トークンや Webhook URL を端末に残さないため。起動のたびに呼んでよい（無ければ何もしない） */
+function forgetLegacySettings(){
+  ["gh-token","dc-hook","gh-sync","gh-public-acked"].forEach(function(k){ secretDel(k); });
+  if(db.settings && db.settings.autoNotify!==undefined){ delete db.settings.autoNotify; saveRaw(); }
+}
+/* 保存してある値を返す（無ければ ""）。以前の版が平文で保存した値はそのまま使い、暗号化し直す */
+function secretGet(name){
+  if(_secretCache[name]) return Promise.resolve(_secretCache[name]);
+  var raw=store.get(name);
+  if(!raw) return Promise.resolve("");
+  if(raw.indexOf("enc1:")!==0){
+    _secretCache[name]=raw;
+    if(hasLS) secretSet(name, raw).then(function(ok){ // 暗号化できればその場で置き換える。できなければ平文は残さず消す（今回の起動中は使える）
+      if(!ok) toast("この端末では暗号化して保存できないため、保存してあったアクセスキーを消しました。次回は入力し直してください");
+    });
+    return Promise.resolve(raw);
+  }
+  var parts=raw.split(":");
+  return _secretKey().then(function(key){
+    if(!key) return ""; // 鍵を取れなかった（一時的なエラーかもしれない）。保存してある値は消さずに、今回だけ空として扱う
+    if(parts.length!==3) throw 0;
+    return crypto.subtle.decrypt({name:"AES-GCM",iv:_unb64(parts[1])}, key, _unb64(parts[2])).then(function(buf){
+      var v=new TextDecoder().decode(buf);
+      _secretCache[name]=v;
+      return v;
+    });
+  }).catch(function(){
+    // 鍵が消えている（サイトデータの削除など）と復号できない。読めない値は残さず、入力し直してもらう
+    secretDel(name);
+    return "";
+  });
+}
+
+var db={items:[],templates:[],trash:[],quarantine:[],completions:[],expCarry:0,categories:["仕事","提出物","課題","支払い","プライベート","その他"],catReminders:{},catColors:Object.create(null),catIcons:Object.create(null),wcExcluded:[],dcDropped:[],settings:{dayHour:9},updatedAt:null};
+/* 読めなかった保存データの元の文字列。次に保存して上書きされる前に退避する（writeDb を参照） */
+var _unreadableRaw=null;
+function load(){
+  var raw=store.get(KEY); if(!raw) return;
+  try{
+    var d=JSON.parse(raw);
+    // ここ(自分自身のlocalStorage)は検証しない。既存の表示が急に消えて驚かせないため。
+    // 壊れたデータの検証は、外部由来のCloudflareからの取り込み口(proceedPull / autoPullWith)で行う
+    if(d&&Array.isArray(d.items)){
+      // 型だけは、保存（Worker）の検査に通る形にそろえる（項目は消さない・隔離しない）。変えたときだけ保存し直す（updatedAt は変えない）
+      var typeFixed=false;
+      db.items=d.items.map(function(it){
+        if(!it || typeof it!=="object" || Array.isArray(it)) return it;
+        var f=normalizeItemTypes(it);
+        if(JSON.stringify(f)!==JSON.stringify(it)) typeFixed=true;
+        return f;
+      });
+    }
+    // templates は後から追加した項目。古いデータには無いので空配列で補う
+    if(d&&Array.isArray(d.templates)) db.templates=d.templates;
+    // trash も同様に後から追加した項目
+    if(d&&Array.isArray(d.trash)) db.trash=d.trash;
+    if(d&&Array.isArray(d.quarantine)) db.quarantine=d.quarantine;
+    if(d&&Array.isArray(d.categories)&&d.categories.length) db.categories=d.categories;
+    if(d) db.catReminders=cleanCatReminders(d.catReminders);
+    if(d) db.catColors=cleanCatColors(d.catColors);
+    if(d) db.catIcons=cleanCatIcons(d.catIcons);
+    if(d) db.wcExcluded=WC.wcCleanExcluded(d.wcExcluded);
+    if(d) db.dcDropped=dcCleanDropped(d.dcDropped);
+    if(d&&d.settings) db.settings=Object.assign(db.settings,d.settings);
+    if(d&&d.updatedAt) db.updatedAt=d.updatedAt;
+    if(d) adoptCompletions(d);
+  }catch(e){
+    // 読めなかった元のデータは、次に保存して上書きされる前に退避する（writeDb を参照）
+    _unreadableRaw=raw;
+    toast("保存されていたデータを読めませんでした。次に保存するとき、元のデータを別の場所に残します");
+  }
+  // 以前この端末だけに持っていた経験値(settings.exp)は、同期される記録へ移す
+  if(db.settings.exp){ db.expCarry=(db.expCarry||0)+db.settings.exp; delete db.settings.exp; }
+  // ゴミ箱は、壊れた項目を除いて trashId を補い（古い形式との互換）、30日を過ぎたものと上限(30件)を超えた古いものを整理する
+  db.trash=normalizeTrash(db.trash);
+  var cutoff=Date.now()-30*86400000;
+  db.trash=db.trash.filter(function(t){ return new Date(t.deletedAt).getTime()>=cutoff; });
+  if(db.trash.length>30) db.trash=db.trash.slice(db.trash.length-30);
+  if(typeFixed) writeDb(); // 型を直した項目があれば、保存し直す（updatedAt は変えない）
+  // 「人の未送信の変更」の印が無い端末（この版より前）は、前回同期した時刻との比較で初期値を決める
+  if(store.get("sync-dirty")===null) store.set("sync-dirty", (db.updatedAt && store.get("gh-known-updatedAt")!==db.updatedAt) ? "1" : "0");
+}
+/* 通常の保存（人の操作）。呼ぶたびに「この端末で今変更した」時刻を刻み、「人の未送信の変更あり」の印を立てる */
+var _editSeq=0; // 人の保存の回数（送信中に新しい編集が入ったかを見分ける）
+function save(){ db.updatedAt=new Date().toISOString(); _editSeq++; store.set("sync-dirty","1"); writeDb(); }
+/* 機械の処理（期限切れの自動完了）の保存。同じデータ・同じ時刻からは、どの端末でも同じ結果になるので、
+   「人の未送信の変更」の印は立てない（立てると、他の端末の更新の自動取り込みが止まる）。updatedAt は進める */
+function saveAuto(){ db.updatedAt=new Date().toISOString(); writeDb(); }
+/* 人の操作による、まだ送っていない変更があるか。印が無い（この版より前の）端末は、前回同期した時刻との比較で決める */
+function hasUnsyncedChanges(){
+  var d=store.get("sync-dirty");
+  if(d===null) return !!(db.updatedAt && store.get("gh-known-updatedAt")!==db.updatedAt);
+  return d==="1";
+}
+/* 送信（PUT）か取り込みが成功したときに、印を消す。mark は送る内容を作った時点の _editSeq。
+   送信中に新しい人の編集が入っていたら（_editSeq が進んでいたら）消さない */
+function markClean(mark){ if(mark===undefined || mark===_editSeq) store.set("sync-dirty","0"); }
+/* 保存データを書く。読めなかった元のデータがあれば、上書きする前に別のキーへ退避する */
+function writeDb(){
+  if(_unreadableRaw!==null){
+    // 前に退避したものが残っていれば上書きしない（2回目以降は別のキーに残す）
+    var bk=KEY+"-unreadable";
+    if(store.get(bk)!==null) bk=KEY+"-unreadable-"+Date.now();
+    try{ store.set(bk, _unreadableRaw); }catch(e){}
+    _unreadableRaw=null;
+  }
+  store.set(KEY,JSON.stringify(db));
+}
+/* ゴミ箱の項目を整える。元に戻せない（item が無い）項目は除き、trashId が無い古い形式には振る。
+   読み込み・取り込み・同期の取り込みで使う */
+function normalizeTrash(list){
+  if(!Array.isArray(list)) return [];
+  return list.filter(function(t){ return t && typeof t==="object" && t.item && typeof t.item==="object"; })
+    .map(function(t){
+      if(!t.trashId) t.trashId="tr"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      return t;
+    });
+}
+/* Cloudflareから受け取った内容をそのまま保存するとき用。
+   updatedAtは呼び出し側でリモートの値に合わせてから使うため、ここでは上書きしない */
+function saveRaw(){ writeDb(); }
+
+/* 完了の記録（いつ・締切の何時間前に終えたか・獲得EXP）。data.json に入れて端末間で同期し、
+   週次レビューでまとめる。古い記録は上限を超えたら捨て、そのEXPだけ expCarry に繰り越す */
+var COMPLETION_LIMIT=500;
+function cleanCompletions(arr){
+  var seen={};
+  return (Array.isArray(arr)?arr:[]).filter(function(c){
+    if(!c || typeof c.id!=="string" || isNaN(new Date(c.doneAt).getTime())) return false;
+    if(seen[c.id]) return false; // 同じ id の記録は1件だけ残す（先に出たものを残す）
+    seen[c.id]=1; return true;
+  }).map(function(c){ var x=Object.assign({},c); x.exp=Math.max(0,Number(x.exp)||0); return x; });
+}
+function adoptCompletions(d){
+  if(Array.isArray(d.completions)) db.completions=cleanCompletions(d.completions);
+  if(typeof d.expCarry==="number" && d.expCarry>=0) db.expCarry=d.expCarry;
+}
+/* 外部から受け取ったデータを、存在する入れ物だけ現在の db に反映する */
+function adoptIncoming(d,opts){
+  opts=opts||{};
+  var check=opts.check||sanitizeIncomingItems(Array.isArray(d.items)?d.items:[]);
+  if(Array.isArray(d.items)) db.items=check.kept;
+  if(check.quarantined.length) db.quarantine=db.quarantine.concat(check.quarantined);
+  var meta=sanitizeIncomingMeta(d);
+  if(meta.templates) db.templates=meta.templates;
+  if(Array.isArray(d.trash)) db.trash=normalizeTrash(d.trash);
+  if(meta.categories) db.categories=meta.categories;
+  if(d.catReminders) db.catReminders=cleanCatReminders(d.catReminders);
+  if(d.catColors) db.catColors=cleanCatColors(d.catColors);
+  if(d.catIcons) db.catIcons=cleanCatIcons(d.catIcons);
+  if(d.wcExcluded) db.wcExcluded=WC.wcCleanExcluded(d.wcExcluded);
+  if(d.dcDropped) db.dcDropped=dcCleanDropped(d.dcDropped);
+  adoptCompletions(d);
+  if(opts.settings && d.settings) db.settings=Object.assign(db.settings,d.settings);
+  return check;
+}
+function trimCompletions(){
+  while(db.completions.length>COMPLETION_LIMIT){
+    var c=db.completions.shift();
+    db.expCarry=(db.expCarry||0)+(c.exp||0);
+  }
+}
+function totalExp(){
+  return (db.expCarry||0)+db.completions.reduce(function(a,c){ return a+(c.exp||0); },0);
+}
+
+/* 項目1件の型を、保存（Worker）の検査に通る形にそろえた新しいオブジェクトを返す。隔離はしない（id・title・due は見ない）。
+   取り込み（sanitizeIncomingItems）と、起動時の端末内データ（load）の両方で使う。端末内に古い型の項目が残っていると、
+   Worker が全体の保存を 400 で断り、自動同期が止まるため */
+function normalizeItemTypes(it){
+  var fixed=Object.assign({}, it);
+  if(fixed.memo!==undefined && typeof fixed.memo!=="string") delete fixed.memo; // 文字列でないメモ・カテゴリは、Worker（保存・メール・.ics）が読めないため補正する
+  if(fixed.cat!==undefined && typeof fixed.cat!=="string") fixed.cat="その他";
+  if(fixed.rep!==undefined && typeof fixed.rep!=="string") fixed.rep="none";
+  if(fixed.rep && ["weekly","biweekly","monthly","yearly"].indexOf(fixed.rep)<0) fixed.rep="none";
+  if(fixed.rep && fixed.rep!=="none" && typeof fixed.repCount!=="number") fixed.repCount=0;
+  if(fixed.skip && !Array.isArray(fixed.skip)) delete fixed.skip;
+  // 保存（Worker）の検査と同じ形にそろえる。1件の古い型が残ると、全体の保存が止まるため
+  if(Array.isArray(fixed.skip)) fixed.skip=fixed.skip.filter(function(s){ return typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s); });
+  ["repCount","repDay","seq"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && !(typeof fixed[k]==="number" && isFinite(fixed[k]) && Math.floor(fixed[k])===fixed[k])) delete fixed[k]; });
+  ["allDay","autoComplete","calHide"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && typeof fixed[k]!=="boolean") delete fixed[k]; });
+  if(fixed.pick!==undefined && (typeof fixed.pick!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(fixed.pick))) delete fixed.pick; // 今日の一手の印は "YYYY-MM-DD" だけ
+  if(typeof fixed.done!=="boolean") fixed.done=!!fixed.done;
+  return fixed;
+}
+/* 取り込んだ項目を検証する。取り込み口(load/proceedPull/autoPullWith)でのみ使う。
+   必須(id・title・有効なdue)が壊れている項目は隔離し、それ以外の軽微な不正値は
+   既定値に補正して使い続けられるようにする */
+function sanitizeIncomingItems(rawItems){
+  var kept=[], quarantined=[];
+  (rawItems||[]).forEach(function(it){
+    if(!it || typeof it!=="object"){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"項目の形式が不正", raw:it}); return; }
+    if(typeof it.id!=="string" || !it.id){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"idが無い、または不正", raw:it}); return; }
+    if(typeof it.title!=="string" || !it.title.trim()){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"タイトルが無い、または不正", raw:it}); return; }
+    var due=new Date(it.due);
+    if(typeof it.due!=="string" || isNaN(due.getTime())){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"締切日(due)が不正な日付：「"+it.due+"」", raw:it}); return; }
+    // ここから先は軽微な不正。項目ごと隔離せず、既定値に補正して使う
+    var fixed=normalizeItemTypes(it);
+    // Z の無い日時は、この端末では端末の時刻（JST）として読まれる。Worker も同じ時刻に読めるよう、Z の付いた形で残す
+    fixed.due=due.toISOString();
+    if(fixed.start){
+      var s=new Date(fixed.start);
+      if(typeof fixed.start!=="string" || isNaN(s.getTime())) delete fixed.start; // 開始日が壊れていれば無かったことにする
+      else fixed.start=s.toISOString();
+    }
+    kept.push(fixed);
+  });
+  return {kept:kept, quarantined:quarantined};
+}
+/* 取り込んだテンプレート・カテゴリの形を整える。名前が文字列でないものは捨てる
+   （項目と同じく、壊れた値で候補や表示を崩さないため）。無ければ null を返す */
+function sanitizeIncomingMeta(d){
+  var out={templates:null, categories:null};
+  if(Array.isArray(d.templates)) out.templates=d.templates.filter(function(t){ return t&&typeof t==="object"&&typeof t.name==="string"&&t.name; });
+  if(Array.isArray(d.categories)){
+    var cats=d.categories.filter(function(c){ return typeof c==="string"&&c.trim(); });
+    if(cats.length) out.categories=cats;
+  }
+  return out;
+}
+

@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- 通信先と読み込み元を必要なものだけに絞る（トークン流出・外部スクリプト混入の対策）。
-     script-src に 'unsafe-inline' は付けない：スクリプトはすべて app.js に置く。
-     HTMLにインラインの <script> や onclick="..." などの属性を書くと動かなくなる（イベントは app.js で付ける）。
+     script-src に 'unsafe-inline' は付けない：スクリプトはすべて .js ファイルに置く。
+     HTMLにインラインの <script> や onclick="..." などの属性を書くと動かなくなる（イベントは app-*.js の各ファイルで付ける）。
      CSS は styles.css に置き、<style> 要素は許さない（style-src-elem）。
      style="..." の属性も許さない（style-src-attr 'none'）。HTML に style 属性を書くと効かなくなる。
-     固定の見た目は styles.css のクラスに置き、計算で決まる値（色・幅・位置）は data-st="プロパティ:値;…" で渡す（app.js の applyDyn が、要素ができてから CSSOM で付ける）。
+     固定の見た目は styles.css のクラスに置き、計算で決まる値（色・幅・位置）は data-st="プロパティ:値;…" で渡す（app-view.js の applyDyn が、要素ができてから CSSOM で付ける）。
      'unsafe-inline' は付けない：style-src-elem/attr を知らない古いブラウザでも、style 属性は許されない。
      外部へ通信する機能（フォントなど）を足すときは、ここにも追加すること -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-elem 'self' https://fonts.googleapis.com; style-src-attr 'none'; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
@@ -17,7 +17,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- 版の日時の印（設定タブに表示され、最新版かの判断に使う）。ここは `dev` のまま、手で更新しない。
-     app.js?v=・styles.css?v= も同じ（`dev` のまま）。Worker から配信する web/ は、ビルド（scripts/build.mjs）が、
+     各スクリプトの ?v=・styles.css?v= も同じ（`dev` のまま）。Worker から配信する web/ は、ビルド（scripts/build.mjs）が、
      v を内容のハッシュに、build-stamp を「画面のファイルを最後に変えたコミットの日時 ＋ 全体のハッシュ」に自動で書き換える。
      ルートのファイルを直接開いたときは、`dev` のまま表示される -->
 <meta name="build-stamp" content="dev">
@@ -124,6 +124,17 @@
 
 <script src="app-calc.js?v=dev"></script>
 <script src="webclass-import.js?v=dev"></script>
+<script src="app-store.js?v=dev"></script>
+<script src="app-ics.js?v=dev"></script>
+<script src="app-view.js?v=dev"></script>
+<script src="app-items.js?v=dev"></script>
+<script src="app-list.js?v=dev"></script>
+<script src="app-calendar.js?v=dev"></script>
+<script src="app-sync.js?v=dev"></script>
+<script src="app-settings.js?v=dev"></script>
+<script src="app-webclass.js?v=dev"></script>
+<script src="app-dialog.js?v=dev"></script>
+<script src="app-fx.js?v=dev"></script>
 <script src="app.js?v=dev"></script>
 </body>
 </html>

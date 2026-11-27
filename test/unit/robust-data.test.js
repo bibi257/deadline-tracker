@@ -2,10 +2,9 @@
 // 再発検出: digest の start / mail の memo / ics の UID・改行 / 保存の型検査 / D1 の上限（バイト）/ app.js の取り込み検査
 import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import worker from '../../worker/src/index.js';
 import { createD1 } from '../support/d1Shim.js';
+import { loadAppFunctions } from '../support/appFns.js';
 import { buildDigest } from '../../worker/src/digest.js';
 import { buildFeed } from '../../worker/src/feed.js';
 import { buildIcs } from '../../worker/src/ics.js';
@@ -100,16 +99,10 @@ test('保存 API: 日本語の巨大データはバイト数で測り、D1 の�
   assert.equal((await put({ items: [{ ...base, memo: 'x'.repeat(2_000_000) }] })).status, 413);
 });
 
-// ---- app.js の取り込み検査（ブラウザ用の関数なので、ソースから取り出して実行する） ----
+// ---- 画面のスクリプトの取り込み検査（ブラウザ用の関数なので、ソースから取り出して実行する） ----
 
 function loadSanitize() {
-  const src = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
-  const start = src.indexOf('function normalizeItemTypes'); // sanitizeIncomingItems が使う補正の関数から
-  const end = src.indexOf('/* 取り込んだテンプレート', start);
-  assert.ok(start > 0 && end > start, 'sanitizeIncomingItems が見つからない');
-  const ctx = vm.createContext({ Date, Math, Object, Array });
-  vm.runInContext(src.slice(start, end), ctx);
-  return ctx.sanitizeIncomingItems;
+  return loadAppFunctions(['sanitizeIncomingItems', 'normalizeItemTypes'], { Date, Math, Object, Array }).sanitizeIncomingItems;
 }
 
 test('app.js 取り込み: due が数値などの項目は隔離する（new Date(123) を有効にしない）', () => {

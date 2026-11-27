@@ -346,7 +346,7 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX �
 
 ### 6.4 祝日データの更新
 
-`app.js` 内の `HOLIDAYS` に **2026〜2032 年** の祝日を直書きしています。収録期間を過ぎる前、または法改正・振替休日の変更があった場合は、[holiday_jp](https://github.com/holiday-jp/holiday_jp) の `holidays.yml` を参照して年 1回を目安に更新してください。
+`app-ics.js` 内の `HOLIDAYS` に **2026〜2032 年** の祝日を直書きしています。収録期間を過ぎる前、または法改正・振替休日の変更があった場合は、[holiday_jp](https://github.com/holiday-jp/holiday_jp) の `holidays.yml` を参照して年 1回を目安に更新してください。
 
 ### 6.5 既知の注意点
 
@@ -379,6 +379,7 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX �
 ```text
 deadline-tracker（Public）
 ├── index.html / app.js / styles.css      画面本体（フレームワークなし・CSP 準拠）
+├── app-*.js                              画面のコード（app.js から機能別に分けたもの。読み込み順は scripts/build.mjs の APP_SCRIPTS）
 ├── app-calc.js                           日付・繰り返し・アイコン画像の計算（DTCalc）
 ├── webclass-import.js                    WebClass 成績表 CSV の解析（DTWebClass）
 ├── theme-boot.js                         描画前のテーマ適用（ちらつき防止）

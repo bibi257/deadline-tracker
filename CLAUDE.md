@@ -4,12 +4,13 @@
 
 ## 1. 構成
 
-- 画面: HTML 1枚 + `app.js` + `styles.css`。フレームワークなし・ビルドなし（ES5 風の素の JavaScript）。ルートに置く
+- 画面: HTML 1枚 + 画面のスクリプト（`app-*.js` と `app.js`）+ `styles.css`。フレームワークなし・ビルドなし（ES5 風の素の JavaScript）。ルートに置く
 - 画面に依存しない処理は、まとまりごとの別ファイル（`app-calc.js`＝日付・繰り返し・アイコン画像、`webclass-import.js`＝WebClass の CSV）に置く。どれも1つの名前だけを外に出す即時関数で、`db`・`store`・`document` に触れない
+- `app-*.js`（`app-store.js`・`app-view.js` など、機能ごと）は、`app.js` から分けたもの。画面と `db` に触れ、即時関数で包まず、先頭に `"use strict";` を書く。名前はファイルどうしで共有するので、ファイルの先頭で実行する文は、読み込み順で前のファイルの名前しか使えない。読み込み順は `scripts/build.mjs` の `APP_SCRIPTS`（`index.html` と同じ順）。新しく足すときは、`index.html`（script）・`service-worker.js`（CORE_FILES）・`APP_SCRIPTS` の3か所を書く。`test/unit/app-files.test.js` が食い違いと、名前の重なり（後のファイルが黙って上書きする）を見つける
 - 保管 API: Cloudflare Worker + D1（`worker/src/index.js`）。設定はルートの `wrangler.jsonc`。利用者は自分1人
 - 配信: Cloudflare の Workers Builds が `main` から自動デプロイする（PR では「Workers Builds」のチェックが走る）。`web/` は `scripts/build.mjs` が作る生成物でコミットしない
 - Cloudflare への移行は完了（2026-11-04）。経緯は `docs/cloudflare-migration.md`。旧環境（GitHub Pages・`deadline-data`）は終了していて、守る必要はない
-- ルートの `index.html` の `app.js?v=`・`styles.css?v=`・`build-stamp`、`service-worker.js` の `CACHE_NAME` は `dev` のまま手で更新しない。`web/` はビルド（`scripts/build.mjs`）が内容のハッシュと日時に書き換える
+- ルートの `index.html` の各スクリプトの `?v=`・`styles.css?v=`・`build-stamp`、`service-worker.js` の `CACHE_NAME` は `dev` のまま手で更新しない。`web/` はビルド（`scripts/build.mjs`）が内容のハッシュと日時に書き換える
 
 ```
 worker/src/   API（認証・データの保存・世代バックアップ）
