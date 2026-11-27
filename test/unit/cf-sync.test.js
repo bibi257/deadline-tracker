@@ -14,7 +14,7 @@ after(() => mock.restoreAll());
 
 const FNS = [
   'cfKnownRev', 'cfSaveRev', 'cfFetchData', 'cfFetchState', 'cfPut', 'cfAskOverwrite', 'remoteHasUnknownChanges',
-  'runAutoSync', 'doSync', 'proceedPull', 'getRemoteText', 'autoPullWith', 'backupRemoteBeforeOverwrite', 'syncHint',
+  'runAutoSync', 'doSync', 'proceedSync', 'proceedSyncChecked', 'proceedPull', 'getRemoteText', 'autoPullWith', 'backupRemoteBeforeOverwrite', 'syncHint',
   'sanitizeIncomingItems', 'sanitizeIncomingMeta', 'cleanCompletions', 'adoptCompletions', 'adoptIncoming', 'syncPayload', 'refreshThenAutoComplete', 'autoCompleteOverdueItems', 'cfAutoBlocked', 'cfNoteAuthFailure',
   'cfSnapUrl', 'cfGetJson', 'cfFetchSnapshots', 'cfReadSnapshot', 'fmtSnapAt', 'cfRestoreSnapshot',
   'icsViaWorkerOk', 'cfFetchIcs', 'downloadIcsPreferWorker', 'noteAutoSyncFailure', 'normalizeItemTypes', 'markClean', 'hasUnsyncedChanges', 'overwriteLosses', 'conflictLog', 'noteConflict', 'conflictStats', 'runDeferredRefresh',
@@ -720,4 +720,26 @@ test('起動: 登録・編集のダイアログ（や入力）を開いている
   const C = w.device('C', () => '2026-10-26T12:00:00.000Z'); // アクセスキーが無い
   await C.startBlock();
   assert.deepEqual(Array.from(C.states), ['fresh'], '読み込み中の帯は出さない');
+});
+
+test('よく使うものの欄（実行中は押せなくする）のため、同期・読み込み・上書きの確認は、終わってから解決する Promise を返す', async () => {
+  const w = world();
+  const A = w.device('A', () => '2026-10-26T10:00:00.000Z');
+  A.edit('締切 1');
+  A.delay = 40; // 通信に時間をかけ、「戻り値が終わりを待っているか」を確かめる
+  const sync = A.ctx.proceedSync(A.cfg, A.status);
+  assert.equal(typeof sync.then, 'function', 'proceedSync は Promise を返す');
+  await sync;
+  assert.equal(A.status.textContent, '同期しました。次の朝のダイジェストから反映されます。', '解決したときには、結果の文言が出きっている');
+
+  A.answers.push(true); // 読み込みの「置き換えます」の確認に「はい」
+  const pull = A.ctx.proceedPull(A.cfg, A.status);
+  assert.equal(typeof pull.then, 'function', 'proceedPull は Promise を返す');
+  await pull;
+  assert.match(A.status.textContent, /^読み込みました（1件）/);
+
+  const sync2 = A.ctx.doSync(A.cfg, A.status, false);
+  assert.equal(typeof sync2.then, 'function', 'doSync は Promise を返す');
+  await sync2;
+  assert.equal(A.status.textContent, '同期しました。次の朝のダイジェストから反映されます。');
 });

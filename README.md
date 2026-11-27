@@ -160,7 +160,7 @@
   * `FEED_TOKEN` を設定すると、メモを除いた購読用 URL（`/ics/<FEED_TOKEN>.ics`）を発行できます。
 
 * **Discord 定期通知・即時送信**：
-  * 設定画面の「Discordへ今すぐ送信」から手動送信できるほか、Cloudflare の Cron で以下の定期通知を送ります。
+  * 設定画面（☰）の先頭「よく使うもの」の「Discordへ送る」から手動送信できるほか、Cloudflare の Cron で以下の定期通知を送ります。
   * 見出し件数および負荷予報では「自動完了予定（締切経過で自動完了する項目）」を除外してカウントし、一覧には `N件＋自動完了M件` の形式で表示します。
   * セキュリティ上の理由から、旧環境で行っていた `data.json` の Discord 添付は廃止しました。
 
@@ -227,7 +227,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 
 * **Discord**：対象チャンネルの「連携サービス」→「ウェブフック」で URL を発行し、シークレット `DISCORD_WEBHOOK_URL`（および任意で `APP_URL`）に登録します。
 * **Gmail**：Google Cloud で OAuth クライアント（種類は「デスクトップアプリ」）を作成し、`gmail.send` スコープ（`https://www.googleapis.com/auth/gmail.send`）のみのリフレッシュトークンを取得して `GOOGLE_*` と `MAIL_TO` に登録します（OAuth 同意画面は必ず「本番」にしてください。「テスト」のままだと 7日で失効します）。
-* **動作確認**：設定画面の「Discordへ今すぐ送信」または `GET /api/digest`・`GET /api/mail` で文面を確認できます。
+* **動作確認**：設定画面（☰）の「よく使うもの」の「Discordへ送る」または `GET /api/digest`・`GET /api/mail` で文面を確認できます。
 
 ### Step 4：アプリ内の初期設定
 

@@ -4,36 +4,37 @@
 
 /* ========== WebClass の成績表 CSV の取り込み ==========
    読み取りと対応づけは webclass-import.js（DTWebClass）。CSV の中身は端末の中だけで処理し、サーバーには送らない */
+/* CSV を選んで、読み取り → 締切の候補のプレビューまで。よく使うものの欄のボタンから呼ぶ。
+   input は1つだけ作って body に置く（節の描き直しで要素が消えても、ファイル選択を開けるように） */
+var _wcFileInput=null;
+function pickWebclassCsv(){
+  if(!_wcFileInput){
+    _wcFileInput=h('<input type="file" accept=".csv,text/csv" hidden>');
+    _wcFileInput.onchange=function(){
+      var input=_wcFileInput, f=input.files && input.files[0]; input.value="";
+      if(!f) return;
+      if(f.size>WC.WC_MAX_BYTES){ toast("ファイルが大きすぎます（2MB まで）"); return; }
+      f.arrayBuffer().then(function(buf){
+        var r=WC.wcParse(WC.wcDecode(new Uint8Array(buf)));
+        if(!r.entries.length){ toast("取り込める行がありませんでした"); return; }
+        openWebclassPreview(r);
+      }).catch(function(e){ toast(e && e.message ? e.message : "この CSV は読み込めませんでした"); });
+    };
+    document.body.appendChild(_wcFileInput);
+  }
+  _wcFileInput.click();
+}
+/* 設定の節は、除外リストが1件以上あるときだけ出す（0件なら節ごと出さない）。取り込みの操作は「よく使うもの」の欄にある */
 function webclassSection(){
   var n=db.wcExcluded.length;
-  var el=h('<div class="sec"><h3>WebClass の CSV を取り込む</h3>'+
-    '<p>WebClass の「成績表」で書き出した CSV を選ぶと、締切の候補を一覧で確かめてから登録できます。CSV はこの端末の中だけで読み、どこにも送りません。'+
-    '選ばなかった項目は、次回から出しません（締切が変わったら、また出します）。</p>'+
-    '<div class="row"></div><p class="note wc-ex-note"></p></div>');
-  var input=h('<input type="file" accept=".csv,text/csv" hidden>');
-  var b=h('<button class="btn">CSV を選ぶ</button>');
-  b.onclick=function(){ input.click(); };
-  input.onchange=function(){
-    var f=input.files && input.files[0]; input.value="";
-    if(!f) return;
-    if(f.size>WC.WC_MAX_BYTES){ toast("ファイルが大きすぎます（2MB まで）"); return; }
-    f.arrayBuffer().then(function(buf){
-      var r=WC.wcParse(WC.wcDecode(new Uint8Array(buf)));
-      if(!r.entries.length){ toast("取り込める行がありませんでした"); return; }
-      openWebclassPreview(r);
-    }).catch(function(e){ toast(e && e.message ? e.message : "この CSV は読み込めませんでした"); });
+  if(!n) return null;
+  var el=h('<div class="sec sec-flat"><h3>WebClass の除外リスト</h3><p class="note wc-ex-note">次回から出さない項目：'+n+'件 </p></div>');
+  var clr=h('<button class="act">除外リストを空にする</button>');
+  clr.onclick=function(){
+    if(!confirm("除外リスト（"+n+"件）を空にします。次に CSV を読むと、選ばなかった項目もまた出ます。よろしいですか？")) return;
+    db.wcExcluded=[]; save(); scheduleAutoSync(); render(); toast("除外リストを空にしました");
   };
-  el.querySelector(".row").append(b,input);
-  var note=el.querySelector(".wc-ex-note");
-  if(n){
-    note.textContent="次回から出さない項目："+n+"件 ";
-    var clr=h('<button class="act">除外リストを空にする</button>');
-    clr.onclick=function(){
-      if(!confirm("除外リスト（"+n+"件）を空にします。次に CSV を読むと、選ばなかった項目もまた出ます。よろしいですか？")) return;
-      db.wcExcluded=[]; save(); scheduleAutoSync(); render(); toast("除外リストを空にしました");
-    };
-    note.appendChild(clr);
-  } else note.hidden=true;
+  el.querySelector(".wc-ex-note").appendChild(clr);
   return el;
 }
 var WC_FILTERS=[["all","すべて"],["open","期限内"],["over","期限切れ"],["done","提出済み"],["self","自習用"],["nodue","締切なし"]];

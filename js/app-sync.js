@@ -448,6 +448,13 @@ function cfConfigFromUI(g,statusEl){
   return cfConfigFor(key);
 }
 
+/* よく使うもの（画面の先頭の欄）から使うアクセスキーの読み取り。入力欄に値があればそれを、無ければこの端末に保存したキーを使う。
+   キーの保存・削除・_cfAuthStopped の解除はしない（それは cfConfigFromUI の役目）。キーが無ければ null */
+function actionCfConfig(){
+  var box=document.getElementById("syncKey"), key=box && box.value.trim();
+  return key ? Promise.resolve(cfConfigFor(key)) : getStoredCfConfig();
+}
+
 /* エラー内容から、次にどうすればよいかを添える */
 function syncHint(m){
   if(/アクセスキー/.test(m)) return "設定のアクセスキーが正しいか確認してください。";
@@ -456,14 +463,10 @@ function syncHint(m){
   return "";
 }
 
-/* Worker から、Worker に登録した Webhook へ今の締切一覧を送る（毎朝の通知と同じ文面）。アクセスキーは同期の欄から読む */
-function sendToDiscord(s6,s5){
-  var statusEl=s6.querySelector("#dcStatus");
-  var g=function(id){ return s5.querySelector("#"+id); };
-  var cfg=cfConfigFromUI(g,statusEl);
-  if(!cfg) return;
+/* Worker から、Worker に登録した Webhook へ今の締切一覧を送る（毎朝の通知と同じ文面）。結果は statusEl に書く。Promise を返す */
+function sendDigest(cfg,statusEl){
   statusEl.textContent="Cloudflareから送信しています…";
-  fetch(location.origin+"/api/digest",{method:"POST", headers:cfg.headers})
+  return fetch(location.origin+"/api/digest",{method:"POST", headers:cfg.headers})
     .then(function(res){
       return res.json().catch(function(){ return {}; }).then(function(j){
         if(res.ok && j.ok){ statusEl.textContent="送信しました（"+j.sent+"通）。"; toast("Discordへ送信しました"); return; }
@@ -530,19 +533,19 @@ function syncToCloud(g,s5){
   proceedSync(cfg,statusEl);
 }
 
+/* 処理が終わったら解決する Promise を返す（よく使うものの欄で、実行中はボタンを押せなくするため） */
 function proceedSync(cfg,statusEl){
   // この端末の締切が0件（別の端末で初めて設定した直後など）のまま送ると、Cloudflare 上のデータが空で上書きされてしまう。
   // 保存先に中身があるときは、送らずに読み込む。無いとき（初回）は従来どおり送る
   if(db.items.length) return proceedSyncChecked(cfg,statusEl);
   statusEl.textContent="Cloudflare上の内容を確認しています…";
-  cfFetchState(cfg).then(function(r){
+  return cfFetchState(cfg).then(function(r){
     if(r.itemCount>0){
       toast("この端末の締切は0件のため、上書きせずCloudflareから読み込みます");
-      proceedPull(cfg,statusEl);
-    } else {
-      proceedSyncChecked(cfg,statusEl);
+      return proceedPull(cfg,statusEl);
     }
-  }, function(){ proceedSyncChecked(cfg,statusEl); }); // 確認できなくても、この先の同期処理が同じ通信で失敗を知らせる
+    return proceedSyncChecked(cfg,statusEl);
+  }, function(){ return proceedSyncChecked(cfg,statusEl); }); // 確認できなくても、この先の同期処理が同じ通信で失敗を知らせる
 }
 function proceedSyncChecked(cfg,statusEl){
   // この端末がCloudflare上のデータを24時間以上取得していない場合、
@@ -557,10 +560,9 @@ function proceedSyncChecked(cfg,statusEl){
     );
     if(!ok){ statusEl.textContent="同期を中止しました。心配な場合は先に「Cloudflareから読み込む」をお試しください。"; return; }
     statusEl.textContent="安全のため、現在の内容をバックアップしています…";
-    backupRemoteBeforeOverwrite(cfg).then(function(){ doSync(cfg,statusEl,true); });
-    return;
+    return backupRemoteBeforeOverwrite(cfg).then(function(){ return doSync(cfg,statusEl,true); });
   }
-  doSync(cfg,statusEl,false);
+  return doSync(cfg,statusEl,false);
 }
 
 /* 上書きされてしまう前に、今の内容を世代バックアップに残すよう印を付ける */
@@ -587,7 +589,7 @@ function doSync(cfg,statusEl,backedUp){
 
   // Cloudflare 上に、この端末が取り込んでいない他の端末の更新がある場合は、上書き前に確認する
   // （24時間以内に取得していても、その後に別の端末が同期していれば消えてしまうため）
-  cfFetchState(cfg)
+  return cfFetchState(cfg)
     .then(function(r){
       if(backedUp || !remoteHasUnknownChanges(r)) return;
       return cfAskOverwrite(cfg).then(function(ok){
@@ -621,7 +623,7 @@ function doSync(cfg,statusEl,backedUp){
     })
     .catch(function(err){
       var m=err.message||"";
-      if(m==="__sync_to_pull__"){ statusEl.textContent="上書きせず、読み込みに進みます。"; proceedPull(cfg,statusEl); return; }
+      if(m==="__sync_to_pull__"){ statusEl.textContent="上書きせず、読み込みに進みます。"; return proceedPull(cfg,statusEl); }
       var hint=syncHint(m);
       statusEl.textContent="同期に失敗しました："+m+(hint?"　→ "+hint:"");
     });
