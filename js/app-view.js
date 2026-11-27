@@ -178,6 +178,7 @@ function render(){
   if(gear) gear.setAttribute("aria-pressed", view==="set"?"true":"false");
   document.getElementById("fabAdd").style.display = (view==="set")?"none":"";
 
+  if(view!=="set") _quickMsg=""; // よく使うものの結果は、設定の画面を離れたら消す（app-settings.js）
   main.innerHTML="";
   if(!hasLS) main.appendChild(h('<div class="notice">この画面ではブラウザの保存領域が使えないため、入力内容は再読み込みで消えます。プライベートブラウズを使っているときは、通常のウィンドウで開いてください。</div>'));
   if(view==="list") renderList();

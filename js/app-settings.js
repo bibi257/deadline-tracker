@@ -38,18 +38,13 @@ function checkVersionDisplay(section, myStamp){
    一覧はボタンを押したときだけ読む（設定を開くたびには読まない） */
 function snapshotSection(){
   var sS=h('<div class="snap-sec"><h4>世代バックアップ（Cloudflare）</h4>'+
-    '<p class="note-m mb-10">保存のたびに、前回から30分以上空いていれば、上書き前の内容を残しています（古いものは自動で間引きます）。「この時点に戻す」と、今のCloudflareの内容も世代バックアップに残してから、その時点の内容で置き換えます。使った世代バックアップは消えません。</p>'+
+    '<p class="note-m mb-10">上書きの前の内容を世代バックアップに残し、「この時点に戻す」で戻せます。</p>'+
     '<div class="row"></div><p class="snap-status"></p><div class="cat-list snap-list"></div></div>');
   var status=sS.querySelector(".snap-status"), list=sS.querySelector(".snap-list");
-  // 入力欄にアクセスキーがあればそれを、なければこの端末に保存したキーを使う
-  var snapCfg=function(){
-    var box=document.getElementById("syncKey"), key=box && box.value.trim();
-    return key ? Promise.resolve(cfConfigFor(key)) : getStoredCfConfig();
-  };
   var bLoad=h('<button class="btn">世代バックアップの一覧を読み込む</button>');
   bLoad.onclick=function(){
     status.textContent="読み込んでいます…"; list.textContent="";
-    snapCfg().then(function(cfg){
+    actionCfConfig().then(function(cfg){
       if(!cfg){ status.textContent="下の「端末間の同期」でアクセスキーを入れてから押してください（「この端末にアクセスキーを保存」にすると、入れ直さずに使えます）。"; return; }
       return cfFetchSnapshots(cfg).then(function(snaps){
         status.textContent=snaps.length ? snaps.length+"件（新しい順）" : "世代バックアップはまだありません。";
@@ -103,6 +98,7 @@ function snapshotRow(sn,cfg,status){
    節の中身は動かさず、クラスで出し入れする（節の要素への参照を壊さないため）。同期が働いていない理由（.sync-warn）があるときは、最初から開く */
 var _secOpen={};
 function settingsAccordion(el){
+  if(el.classList.contains("sec-flat")) return; // 説明が短く、トグルを付けない節（sec-flat）は、常に開いた形で出す
   var head=el.querySelector(":scope > h3");
   if(!head || !el.classList.contains("sec")) return;
   var key=head.textContent.replace(/（\d+件）/,"").trim();
@@ -160,8 +156,8 @@ function fmtNotifyAt(sec){
   return (d.getMonth()+1)+"/"+d.getDate()+" "+d.getHours()+":"+pad(d.getMinutes());
 }
 function notifyLogSection(){
-  var el=h('<div class="sec"><h3>定時の通知が届いたか</h3>'+
-    '<p>朝・夜の Discord の通知とメールを、最後にいつ送れたかを確かめます。届かなかった日は、次に届いた Discord の通知の最後にも1行で出ます。</p>'+
+  var el=h('<div class="sec sec-flat"><h3>定時の通知が届いたか</h3>'+
+    '<p>朝・夜の通知を最後に送れた日時を確かめます。</p>'+
     '<div class="row"></div><div class="notify-log" role="status"></div></div>');
   var out=el.querySelector(".notify-log");
   var b=h('<button class="btn">前回届いた日時を確かめる</button>');
@@ -195,8 +191,8 @@ function notifyLogSection(){
 }
 function feedUrlSection(){
   var el=h('<div class="sec"><h3>カレンダーで購読する</h3>'+
-    '<p>iPhone の「設定 → カレンダー → アカウント → アカウントを追加 → その他 → 照会カレンダーを追加」に購読用 URL を入れると、締切が標準カレンダーに自動で並びます（メモは含みません。約1時間ごとに更新されます）。</p>'+
-    '<p class="note">この URL を知っている人は、締切（メモを除く）を見られます。画面に出したままにせず、共有しないでください。</p>'+
+    '<p>購読用 URL を iPhone の照会カレンダーに入れると、締切が自動で並びます（メモは含みません）。</p>'+
+    '<p class="note">この URL を知っている人は締切を見られます。共有しないでください。</p>'+
     '<div class="row"></div><div class="feed-box" hidden><input type="text" readonly aria-label="購読用 URL"><div class="row"></div></div>'+
     '<p class="mt-8" role="status"></p></div>');
   var msg=el.querySelector("p[role=status]"), box=el.querySelector(".feed-box"), input=box.querySelector("input"), timer=null;
@@ -225,7 +221,93 @@ function feedUrlSection(){
   return el;
 }
 
+/* ---- よく使うもの：設定画面の先頭の欄。押すと入力なしで実行が始まる（同期・読み込み・Discord へ送る・WebClass の CSV） ----
+   結果の文言は _quickMsg に覚えておく（同期・読み込みは終わりに render() で画面を作り直すため、要素に書いたままだと消える） */
+var _quickMsg="", _quickBusy=false;
+var quickSink={ set textContent(v){ _quickMsg=v; var el=document.getElementById("quickStatus"); if(el) el.textContent=v; } };
+/* 欄の状態を決める（画面に依らない純粋な関数）。cf は CF（true・null・false）、hasKey はアクセスキーを保存しているか、authStopped は _cfAuthStopped。
+   show：同期の3つを出すか、cloud：同期の3つを押せるか、keyBtn：「入れる」（キーの欄へ移る）を出すか、line：状態の行の文言（空なら最終同期を出す） */
+function quickState(cf, hasKey, authStopped){
+  if(cf===false) return {show:false, cloud:false, keyBtn:false, line:"同期は Worker の URL で開いたときだけ使えます。"};
+  if(cf===null) return {show:true, cloud:false, keyBtn:false, line:"保存先を確認しています…"};
+  if(authStopped) return {show:true, cloud:false, keyBtn:true, line:"停止中：アクセスキーが違うため、同期を止めています。正しいキーを入れ直してください。"};
+  if(!hasKey) return {show:true, cloud:true, keyBtn:true, line:"アクセスキーが未設定です。"};
+  return {show:true, cloud:true, keyBtn:false, line:""};
+}
+/* キーの入力欄（端末間の同期の節）まで移る。その節を開いてから描き直す */
+function openSyncKeyEntry(){
+  _secOpen["端末間の同期"]=true;
+  render();
+  var box=document.getElementById("syncKey"); if(box) box.scrollIntoView({block:"center"});
+}
+/* 押したときの共通の動き：実行中は4つのボタンを押せなくし、終わったら欄を描き直して、押せる状態に戻す */
+function quickRun(job){
+  if(_quickBusy) return;
+  _quickBusy=true;
+  document.querySelectorAll("#quickPanel .btn").forEach(function(b){ b.disabled=true; });
+  var done=function(){ _quickBusy=false; if(view==="set") render(); else _quickMsg=""; /* 実行中に設定を離れていたら、結果は残さない（次に開いたとき古い結果を出さない） */ };
+  Promise.resolve().then(job).then(done, function(e){ quickSink.textContent="処理できませんでした："+((e&&e.message)||""); done(); });
+}
+function quickSync(){
+  quickRun(function(){
+    return actionCfConfig().then(function(cfg){
+      if(!cfg){ quickSink.textContent="アクセスキーが未設定です。「入れる」で入力してから、もう一度押してください。"; return; }
+      return proceedSync(cfg, quickSink);
+    });
+  });
+}
+function quickPull(){
+  quickRun(function(){
+    return actionCfConfig().then(function(cfg){
+      if(!cfg){ quickSink.textContent="アクセスキーが未設定です。「入れる」で入力してから、もう一度押してください。"; return; }
+      return proceedPull(cfg, quickSink);
+    });
+  });
+}
+function quickDiscord(){
+  quickRun(function(){
+    return actionCfConfig().then(function(cfg){
+      if(!cfg){ quickSink.textContent="アクセスキーが未設定です。「入れる」で入力してから、もう一度押してください。"; return; }
+      return sendDigest(cfg, quickSink);
+    });
+  });
+}
+function quickActionsPanel(){
+  var st=quickState(CF, !!store.get("cf-key"), _cfAuthStopped);
+  var emptyHere=!db.items.length; // 締切が0件なら、先にすることは読み込み（別の端末で初めて設定したときの上書き事故を防ぐ）
+  var el=h('<section class="quick-panel" id="quickPanel" aria-label="よく使うもの"><h2 class="set-group">よく使うもの</h2>'+
+    '<div class="quick-grid"></div><p class="quick-line"></p><p id="quickStatus" class="quick-msg" role="status"></p></section>');
+  var grid=el.querySelector(".quick-grid");
+  function add(label, fill, disabled, fn){
+    var b=h('<button class="btn'+(fill?' fill':'')+'">'+escHtml(label)+'</button>');
+    b.disabled=!!disabled || _quickBusy;
+    b.onclick=fn;
+    grid.appendChild(b);
+  }
+  if(st.show){
+    add("Cloudflareに同期", !emptyHere, !st.cloud, quickSync);
+    add("Cloudflareから読み込む", emptyHere, !st.cloud, quickPull);
+    add("Discordへ送る", false, !st.cloud, quickDiscord);
+  }
+  add("WebClass の CSV を取り込む", false, false, function(){ pickWebclassCsv(); }); // 取り込みは保存先に関係なく、この端末の中で完結する
+  // 状態の行：止まっている理由 → 直前の自動同期の失敗 → 最終同期 の順に1行で出す
+  var line=el.querySelector(".quick-line"), ls=lastSyncText(), text, red=false;
+  if(st.line) text=st.line;
+  else if(_lastAutoSyncError){ text="最後の自動同期は失敗しました："+_lastAutoSyncError.reason; red=true; }
+  else if(ls){ text="最終"+ls.kind+"："+ls.rel+"（"+ls.text+"）"; red=ls.stale; if(ls.stale) text+="　しばらく同期されていません。"; }
+  else text="まだ一度も同期していません。";
+  line.textContent=text;
+  if(red) line.classList.add("c-red");
+  if(st.keyBtn){ var kb=h('<button class="act">入れる</button>'); kb.onclick=openSyncKeyEntry; line.appendChild(kb); }
+  el.querySelector("#quickStatus").textContent=_quickMsg;
+  return el;
+}
+
 function renderSettings(){
+  // 保存先の判定（欄の状態に使う）。終わったら描き直す。欄より前に呼ぶ
+  if(CF===null) cfDetect().then(function(){ if(CF!==null && view==="set") render(); });
+  // よく使うもの：目次とグループより前（画面のいちばん上）に置く
+  main.appendChild(quickActionsPanel());
   // 節は、よく使う・困ったときに見る順のグループに並べる（作る順番は変えず、置き先だけを決める）
   var groups={sync:[],notify:[],cat:[],display:[],data:[],about:[]};
   function put(g,el){ groups[g].push(el); }
@@ -243,7 +325,7 @@ function renderSettings(){
   checkVersionDisplay(s0, myStamp);
 
   // 当日リマインド時刻
-  var s1=h('<div class="sec"><h3>当日リマインドの時刻</h3><p>カレンダーに書き出すとき、締切当日の通知をこの時刻に入れます。1週間前・前日の通知は締切と同じ時刻に鳴ります。</p></div>');
+  var s1=h('<div class="sec sec-flat"><h3>当日リマインドの時刻</h3><p>締切当日の通知を鳴らす時刻です（.ics に入ります）。</p></div>');
   var sel=h('<select class="w-max160"></select>');
   for(var hh=5;hh<=22;hh++){ var o=document.createElement("option"); o.value=hh; o.textContent=hh+":00"; if(hh===db.settings.dayHour) o.selected=true; sel.appendChild(o); }
   sel.onchange=function(){ db.settings.dayHour=parseInt(sel.value,10); saveRaw(); toast("当日リマインドを "+sel.value+":00 にしました"); }; // 設定は同期対象外なのでupdatedAtは進めない
@@ -251,7 +333,7 @@ function renderSettings(){
 
   // テンプレート
   var sT=h('<div class="sec"><h3>テンプレート</h3>'+
-    '<p>よく登録する締切の雛形です。締切カードの「雛形に保存」から作れます。登録画面で選ぶと内容が入ります（日付は毎回入力してください）。</p>'+
+    '<p>カードの『雛形に保存』で作り、登録画面で選びます。</p>'+
     '<div class="cat-list"></div></div>');
   var tplList=sT.querySelector(".cat-list");
   if(!db.templates.length){
@@ -277,7 +359,7 @@ function renderSettings(){
   // ゴミ箱
   var trashSorted=db.trash.slice().sort(function(a,b){ return new Date(b.deletedAt)-new Date(a.deletedAt); });
   var sTr=h('<div class="sec"><h3>ゴミ箱</h3>'+
-    '<p>削除した締切は30日間ここに残ります（最大30件）。一覧の「元に戻す」トーストは5秒で消えますが、こちらはいつでも復元できます。</p>'+
+    '<p>削除した締切は30日間ここに残ります（最大30件）。</p>'+
     '<div class="cat-list"></div></div>');
   var trList=sTr.querySelector(".cat-list");
   if(!trashSorted.length){
@@ -309,7 +391,7 @@ function renderSettings(){
   // 隔離（読み込み時に形式が不正で除外された項目）
   if(db.quarantine.length){
     var sQ=h('<div class="sec"><h3 class="c-red">隔離された項目（'+db.quarantine.length+'件）</h3>'+
-      '<p>Cloudflareなどから読み込んだ内容のうち、必須項目（タイトル・締切日など）が壊れていたため取り込めなかったものです。「修復」で内容を直して保存すると一覧に戻ります。放置しても他の機能には影響しません。</p>'+
+      '<p>読み込んだ内容のうち、壊れていて取り込めなかったものです。『修復』で直せます。</p>'+
       '<div class="cat-list"></div></div>');
     var qList=sQ.querySelector(".cat-list");
     db.quarantine.forEach(function(q){
@@ -331,7 +413,7 @@ function renderSettings(){
   }
 
   // カテゴリ
-  var s2=h('<div class="sec"><h3>カテゴリ</h3><p>登録画面の選択肢と、フィルタの並び順になります。「アイコン」で画像を選ぶと、カテゴリーの名前の横に小さく出ます（端末の中で 64px に縮小して保存します）。左の色を押すと、36色のテンプレートかカラーコードで色を選べます（指定しなければ自動で割り振ります）。各カテゴリの「通知」で、カレンダー（.ics）の通知を何日前に鳴らすかを選べます（N日前は締切と同じ時刻、当日は「当日リマインドの時刻」）。</p><div class="cat-list"></div></div>');
+  var s2=h('<div class="sec"><h3>カテゴリ</h3><p>並び順・色・アイコン・通知の日数を決めます。</p><div class="cat-list"></div></div>');
   var line=s2.querySelector(".cat-list");
   db.categories.forEach(function(c,idx){
     var row=h('<div class="cat-row cat-row-wrap"><span class="cat-name">'+escHtml(c)+'</span><div class="cat-btns"></div>'+
@@ -393,7 +475,7 @@ function renderSettings(){
   s2.appendChild(addRow); put("cat",s2);
 
   // 表示
-  var s3=h('<div class="sec"><h3>表示テーマ</h3><p>見出しの右上の ◐ でも切り替えられます。まだ選んでいないときは、端末がダークモードなら墨、それ以外は抹茶です。この端末だけの設定です。</p><div class="row"></div></div>');
+  var s3=h('<div class="sec sec-flat"><h3>表示テーマ</h3><p>見出しの ◐ でも切り替えられます。この端末だけの設定です。</p><div class="row"></div></div>');
   THEMES.forEach(function(name){
     var b=h('<button class="chip">'+THEME_NAMES[name]+'</button>');
     b.setAttribute("aria-pressed", currentTheme()===name?"true":"false");
@@ -403,7 +485,7 @@ function renderSettings(){
   put("display",s3);
 
   // 広い画面の並び
-  var s3w=h('<div class="sec"><h3>広い画面の並び</h3><p>PCなど幅の広い画面（960px以上）で、一覧・超過・定期予定・完了のカードを何列に並べるかを選びます。スマホなど狭い画面では、どちらでも1列です。この端末だけの設定です。</p><div class="row"></div></div>');
+  var s3w=h('<div class="sec sec-flat"><h3>広い画面の並び</h3><p>幅960px以上の画面で、カードを何列に並べるか選びます。</p><div class="row"></div></div>');
   [["2","2列"],["1","1列"]].forEach(function(p){
     var b=h('<button class="chip">'+p[1]+'</button>');
     b.setAttribute("aria-pressed", (db.settings.cols==="1"?"1":"2")===p[0]?"true":"false");
@@ -413,7 +495,7 @@ function renderSettings(){
   put("display",s3w);
 
   // 完了の演出
-  var s3b=h('<div class="sec"><h3>演出</h3><p>「ゲーム風」は、登録したときに「クエスト受注」、完了にしたときに「ミッション達成」、今日の締切を全部片付けたら「全クリア」（ボーナス +'+ALL_CLEAR_BONUS+' EXP）の帯を出します（タップですぐ閉じます）。「手帳風」は帯を出さず、完了にしたカードに「済」の印を押し、全部片付けた日は「皆済」の印を出します。「なし」にすると、延期・休み・削除のカードの動き、期限切れの点滅、数字の数え上げも止まります。端末で「視差効果を減らす」をオンにしている場合は動きを出しません。<br>いまの記録：Lv.'+levelOf(totalExp())+'（累計 '+totalExp()+' EXP・完了 '+db.completions.length+'件の記録）。記録は同期で端末間に共有され、週次レビューにも載ります。</p><div class="row"></div></div>');
+  var s3b=h('<div class="sec"><h3>演出</h3><p>「ゲーム風」は帯、「手帳風」は『済』の印を出します。「なし」にすると動きを止めます。<br>いまの記録：Lv.'+levelOf(totalExp())+'（累計 '+totalExp()+' EXP・完了 '+db.completions.length+'件の記録）。</p><div class="row"></div></div>');
   [["on","ゲーム風"],["techo","手帳風"],["off","なし"]].forEach(function(p){
     var b=h('<button class="chip">'+p[1]+'</button>');
     b.setAttribute("aria-pressed", (db.settings.motion||"on")===p[0]?"true":"false");
@@ -424,7 +506,7 @@ function renderSettings(){
   put("display",s3b);
 
   // 効果音
-  var s3c=h('<div class="sec"><h3>効果音</h3><p>締切を登録・完了・削除したときと、画面を切り替えたとき、ボタンを押したときに短い音（ゲームの決定音のような「ぽこっ」）を鳴らします。手帳風の演出を選んでいるときは、ハンコ・朱肉・紙・机の物音（完了は「ぺたっ」、今日の締切を全部片付けた日は「とん、とん…どん」、画面の切り替えは紙をめくる音、ボタンは「こつ」、登録は鉛筆の「カリカリ」、チェックと今日の一手の印は「シュッ」、延期・休みは「ぴたっ」、削除は「くしゃっ」）になります。完了の音は、その日の初回だけです。この端末だけの設定で、初めは「なし」です。端末がマナーモードのときや、ブラウザが音を許可していないときは鳴りません。</p><div class="row"></div></div>');
+  var s3c=h('<div class="sec sec-flat"><h3>効果音</h3><p>操作に短い音を付けます。この端末だけの設定です。</p><div class="row"></div></div>');
   [["on","あり"],["off","なし"]].forEach(function(p){
     var b=h('<button class="chip" data-sfx="own">'+p[1]+'</button>');
     b.setAttribute("aria-pressed", (soundOn()?"on":"off")===p[0]?"true":"false");
@@ -437,7 +519,7 @@ function renderSettings(){
   put("display",s3c);
 
   // バックアップ
-  var s4=h('<div class="sec"><h3>バックアップと復元</h3><p>データは端末ごとに保存されます。PCとiPhoneで同じ内容にしたいときは、書き出したファイルを読み込んでください。</p><div class="row"></div></div>');
+  var s4=h('<div class="sec"><h3>バックアップと復元</h3><p>この端末のデータを JSON で書き出し・読み込みします。</p><div class="row"></div></div>');
   var bOut=h('<button class="btn">JSONで書き出す</button>');
   bOut.onclick=function(){
     var blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"});
@@ -472,18 +554,17 @@ function renderSettings(){
   s4.querySelector(".row").append(bOut,bIn,bIcs,file);
   if(CF===true) s4.appendChild(snapshotSection());
   put("data",s4);
-  put("data",webclassSection());
+  var wcEx=webclassSection(); // 除外リストが1件以上あるときだけ（取り込みの操作は「よく使うもの」の欄）
+  if(wcEx) put("data",wcEx);
 
   // 端末間の同期（Cloudflare の Worker）。Worker から配信されているアプリでだけ使える
-  if(CF===null) cfDetect().then(function(){ if(CF!==null && view==="set") render(); }); // 保存先の判定が終わったら描き直す
   if(CF!==true){
     put("sync",h('<div class="sec"><h3>端末間の同期</h3>'+(CF===null
       ? '<p class="c-ink3">保存先を確認しています…</p>'
       : '<p>この画面では同期できません。Cloudflare から配信されているアプリ（Worker の URL）を開いてください。</p>')+'</div>'));
   } else {
   var s5=h('<div class="sec"><h3>端末間の同期</h3>'+
-    '<p>締切データをCloudflareに保存し、端末間で受け渡します。<b>同期する</b>でこの端末の内容を送り、<b>読み込む</b>で他の端末から送られた内容を取り込みます。毎朝のDiscord送信とメールも同じデータを見ています。</p>'+
-    '<p class="note">アクセスキーを保存している端末では、この端末に未同期の変更が無いときに限り、Cloudflare上の新しい内容を自動で取り込みます（読み込むボタンを押さなくても、他の端末の更新が反映されます）。アプリを開いたときと画面に戻ったときは、読み終えるまで「読み込み中」を出して編集できなくします（最大4秒。つながらないときは「前回の内容」と表示して、そのまま編集できます）。この端末で先に変更していた場合は、自動では上書きしません。</p>'+
+    '<p>締切を Cloudflare に保存して、端末どうしで受け渡します。キーを保存した端末は、未同期の変更が無いとき、他の端末の更新を自動で取り込みます。</p>'+
     '<label class="field"><span>アクセスキー</span><input type="password" id="syncKey" placeholder="Cloudflare に登録したアクセスキー（APP_KEY）" autocomplete="off"></label>'+
     '<label class="chk-set">'+
     '<input type="checkbox" id="syncRemember" class="cb">この端末にアクセスキーを保存して次回から入力を省く</label>'+
@@ -531,18 +612,8 @@ function renderSettings(){
   g("syncKey").addEventListener("change",autoPullOnKey);
   g("syncKey").addEventListener("paste",function(){ setTimeout(autoPullOnKey,0); });
 
-  // Discordへ今すぐ送る
-  var s6=h('<div class="sec"><h3>Discordへ今すぐ送る</h3>'+
-    '<p>毎朝の連絡を待たずに、今の締切一覧をDiscordへ送ります。通知先は、Cloudflare に登録したWebhookです。</p>'+
-    '<div class="row"></div><p id="dcStatus" class="mt-8"></p></div>');
-  var bSend=h('<button class="btn fill">今すぐ送信</button>');
-  bSend.onclick=function(){ sendToDiscord(s6,s5); };
-  s6.querySelector(".row").appendChild(bSend);
-  put("notify",s6);
-
-  // 登録時の自動処理
-  var s7=h('<div class="sec"><h3>登録したときの自動処理</h3>'+
-    '<p>締切を登録・編集したときに、以下を自動で行います。上の設定が済んでいない場合は何も起きません。</p></div>');
+  // 登録時の自動処理（チェック1つ。説明は補足の1行だけ）
+  var s7=h('<div class="sec sec-flat"><h3>登録したときの自動処理</h3></div>');
   var wrap=h('<label class="chk-auto">'+
     '<input type="checkbox" class="cb cb-top">'+
     '<span>Cloudflareへ自動で同期する<br><span class="note">同期ボタンを押し忘れても、翌朝のDiscord通知に反映されます</span></span></label>');
@@ -556,8 +627,8 @@ function renderSettings(){
   put("notify",s7);
   }
 
-  put("notify",h('<div class="sec"><h3>通知のしくみ</h3><p>このアプリ自体は通知を出しません。「カレンダーへ」で書き出した .ics を iPhone で開くと、標準カレンダーに予定と通知（1週間前・前日・当日）が登録され、アプリを閉じていても通知が届きます。締切の日時を変更したときは、もう一度書き出して取り込み直してください（同じ予定が上書きされます）。</p>'+
-    '<p><b>iPhoneで取り込むときの注意：</b>Discordなどの添付ファイルを直接タップすると「照会カレンダー」として登録され、更新がすぐ反映されません。長押しして「ファイルに保存」してから開き、「カレンダーに追加」を選んでください。このアプリの「カレンダーへ」ボタンから書き出したファイルは、その心配がありません。</p></div>'));
+  put("notify",h('<div class="sec"><h3>通知のしくみ</h3><p>.ics を iPhone で開くと、標準カレンダーが通知します。日時を変えたら書き出し直してください。</p>'+
+    '<p><b>iPhoneで取り込むときの注意：</b>Discord などの添付を直接タップすると「照会カレンダー」になり、更新が反映されません。長押しして「ファイルに保存」してから開いてください。</p></div>'));
   if(CF===true) put("notify", feedUrlSection());
   if(CF===true) put("notify", notifyLogSection());
   settingsAssemble(groups);
