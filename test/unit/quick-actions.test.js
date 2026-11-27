@@ -1,8 +1,9 @@
 // よく使うもの（設定画面の先頭の欄）。アクセスキーの読み取り（actionCfConfig）・Discord への送信（sendDigest）・欄の状態（quickState）・
-// トグルを外した節（sec-flat）が開け閉めされないこと（settingsAccordion）・4つのボタンの置き場所を確かめる。
+// 設定の節にトグルが無いこと・openSyncKeyEntry（キーの欄へのスクロール）・4つのボタンの置き場所を確かめる。
 // 同期・読み込みが終わってから解決する Promise は cf-sync.test.js で確かめている。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { appSourceAll, loadAppFunctions } from '../support/appFns.js';
 
 const ORIGIN = 'https://x.test';
@@ -188,34 +189,35 @@ test('quickState: 普通の状態（キーあり・止まっていない）は�
   assert.equal(s.line, '');
 });
 
-// ---- settingsAccordion：sec-flat の節は、見出しを押しても開け閉めしない ----
-function fakeSec(classes, title) {
-  const cls = new Set(classes);
-  const head = { textContent: title, attrs: {}, tabIndex: -1, onclick: null, onkeydown: null, setAttribute(k, v) { this.attrs[k] = v; } };
-  return {
-    head,
-    cls,
-    classList: {
-      contains: (c) => cls.has(c),
-      add: (c) => { cls.add(c); },
-      toggle: (c, on) => { const v = on === undefined ? !cls.has(c) : !!on; if (v) cls.add(c); else cls.delete(c); return v; },
-    },
-    querySelector: (sel) => (sel === ':scope > h3' ? head : null),
-  };
-}
+// ---- 設定の節のトグルを全廃した：settingsAccordion・_secOpen・sec-flat・.sec.acc が残っていないこと ----
+test('設定の節に開け閉めのトグルを付けない（settingsAccordion・_secOpen・sec-flat・.sec.acc が無い）', () => {
+  const src = appSourceAll();
+  assert.doesNotMatch(src, /settingsAccordion/);
+  assert.doesNotMatch(src, /_secOpen/);
+  assert.doesNotMatch(src, /sec-flat/);
+  const css = readFileSync(new URL('../../css/styles.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /\.sec\.acc/);
+});
 
-test('settingsAccordion: sec-flat の節は開け閉めの見出しにしない（acc も見出しの操作も付けない）', () => {
-  const { settingsAccordion } = loadAppFunctions(['settingsAccordion'], {}, ['_secOpen']);
-  const flat = fakeSec(['sec', 'sec-flat'], '表示テーマ');
-  settingsAccordion(flat);
-  assert.equal(flat.cls.has('acc'), false, 'acc を付けない');
-  assert.equal(flat.head.onclick, null, '見出しを押しても何も起きない');
-  assert.equal(flat.head.attrs.role, undefined);
+// ---- openSyncKeyEntry：キーの入力欄まで、スクロールだけで移る（描き直さない） ----
+test('openSyncKeyEntry: #syncKey を中央にスクロールし、画面は描き直さない', () => {
+  const calls = [];
+  const box = { scrollIntoView: (opts) => calls.push(opts) };
+  const ctx = loadAppFunctions(['openSyncKeyEntry'], {
+    document: { getElementById: (id) => (id === 'syncKey' ? box : null) },
+    render: () => { throw new Error('render は呼ばない'); },
+  });
+  ctx.openSyncKeyEntry();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].block, 'center'); // vm 内で作られたオブジェクトなので、deepEqual ではなく中身で比べる
+});
 
-  const normal = fakeSec(['sec'], 'テンプレート'); // 対照：ふつうの節は今まで通り開け閉めになる
-  settingsAccordion(normal);
-  assert.equal(normal.cls.has('acc'), true);
-  assert.equal(typeof normal.head.onclick, 'function');
+test('openSyncKeyEntry: #syncKey が無いときも例外にならない', () => {
+  const ctx = loadAppFunctions(['openSyncKeyEntry'], {
+    document: { getElementById: () => null },
+    render: () => { throw new Error('render は呼ばない'); },
+  });
+  assert.doesNotThrow(() => ctx.openSyncKeyEntry());
 });
 
 // ---- 置き場所・節の並び（画面の組み立ては DOM が無いと動かせないので、ソースの並びで確かめる） ----
@@ -233,14 +235,6 @@ test('「Discordへ今すぐ送信」の節と sendToDiscord は消えている�
   const src = appSourceAll();
   assert.doesNotMatch(src, /function sendToDiscord\(/);
   assert.doesNotMatch(src, /今すぐ送信/);
-});
-
-test('トグルを外す節（sec-flat）は、決めた7つだけ', () => {
-  const found = [...appSourceAll().matchAll(/class="sec sec-flat"><h3>([^<]+)<\/h3>/g)].map((m) => m[1]).sort();
-  assert.deepEqual(found, [
-    'WebClass の除外リスト', '当日リマインドの時刻', '効果音', '広い画面の並び',
-    '表示テーマ', '登録したときの自動処理', '定時の通知が届いたか',
-  ].sort());
 });
 
 // ---- quickRun：押したときの共通の動き（実行中の再押し・失敗時の復帰・設定を離れたときの結果の扱い） ----
