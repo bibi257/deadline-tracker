@@ -28,7 +28,7 @@ function pickWebclassCsv(){
 function webclassSection(){
   var n=db.wcExcluded.length;
   if(!n) return null;
-  var el=h('<div class="sec sec-flat"><h3>WebClass の除外リスト</h3><p class="note wc-ex-note">次回から出さない項目：'+n+'件 </p></div>');
+  var el=h('<div class="sec"><h3>WebClass の除外リスト</h3><p class="note wc-ex-note">次回から出さない項目：'+n+'件 </p></div>');
   var clr=h('<button class="act">除外リストを空にする</button>');
   clr.onclick=function(){
     if(!confirm("除外リスト（"+n+"件）を空にします。次に CSV を読むと、選ばなかった項目もまた出ます。よろしいですか？")) return;

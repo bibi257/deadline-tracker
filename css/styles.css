@@ -874,13 +874,6 @@ html.techo body[data-view="over"] .card.over:not(.done) .left::before{content:"�
 .ach-badges li.done .ach-mark,.ach-badges li.done .ach-state{color:var(--color-routine);font-weight:var(--font-weight-bold)}
 .ach-badges li.todo b{color:var(--color-text-tertiary)}
 
-/* ---- 設定の節のプルダウン（見出しを押したときだけ中身を出す） ---- */
-.sec.acc>h3{display:flex;justify-content:space-between;align-items:center;gap:var(--spacing-2);margin:0;cursor:pointer;user-select:none}
-.sec.acc>h3::after{content:"▾";flex-shrink:0;font-weight:400;font-size:var(--font-size-m);color:var(--color-text-tertiary)}
-.sec.acc.open>h3{margin-bottom:var(--spacing-2)}
-.sec.acc.open>h3::after{content:"▴"}
-.sec.acc>h3:focus-visible{outline:2px solid var(--color-mark);outline-offset:3px}
-.sec.acc:not(.open)>:not(h3){display:none}
 /* よく使うもの（設定画面の先頭の欄）。.quick は一覧の「追加」の入力欄の見た目なので使わない。4つのボタンは2列の格子で、幅が狭くても文言は折り返して枠の中に収める */
 .quick-panel{margin:var(--spacing-4) 0 0}
 .quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-2)}

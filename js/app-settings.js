@@ -94,25 +94,6 @@ function snapshotRow(sn,cfg,status){
   return wrap;
 }
 
-/* 設定の節は、見出しを押したときだけ開く（プルダウン）。見出しの文字をキーに開閉を覚え、設定を操作して描き直しても閉じ直さない。
-   節の中身は動かさず、クラスで出し入れする（節の要素への参照を壊さないため）。同期が働いていない理由（.sync-warn）があるときは、最初から開く */
-var _secOpen={};
-function settingsAccordion(el){
-  if(el.classList.contains("sec-flat")) return; // 説明が短く、トグルを付けない節（sec-flat）は、常に開いた形で出す
-  var head=el.querySelector(":scope > h3");
-  if(!head || !el.classList.contains("sec")) return;
-  var key=head.textContent.replace(/（\d+件）/,"").trim();
-  var open=!!_secOpen[key] || !!el.querySelector(":scope > .sync-warn");
-  el.classList.add("acc"); el.classList.toggle("open", open);
-  head.setAttribute("role","button"); head.tabIndex=0; head.setAttribute("aria-expanded", open?"true":"false");
-  function toggle(){
-    var now=!el.classList.contains("open");
-    el.classList.toggle("open", now); head.setAttribute("aria-expanded", now?"true":"false"); _secOpen[key]=now;
-  }
-  head.onclick=toggle;
-  head.onkeydown=function(e){ if(e.key==="Enter" || e.key===" "){ e.preventDefault(); toggle(); } };
-}
-
 /* 設定画面の組み立て：グループの見出しと、先頭の目次（押すとそのグループへ移る）を置く。
    id や href を使わず、要素の位置から直接スクロールする（main の描き直しで id がずれないように） */
 var SETTINGS_GROUPS=[["sync","同期とアクセスキー"],["notify","通知"],["cat","カテゴリとテンプレート"],["display","表示"],["data","データ"],["about","このアプリについて"]];
@@ -134,7 +115,7 @@ function settingsAssemble(groups){
     var hd=h('<h2 class="set-group">'+escHtml(p[1])+'</h2>');
     heads[p[0]]=hd;
     main.appendChild(hd);
-    groups[p[0]].forEach(function(el){ settingsAccordion(el); main.appendChild(el); });
+    groups[p[0]].forEach(function(el){ main.appendChild(el); });
   });
 }
 /* ---- 購読用 URL（Cloudflare）。押したときだけ Worker から取り、画面に出したままにしない ---- */
@@ -156,7 +137,7 @@ function fmtNotifyAt(sec){
   return (d.getMonth()+1)+"/"+d.getDate()+" "+d.getHours()+":"+pad(d.getMinutes());
 }
 function notifyLogSection(){
-  var el=h('<div class="sec sec-flat"><h3>定時の通知が届いたか</h3>'+
+  var el=h('<div class="sec"><h3>定時の通知が届いたか</h3>'+
     '<p>朝・夜の通知を最後に送れた日時を確かめます。</p>'+
     '<div class="row"></div><div class="notify-log" role="status"></div></div>');
   var out=el.querySelector(".notify-log");
@@ -234,10 +215,8 @@ function quickState(cf, hasKey, authStopped){
   if(!hasKey) return {show:true, cloud:true, keyBtn:true, line:"アクセスキーが未設定です。"};
   return {show:true, cloud:true, keyBtn:false, line:""};
 }
-/* キーの入力欄（端末間の同期の節）まで移る。その節を開いてから描き直す */
+/* キーの入力欄（端末間の同期の節）まで移る。設定の画面は描画済みで、節はすべて開いているので、スクロールだけ行う */
 function openSyncKeyEntry(){
-  _secOpen["端末間の同期"]=true;
-  render();
   var box=document.getElementById("syncKey"); if(box) box.scrollIntoView({block:"center"});
 }
 /* 押したときの共通の動き：実行中は欄のボタンを押せなくし、終わったら欄を描き直して、押せる状態に戻す */
@@ -334,7 +313,7 @@ function renderSettings(){
   checkVersionDisplay(s0, myStamp);
 
   // 当日リマインド時刻
-  var s1=h('<div class="sec sec-flat"><h3>当日リマインドの時刻</h3><p>締切当日の通知を鳴らす時刻です（.ics に入ります）。</p></div>');
+  var s1=h('<div class="sec"><h3>当日リマインドの時刻</h3><p>締切当日の通知を鳴らす時刻です（.ics に入ります）。</p></div>');
   var sel=h('<select class="w-max160"></select>');
   for(var hh=5;hh<=22;hh++){ var o=document.createElement("option"); o.value=hh; o.textContent=hh+":00"; if(hh===db.settings.dayHour) o.selected=true; sel.appendChild(o); }
   sel.onchange=function(){ db.settings.dayHour=parseInt(sel.value,10); saveRaw(); toast("当日リマインドを "+sel.value+":00 にしました"); }; // 設定は同期対象外なのでupdatedAtは進めない
@@ -484,7 +463,7 @@ function renderSettings(){
   s2.appendChild(addRow); put("cat",s2);
 
   // 表示
-  var s3=h('<div class="sec sec-flat"><h3>表示テーマ</h3><p>見出しの ◐ でも切り替えられます。この端末だけの設定です。</p><div class="row"></div></div>');
+  var s3=h('<div class="sec"><h3>表示テーマ</h3><p>見出しの ◐ でも切り替えられます。この端末だけの設定です。</p><div class="row"></div></div>');
   THEMES.forEach(function(name){
     var b=h('<button class="chip">'+THEME_NAMES[name]+'</button>');
     b.setAttribute("aria-pressed", currentTheme()===name?"true":"false");
@@ -494,7 +473,7 @@ function renderSettings(){
   put("display",s3);
 
   // 広い画面の並び
-  var s3w=h('<div class="sec sec-flat"><h3>広い画面の並び</h3><p>幅960px以上の画面で、カードを何列に並べるか選びます。</p><div class="row"></div></div>');
+  var s3w=h('<div class="sec"><h3>広い画面の並び</h3><p>幅960px以上の画面で、カードを何列に並べるか選びます。</p><div class="row"></div></div>');
   [["2","2列"],["1","1列"]].forEach(function(p){
     var b=h('<button class="chip">'+p[1]+'</button>');
     b.setAttribute("aria-pressed", (db.settings.cols==="1"?"1":"2")===p[0]?"true":"false");
@@ -515,7 +494,7 @@ function renderSettings(){
   put("display",s3b);
 
   // 効果音
-  var s3c=h('<div class="sec sec-flat"><h3>効果音</h3><p>操作に短い音を付けます。この端末だけの設定です。</p><div class="row"></div></div>');
+  var s3c=h('<div class="sec"><h3>効果音</h3><p>操作に短い音を付けます。この端末だけの設定です。</p><div class="row"></div></div>');
   [["on","あり"],["off","なし"]].forEach(function(p){
     var b=h('<button class="chip" data-sfx="own">'+p[1]+'</button>');
     b.setAttribute("aria-pressed", (soundOn()?"on":"off")===p[0]?"true":"false");
@@ -622,7 +601,7 @@ function renderSettings(){
   g("syncKey").addEventListener("paste",function(){ setTimeout(autoPullOnKey,0); });
 
   // 登録時の自動処理（チェック1つ。説明は補足の1行だけ）
-  var s7=h('<div class="sec sec-flat"><h3>登録したときの自動処理</h3></div>');
+  var s7=h('<div class="sec"><h3>登録したときの自動処理</h3></div>');
   var wrap=h('<label class="chk-auto">'+
     '<input type="checkbox" class="cb cb-top">'+
     '<span>Cloudflareへ自動で同期する<br><span class="note">同期ボタンを押し忘れても、翌朝のDiscord通知に反映されます</span></span></label>');
