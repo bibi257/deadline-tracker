@@ -6,16 +6,16 @@ import vm from 'node:vm';
 import { APP_SCRIPTS } from '../../scripts/build.mjs';
 
 // 画面に依存しない計算は app-calc.js（DTCalc）、WebClass の CSV は webclass-import.js（DTWebClass）。どちらも即時関数で、名前を1つだけ出す
-const CALC_SRC = readFileSync(new URL('../../app-calc.js', import.meta.url), 'utf8');
+const CALC_SRC = readFileSync(new URL('../../js/app-calc.js', import.meta.url), 'utf8');
 // 取り出しの対象：上の2つ以外の画面のスクリプト（読み込み順。名前はファイルどうしで共有する）
 const FILES = APP_SCRIPTS
-  .filter((name) => name !== 'app-calc.js' && name !== 'webclass-import.js')
+  .filter((name) => name !== 'js/app-calc.js' && name !== 'js/webclass-import.js')
   .map((name) => ({ name, src: readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8') }));
 
 /** 画面のスクリプト（app-*.js と app.js）の中身を、読む順に1つの文字列にする。文字列で確かめるテストに使う */
 export function appSourceAll() {
   return APP_SCRIPTS
-    .filter((name) => name === 'app.js' || name.startsWith('app-'))
+    .filter((name) => name === 'js/app.js' || name.startsWith('js/app-'))
     .map((name) => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8'))
     .join('\n');
 }
@@ -81,7 +81,7 @@ export function extractVar(name) {
 export function loadAppFunctions(names, globals = {}, vars = []) {
   const ctx = vm.createContext({ Date, Math, JSON, Object, Array, String, Number, Promise, setTimeout, clearTimeout, ...globals });
   // app-calc.js を同じコンテキストで読む（偽の Date などもそのまま効く）。画面のスクリプトと同じく、計算の関数は DTCalc から受け取る
-  vm.runInContext(CALC_SRC, ctx, { filename: 'app-calc.js' });
+  vm.runInContext(CALC_SRC, ctx, { filename: 'js/app-calc.js' });
   const calc = ctx.DTCalc || ctx.window?.DTCalc; // 偽の window を渡したテストでは、そちらに付く
   for (const k of Object.keys(calc)) if (!(k in globals)) ctx[k] = calc[k];
   for (const v of vars) {

@@ -1,3 +1,4 @@
+// この Service Worker は root に置く（既定のスコープは置いたフォルダ。js/ に入れると /js/ 配下しか扱えなくなるため）
 // 締切トラッカー用 Service Worker
 // 目的：初回アクセス後は電波が悪い/圏外でもアプリを開けるようにする。
 // データそのものはlocalStorageにあるので、ここではアプリの「殻」だけキャッシュする。
@@ -8,22 +9,22 @@ const CACHE_NAME = "deadline-tracker-dev";
 const CORE_FILES = [
   "./",
   "./index.html",
-  "./app-calc.js",
-  "./webclass-import.js",
-  "./app-store.js",
-  "./app-ics.js",
-  "./app-view.js",
-  "./app-items.js",
-  "./app-list.js",
-  "./app-calendar.js",
-  "./app-sync.js",
-  "./app-settings.js",
-  "./app-webclass.js",
-  "./app-dialog.js",
-  "./app-fx.js",
-  "./app.js",
-  "./theme-boot.js",
-  "./styles.css",
+  "./js/app-calc.js",
+  "./js/webclass-import.js",
+  "./js/app-store.js",
+  "./js/app-ics.js",
+  "./js/app-view.js",
+  "./js/app-items.js",
+  "./js/app-list.js",
+  "./js/app-calendar.js",
+  "./js/app-sync.js",
+  "./js/app-settings.js",
+  "./js/app-webclass.js",
+  "./js/app-dialog.js",
+  "./js/app-fx.js",
+  "./js/app.js",
+  "./js/theme-boot.js",
+  "./css/styles.css",
   "./manifest.webmanifest",
   "./assets/icon-192.png",
   "./assets/icon-512.png"

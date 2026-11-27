@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
-const BOOT = read('theme-boot.js');
-const CSS = read('styles.css');
+const BOOT = read('js/theme-boot.js');
+const CSS = read('css/styles.css');
 
 /** theme-boot.js を、偽の window の中で動かす */
 function boot({ saved, dark = false, lsThrows = false, mmThrows = false } = {}) {

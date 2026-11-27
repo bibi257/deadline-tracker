@@ -29,8 +29,8 @@ test('プライバシーポリシー: 使う権限・目的・第三者に渡さ
 
 test('プライバシーポリシー: スタイルは外部ファイル（CSP がインラインの <style> を止めるため）', () => {
   assert.doesNotMatch(read('privacy.html'), /<style|\sstyle=/);
-  assert.match(read('privacy.html'), /<link rel="stylesheet" href="privacy\.css">/);
-  assert.match(read('web/privacy.css'), /max-width:42rem/);
+  assert.match(read('privacy.html'), /<link rel="stylesheet" href="css\/privacy\.css">/);
+  assert.match(read('web/css/privacy.css'), /max-width:42rem/);
 });
 
 test('サービスワーカー: /api/ と /ics/ は横取りしない（データをキャッシュに残さない）', () => {
@@ -40,31 +40,31 @@ test('サービスワーカー: /api/ と /ics/ は横取りしない（デー�
 });
 
 test('版番号の自動化: 各スクリプトの内容のハッシュで ?v= を、全体のハッシュで build-stamp とキャッシュ名を書き換える', () => {
-  const html = '<!-- 例: <script src="app.js?v=..."> / <link href="styles.css?v=..."> -->\n<meta name="build-stamp" content="2026-10-29 13:00 説明">\n<link rel="stylesheet" href="styles.css?v=20261027-0300">\n<script src="app.js?v=20261029-1300"></script>';
-  const out = versionIndexHtml(html, { scripts: { 'app.js': 'aaaaaaaaaa' }, css: 'cccccccccc', all: 'ffffffffff', date: '2026-10-30 09:15' });
-  assert.equal(out, '<!-- 例: <script src="app.js?v=..."> / <link href="styles.css?v=..."> -->\n<meta name="build-stamp" content="2026-10-30 09:15 [ffffffffff] 説明">\n<link rel="stylesheet" href="styles.css?v=cccccccccc">\n<script src="app.js?v=aaaaaaaaaa"></script>');
+  const html = '<!-- 例: <script src="js/app.js?v=..."> / <link href="css/styles.css?v=..."> -->\n<meta name="build-stamp" content="2026-10-29 13:00 説明">\n<link rel="stylesheet" href="css/styles.css?v=20261027-0300">\n<script src="js/app.js?v=20261029-1300"></script>';
+  const out = versionIndexHtml(html, { scripts: { 'js/app.js':'aaaaaaaaaa' }, css: 'cccccccccc', all: 'ffffffffff', date: '2026-10-30 09:15' });
+  assert.equal(out, '<!-- 例: <script src="js/app.js?v=..."> / <link href="css/styles.css?v=..."> -->\n<meta name="build-stamp" content="2026-10-30 09:15 [ffffffffff] 説明">\n<link rel="stylesheet" href="css/styles.css?v=cccccccccc">\n<script src="js/app.js?v=aaaaaaaaaa"></script>');
   assert.equal(versionServiceWorker('const CACHE_NAME = "deadline-tracker-v17";\nx', 'ffffffffff'), 'const CACHE_NAME = "deadline-tracker-ffffffffff";\nx');
 });
 
 test('ルートの index.html・service-worker.js の版は dev のまま（手で更新しない）。書き換えるのはビルドだけ', () => {
   const html = read('index.html');
-  assert.match(html, /<script src="app\.js\?v=dev"><\/script>/);
-  assert.match(html, /<link rel="stylesheet" href="styles\.css\?v=dev">/);
+  assert.match(html, /<script src="js\/app\.js\?v=dev"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="css\/styles\.css\?v=dev">/);
   assert.match(html, /<meta name="build-stamp" content="dev">/);
   assert.match(read('service-worker.js'), /const CACHE_NAME = "deadline-tracker-dev";/);
   // dev からでも、ビルドは本当の値に置き換える（説明の無い「日時 [ハッシュ]」になる）
-  const out = versionIndexHtml('<meta name="build-stamp" content="dev">\n<link rel="stylesheet" href="styles.css?v=dev">\n<script src="app.js?v=dev"></script>', { scripts: { 'app.js': 'aaaaaaaaaa' }, css: 'cccccccccc', all: 'ffffffffff', date: '2026-11-04 12:00' });
-  assert.equal(out, '<meta name="build-stamp" content="2026-11-04 12:00 [ffffffffff]">\n<link rel="stylesheet" href="styles.css?v=cccccccccc">\n<script src="app.js?v=aaaaaaaaaa"></script>');
+  const out = versionIndexHtml('<meta name="build-stamp" content="dev">\n<link rel="stylesheet" href="css/styles.css?v=dev">\n<script src="js/app.js?v=dev"></script>', { scripts: { 'js/app.js':'aaaaaaaaaa' }, css: 'cccccccccc', all: 'ffffffffff', date: '2026-11-04 12:00' });
+  assert.equal(out, '<meta name="build-stamp" content="2026-11-04 12:00 [ffffffffff]">\n<link rel="stylesheet" href="css/styles.css?v=cccccccccc">\n<script src="js/app.js?v=aaaaaaaaaa"></script>');
 });
 
 test('版番号の自動化: 置き換え対象が見つからなければ失敗する（古い値のまま出さない）', () => {
-  const all = { scripts: { 'app.js': 'a' }, css: 'c', all: 'f', date: '2026-10-30 09:15' };
-  const ok = '<meta name="build-stamp" content="x">\n<link rel="stylesheet" href="styles.css?v=1">\n<script src="app.js?v=1"></script>';
+  const all = { scripts: { 'js/app.js':'a' }, css: 'c', all: 'f', date: '2026-10-30 09:15' };
+  const ok = '<meta name="build-stamp" content="x">\n<link rel="stylesheet" href="css/styles.css?v=1">\n<script src="js/app.js?v=1"></script>';
   assert.doesNotThrow(() => versionIndexHtml(ok, all));
-  assert.throws(() => versionIndexHtml(ok.replace('app.js?v=1', 'app.js'), all), /app\.js\?v=/);
-  assert.throws(() => versionIndexHtml(ok.replace('styles.css?v=1', 'styles.css'), all), /styles\.css\?v=/);
+  assert.throws(() => versionIndexHtml(ok.replace('js/app.js?v=1', 'js/app.js'), all), /js\/app\.js\?v=/);
+  assert.throws(() => versionIndexHtml(ok.replace('css/styles.css?v=1', 'css/styles.css'), all), /css\/styles\.css\?v=/);
   assert.throws(() => versionIndexHtml(ok.replace('build-stamp', 'other'), all), /build-stamp/);
-  assert.throws(() => versionIndexHtml(ok, { ...all, scripts: { 'app.js': 'a', 'app-missing.js': 'b' } }), /app-missing\.js\?v=/, 'タグの無いスクリプトは黙って飛ばさない');
+  assert.throws(() => versionIndexHtml(ok, { ...all, scripts: { 'js/app.js': 'a', 'js/app-missing.js': 'b' } }), /js\/app-missing\.js\?v=/, 'タグの無いスクリプトは黙って飛ばさない');
   assert.throws(() => versionServiceWorker('const NAME = "x";', 'f'), /CACHE_NAME/);
 });
 
@@ -81,10 +81,10 @@ test('build: web/ の index.html と service-worker.js に、ファイルの内�
   execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: root.pathname, stdio: 'pipe' });
   const web = read('web/index.html');
   for (const f of APP_SCRIPTS) assert.ok(web.includes(`<script src="${f}?v=${hash10(read(f))}"></script>`), `${f} の実際の script タグ`);
-  assert.ok(web.includes(`<link rel="stylesheet" href="styles.css?v=${hash10(read('styles.css'))}">`), '実際の link タグ');
+  assert.ok(web.includes(`<link rel="stylesheet" href="css/styles.css?v=${hash10(read('css/styles.css'))}">`), '実際の link タグ');
   assert.doesNotMatch(web, /\.js\?v=\d{8}-\d{4}/, '手書きの日時の版番号が残っていない');
   assert.doesNotMatch(web, /\?v=dev|content="dev"/, 'web/ には、ルートの dev が残らない');
-  const all = hash10(rootIndex, read('styles.css'), rootSw, read('theme-boot.js'), ...APP_SCRIPTS.map((f) => read(f)));
+  const all = hash10(rootIndex, read('css/styles.css'), rootSw, read('js/theme-boot.js'), ...APP_SCRIPTS.map((f) => read(f)));
   assert.match(web, new RegExp(`<meta name="build-stamp" content="\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} \\[${all}\\]">`), '日時とハッシュ（ルートの dev は説明として残さない）');
   assert.match(read('web/service-worker.js'), new RegExp(`const CACHE_NAME = "deadline-tracker-${all}";`));
   assert.equal(read('index.html'), rootIndex, 'ルートの index.html は書き換えない');

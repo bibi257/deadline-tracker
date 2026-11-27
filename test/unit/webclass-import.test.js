@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { itemValueProblems } from '../../worker/src/itemrules.js';
 
 const ctx = vm.createContext({ TextDecoder, Date, Math });
-vm.runInContext(readFileSync(new URL('../../webclass-import.js', import.meta.url), 'utf8'), ctx);
+vm.runInContext(readFileSync(new URL('../../js/webclass-import.js', import.meta.url), 'utf8'), ctx);
 const W = ctx.DTWebClass;
 const bytes = (f) => new Uint8Array(readFileSync(new URL(`../fixtures/${f}`, import.meta.url)));
 const NOW = new Date('2026-11-13T05:00:00Z'); // 日本時間 11/13 14:00
