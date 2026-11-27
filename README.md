@@ -378,13 +378,15 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX �
 
 ```text
 deadline-tracker（Public）
-├── index.html / app.js / styles.css      画面本体（フレームワークなし・CSP 準拠）
-├── app-*.js                              画面のコード（app.js から機能別に分けたもの。読み込み順は scripts/build.mjs の APP_SCRIPTS）
-├── app-calc.js                           日付・繰り返し・アイコン画像の計算（DTCalc）
-├── webclass-import.js                    WebClass 成績表 CSV の解析（DTWebClass）
-├── theme-boot.js                         描画前のテーマ適用（ちらつき防止）
-├── privacy.html / privacy.css            プライバシーポリシー（Google OAuth 公開用）
-├── manifest.webmanifest / service-worker.js / assets/   PWA・オフライン・アイコン
+├── index.html                            画面本体（フレームワークなし・CSP 準拠）
+├── js/                                   画面のスクリプト
+│   ├── app-*.js                          画面のコード（app.js から機能別に分けたもの。読み込み順は scripts/build.mjs の APP_SCRIPTS）
+│   ├── app-calc.js                       日付・繰り返し・アイコン画像の計算（DTCalc）
+│   ├── webclass-import.js                WebClass 成績表 CSV の解析（DTWebClass）
+│   └── theme-boot.js                     描画前のテーマ適用（ちらつき防止）
+├── css/                                  スタイル（styles.css・プライバシーポリシー用の privacy.css）
+├── privacy.html                          プライバシーポリシー（Google OAuth 公開用）
+├── manifest.webmanifest / service-worker.js / assets/   PWA・オフライン・アイコン（service-worker.js は、スコープの都合で root に置く）
 ├── worker/src/                           Cloudflare Worker 本体（外部依存なし）
 │   ├── index.js                          API ルーティング・認証・rev 衝突検知・世代管理・購読 .ics
 │   ├── http.js                           API のエラー（HttpError）
