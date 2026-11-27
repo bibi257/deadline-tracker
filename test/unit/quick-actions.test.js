@@ -106,7 +106,7 @@ test('sendMail: 成功したら件名つきで「送信しました」と書き�
   assert.equal(seen[0].url, `${ORIGIN}/api/mail?target=auto`);
   assert.equal(seen[0].opts.method, 'POST');
   assert.equal(seen[0].opts.headers.Authorization, 'Bearer k');
-  assert.equal(status.textContent, '送信しました：締切（今日）3件');
+  assert.equal(status.textContent, '送信しました（件名：締切（今日）3件）。');
   assert.deepEqual(toasts, ['メールを送信しました']);
 });
 
@@ -135,7 +135,7 @@ test('sendMail: 締切がまだ無いなど、Worker が 400 を返したら、�
   const { ctx } = mailCtx(() => new Response(JSON.stringify({ ok: false, error: 'Gmail の設定が未設定か、締切データがまだありません' }), { status: 400 }));
   const status = { textContent: '' };
   await ctx.sendMail({ headers: {} }, status);
-  assert.equal(status.textContent, '送信に失敗しました：Gmail の設定が未設定か、締切データがまだありません');
+  assert.equal(status.textContent, '送信に失敗しました：Gmail の設定が未設定か、締切データがまだありません　→ Cloudflare のシークレットに GOOGLE_CLIENT_ID・GOOGLE_CLIENT_SECRET・GOOGLE_REFRESH_TOKEN・MAIL_TO が登録されているか、先に『Cloudflareに同期』でデータを保存したかを確認してください。');
 });
 
 test('sendMail: 通信そのものが失敗したら、通信状況を確かめるよう書く（例外にしない）', async () => {

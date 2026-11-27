@@ -460,6 +460,7 @@ function syncHint(m){
   if(/アクセスキー/.test(m)) return "設定のアクセスキーが正しいか確認してください。";
   if(/しばらく使えません/.test(m)) return "10分ほど待ってから、もう一度お試しください。";
   if(/他の端末の更新があります/.test(m)) return "「読み込む」で他の端末の内容を取り込んでから、同期してください。";
+  if(/Gmail の設定が未設定/.test(m)) return "Cloudflare のシークレットに GOOGLE_CLIENT_ID・GOOGLE_CLIENT_SECRET・GOOGLE_REFRESH_TOKEN・MAIL_TO が登録されているか、先に『Cloudflareに同期』でデータを保存したかを確認してください。";
   return "";
 }
 
@@ -483,7 +484,7 @@ function sendMail(cfg,statusEl){
   return fetch(location.origin+"/api/mail?target=auto",{method:"POST", headers:cfg.headers})
     .then(function(res){
       return res.json().catch(function(){ return {}; }).then(function(j){
-        if(res.ok && j.ok){ statusEl.textContent="送信しました："+j.subject; toast("メールを送信しました"); return; }
+        if(res.ok && j.ok){ statusEl.textContent="送信しました（件名："+j.subject+"）。"; toast("メールを送信しました"); return; }
         var m=j.error||("HTTP "+res.status), hint=syncHint(m);
         statusEl.textContent="送信に失敗しました："+m+(hint?"　→ "+hint:"");
       });

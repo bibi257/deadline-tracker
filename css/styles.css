@@ -876,6 +876,7 @@ html.techo body[data-view="over"] .card.over:not(.done) .left::before{content:"â
 .quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-2)}
 .quick-grid .btn{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.3;text-align:center;padding:var(--spacing-3) var(--spacing-2)}
 .quick-grid .btn:disabled{opacity:.4;cursor:default}
+.quick-grid .btn:last-child:nth-child(odd){grid-column:1/-1}
 .quick-line{margin:var(--spacing-2) 0 0;font-size:var(--font-size-m);color:var(--color-text-secondary)}
 .quick-msg{margin:var(--spacing-1) 0 0;font-size:var(--font-size-m);color:var(--color-text-primary);min-height:1.2em;overflow-wrap:anywhere}
 
