@@ -1289,7 +1289,7 @@ test('opts.delay で、鳴らす時刻を遅らせられる', () => {
 test('ボタンの共通の音は、専用の音がある操作（data-sfx="own"）と、タブでは鳴らさない', () => {
   const src = appSourceAll();
   assert.match(src, /t\.closest\('\[inert\], \.tab, \[data-sfx="own"\]'\)/, '共通の音の除外に data-sfx="own" がある');
-  assert.match(src, /label==="完了にする"\|\|label==="削除"\|\|\(techoStyle\(\) && \["今日の一手にする","明日の一手にする","明日に延期","この回は休み","別の日へ"\]\.indexOf\(label\)>=0\)\) b\.setAttribute\("data-sfx","own"\)/, '完了・削除（と、手帳風のときの一手・延期・休み）のボタンに印が付く');
+  assert.match(src, /label==="完了にする"\|\|label==="削除"\|\|\(techoStyle\(\) && \["今日の一手にする","明日の一手にする","明日に延期","この回は休み","別の日へ"\]\.indexOf\(label\)>=0\)\) b\.setAttribute\("data-sfx","own"\)/, '完了・削除（と、手帳風のときの一手・延期・休み・別の日へ）のボタンに印が付く');
   assert.match(src, /dlgSave\.setAttribute\("data-sfx","own"\)/, '新しく登録する保存ボタンに印が付く');
 });
 
@@ -1510,6 +1510,15 @@ test('夜の静音は既定でオフ：夜（23時）でも、手帳風の音は
   assert.ok(w.log.ctxCount > 0 && w.log.starts.length > 0, '夜でも鳴る');
 });
 
+test('shiftDateKey: 日付を前日・翌日へずらす（月と年の境目）', () => {
+  const { app } = load();
+  assert.equal(app.shiftDateKey('2026-02-12', 1), '2026-02-13');
+  assert.equal(app.shiftDateKey('2026-02-12', -1), '2026-02-11');
+  assert.equal(app.shiftDateKey('2026-01-31', 1), '2026-02-01', '月をまたぐ');
+  assert.equal(app.shiftDateKey('2026-03-01', -1), '2026-02-28', '前月へ戻る');
+  assert.equal(app.shiftDateKey('2026-12-31', 1), '2027-01-01', '年をまたぐ');
+});
+
 test('shiftToDay: 日を移しても時刻を保ち、開始〜締切の間隔も保つ（開始なし・期間つき・終日）', () => {
   const { app } = load();
   const single = app.shiftToDay({ due: iso(2026, 2, 10, 14, 30) }, '2026-02-12');
@@ -1597,7 +1606,7 @@ test('moveToDay: 定期予定とその回は移さずトーストで知らせる
   assert.equal(db.items.length, 3);
 });
 
-test('今週ビューのドラッグの約束：つかむまでは 0.4 秒・動いてよいのは 8px まで。つかんだら touchmove を passive:false で止める。繰り返しの回には data-id を付けない', () => {
+test('今週ビューのドラッグの約束：つかむまでは 0.4 秒・動いてよいのは 8px まで。touchmove は最初から passive:false で付ける（iOS は触れた時点で受け手の有無を決める）。繰り返しの回には data-id を付けない', () => {
   const src = appSourceAll();
   assert.match(src, /var WEEK_HOLD_MS=400, WEEK_SLOP=8;/);
   assert.match(src, /addEventListener\("touchmove",\s*weekTouch,\s*\{passive:false\}\)/);

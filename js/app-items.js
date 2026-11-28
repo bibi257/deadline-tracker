@@ -145,6 +145,7 @@ function moveToDay(id, dateKey){
   var it=db.items.find(function(x){ return x.id===id; });
   if(!it){ render(); return; }
   if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey||"")) return;
+  var yr=+dateKey.slice(0,4); if(yr<2000 || yr>2100) return; // 日付の欄を打っている途中の値（年の打ちかけ）で、遠い過去・未来へ飛ばさない
   if(isRepeating(it) || it.isExpanded){ toast("定期予定は編集から日付を変えてください"); return; }
   if(it.done){ toast("完了した予定は移せません"); return; }
   if(toLocalISO(parseItemDate(it))===dateKey) return; // 同じ日へ落としたときは何もしない

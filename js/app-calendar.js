@@ -75,6 +75,9 @@ function renderWeek(){
 var WEEK_HOLD_MS=400, WEEK_SLOP=8;
 var weekDrag=null; // いまの押し（つかむ前も含む）。同時に1つだけ
 function wireWeekDrag(wrap){
+  // スクロールを止める受け手は最初から付けておく（iOS Safari は、指が触れた時点で止められる受け手があるかを決めるため、つかんだ後に足しても効かない）。
+  // weekTouch は、つかんでいる間だけ止めるので、ふつうのスクロールは妨げない
+  wrap.addEventListener("touchmove", weekTouch, {passive:false});
   Array.prototype.forEach.call(wrap.querySelectorAll(".witem[data-id]"), function(el){
     el.setAttribute("tabindex","0");
     el.addEventListener("pointerdown", function(e){ weekPress(e, el); });
@@ -99,7 +102,6 @@ function weekGrab(st){
   st.active=true;
   st.el.classList.add("dragging");
   document.body.classList.add("is-dragging");
-  document.addEventListener("touchmove", weekTouch, {passive:false}); // つかんでいる間だけ、画面のスクロールを止める
 }
 function weekTouch(e){ if(weekDrag && weekDrag.active) e.preventDefault(); }
 function weekMove(e){
@@ -139,7 +141,6 @@ function weekEnd(){
   document.removeEventListener("pointerup", weekUp);
   document.removeEventListener("pointercancel", weekEnd);
   document.removeEventListener("keydown", weekEsc);
-  document.removeEventListener("touchmove", weekTouch);
 }
 function weekEsc(e){ if(e.key==="Escape") weekEnd(); }
 function eatNextClick(){
@@ -149,11 +150,11 @@ function eatNextClick(){
 }
 function weekKey(e, el){
   if(!e.altKey || (e.key!=="ArrowUp" && e.key!=="ArrowDown")) return;
-  var row=el.closest(".wday[data-key]");
-  if(!row) return;
+  var it=db.items.find(function(x){ return x.id===el.getAttribute("data-id"); });
+  if(!it) return;
   e.preventDefault();
-  var d=new Date(row.getAttribute("data-key")+"T00:00:00"), n=(e.key==="ArrowUp")?-1:1;
-  moveToDay(el.getAttribute("data-id"), toLocalISO(new Date(d.getFullYear(), d.getMonth(), d.getDate()+n)));
+  // 基準は締切の日（期間の途中の行から押しても、締切の前日・翌日へ移る）
+  moveToDay(it.id, shiftDateKey(toLocalISO(parseItemDate(it)), (e.key==="ArrowUp")?-1:1));
 }
 
 function fmtTime(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
