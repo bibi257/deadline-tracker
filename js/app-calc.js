@@ -172,5 +172,23 @@ function dcDropUndo(list, it, rec){
   return dcCleanDropped(back.concat(out));
 }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, monthEndRule, toHalfWidth, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
+/* 時間帯の予定：同じ日の「開始（start）〜締切（due）」。終日・開始なし・数日にまたがる期間は対象外 */
+function isTimeBlock(it){
+  if(it.allDay || !it.start) return false;
+  var s=new Date(it.start), d=parseItemDate(it);
+  return s<d && toLocalISO(s)===toLocalISO(d);
+}
+
+/* 登録・編集画面の入力から、締切（due）と開始（start）を作る。
+   endTime（終了時刻）があれば同じ日の時間帯で、time が開始・endTime が締切。
+   なければ spanStart（期間の開始 {date, time}）があれば、それが開始。どちらもなければ開始なし（null）。
+   終了が開始より後かどうかは呼び出し側で確かめる */
+function buildDueStart(o){
+  var due=new Date(o.date+"T"+o.time+":00"), start=null;
+  if(o.endTime){ start=due; due=new Date(o.date+"T"+o.endTime+":00"); }
+  else if(o.spanStart){ start=new Date(o.spanStart.date+"T"+o.spanStart.time+":00"); }
+  return {due:due, start:start};
+}
+
+root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);

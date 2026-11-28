@@ -18,6 +18,7 @@ function applyTemplate(id){
   document.getElementById("fAutoComplete").checked=!!t.autoComplete;
   document.getElementById("fCalShow").checked=!t.calHide;
   document.getElementById("fTime").value=t.timeOfDay||"09:00";
+  document.getElementById("fEndTime").value=t.endTimeOfDay||""; // 時間帯のテンプレートだけ終了時刻が入る
   document.getElementById("fSpan").checked=false;
   syncDialogRows();
   // 日付はテンプレートに含めない。ただし、カレンダーから開いたなど
@@ -38,13 +39,18 @@ function saveAsTemplate(it){
   name=name.trim();
   if(!name){ toast("名前が空です"); return; }
   var d=parseItemDate(it);
-  db.templates.push({
+  // 時間帯の予定は、時刻欄が開始・終了欄が締切（openDialog と同じ）。テンプレートもそれに合わせて2つ持つ
+  var tb=isTimeBlock(it);
+  var startT=tb?new Date(it.start):d;
+  var tpl={
     id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
     name:name, title:it.title, cat:it.cat, memo:it.memo||"",
     allDay:!!it.allDay, rep:it.rep||"none", repCount:it.repCount||0,
     autoComplete:!!it.autoComplete, calHide:!!it.calHide, color:normHex(it.color)||undefined,
-    timeOfDay:it.allDay?"09:00":(pad(d.getHours())+":"+pad(d.getMinutes()))
-  });
+    timeOfDay:it.allDay?"09:00":(pad(startT.getHours())+":"+pad(startT.getMinutes()))
+  };
+  if(tb) tpl.endTimeOfDay=pad(d.getHours())+":"+pad(d.getMinutes()); // 時間帯のときだけ入れる
+  db.templates.push(tpl);
   save(); render();
   toast("テンプレート「"+name+"」を保存しました");
 }

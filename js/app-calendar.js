@@ -48,7 +48,7 @@ function renderWeek(){
       hit.forEach(function(i){
         var isDue=(toLocalISO(parseItemDate(i))===key);
         var mark=isRepeating(i)?"🔁":(isDue?"・":"↳");
-        var when=i.allDay?"終日":(isDue?fmtTime(parseItemDate(i)):"期間中");
+        var when=i.allDay?"終日":isTimeBlock(i)?fmtTime(new Date(i.start))+"〜"+fmtTime(parseItemDate(i)):(isDue?fmtTime(parseItemDate(i)):"期間中");
         var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'">'+
           '<span class="wmark">'+mark+'</span>'+
           swatch(itemColor(i))+catIcon(i.cat)+'<span class="wtitle">'+escHtml(i.title)+'</span>'+
@@ -67,17 +67,14 @@ function renderWeek(){
 function fmtTime(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
 
 /* 予定が占める時間帯。.ics の書き出しと同じ定義にそろえる：
-   期間つきは開始〜締切、それ以外は「締切の30分前〜締切」。
+   同じ日の開始があれば開始〜締切（開始＝締切の古い予定も含む。isTimeBlock の「開始が締切より前」とは条件を分ける）、
+   開始なしは「締切の30分前〜締切」。
    終日と、日をまたぐ期間つき予定は時間帯を持たないものとして null を返す */
 var EVENT_MINUTES=30;
 function timeRangeOf(it){
   if(it.allDay) return null;
   var end=parseItemDate(it);
-  if(it.start){
-    var st=new Date(it.start);
-    if(toLocalISO(st)!==toLocalISO(end)) return null; // 数日にまたがる期間は対象外
-    return {start:st, end:end};
-  }
+  if(it.start){ var st=new Date(it.start); if(toLocalISO(st)!==toLocalISO(end)) return null; return {start:st, end:end}; }
   return {start:new Date(end.getTime()-EVENT_MINUTES*60000), end:end};
 }
 function rangesOverlap(a,b){ return a.start<b.end && b.start<a.end; }

@@ -355,6 +355,16 @@ test('remainText・statusOf: 今日・明日・期間の途中・期限切れ（
   }
 });
 
+test('remainText: 時間帯の予定（同じ日の開始〜締切）は、途中を「進行中」、開始の前は開始までの時間を出す（数日の期間の途中とは別）', () => {
+  const { app } = load('2026-01-30 12:00'); // 金曜の昼
+  const R = (it) => plain(app.remainText(it));
+  const t = (d, h = 0, mi = 0) => iso(2026, 1, d, h, mi);
+  assert.deepEqual(R({ due: t(30, 13, 30), start: t(30, 11) }), { n: '—', u: '進行中' }, '開始の後・締切の前');
+  assert.deepEqual(R({ due: t(30, 14), start: t(30, 12) }), { n: '—', u: '進行中' }, '開始ちょうど');
+  assert.deepEqual(R({ due: t(30, 15), start: t(30, 13) }), { n: 1, u: '時間後', w: '今日' }, '開始の1時間前は開始までを数える');
+  assert.equal(app.statusOf({ due: t(30, 14), start: t(30, 12) }), 'today', '状態は今までどおり');
+});
+
 test('remainText: 3桁境界と超過・期間の単位', () => {
   const { app } = load('2026-01-30 12:00');
   const day = (n) => { const d = new Date(2026, 0, 30 + n); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate(), 9); };

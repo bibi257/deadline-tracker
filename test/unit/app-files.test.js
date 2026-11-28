@@ -170,3 +170,21 @@ test('theme-boot.js・app-calc.js・webclass-import.js が出す名前（THEMES�
   for (const f of SPLIT) for (const name of topLevelNames(read(f))) declared.set(name, f);
   for (const name of EXPORTED) assert.ok(!declared.has(name), `${name} が ${declared.get(name)} で宣言されている（${EXPORTED_FROM[name]} が出す名前と重なる）`);
 });
+
+test('DTCalc の名前: 画面のファイルが使う名前は、すべて app-store.js で受け取っている（受け取り忘れはブラウザで ReferenceError になる）', () => {
+  const calc = read('js/app-calc.js');
+  const m = /root\.DTCalc=\{([\s\S]*?)\};/.exec(calc);
+  assert.ok(m, 'DTCalc の出す名前が見つからない');
+  const keys = m[1].split(',').map((s) => s.trim()).filter(Boolean).map((s) => s.split(':')[0].trim());
+  const store = read('js/app-store.js');
+  const received = new Set([...store.matchAll(/([A-Za-z_$][\w$]*)\s*=\s*DTCalc\./g)].map((x) => x[1]));
+  for (const f of SPLIT) {
+    if (f === 'js/app-store.js') continue;
+    const src = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    for (const key of keys) {
+      if (received.has(key)) continue;
+      if (new RegExp(`\\b(function|var|let|const)\\s+${key}\\b`).test(src)) continue; // そのファイルで宣言している
+      assert.ok(!new RegExp(`\\b${key}\\b`).test(src), `${f} が ${key} を使っているが、app-store.js で受け取っていない`);
+    }
+  }
+});

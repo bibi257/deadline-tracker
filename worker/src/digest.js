@@ -74,6 +74,20 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
     const md = jpDay(ms);
     return allDay ? md : `${md} ${pad2(p.h)}:${pad2(p.mi)}`;
   };
+  // 開始〜締切の表示。同じ日の時間帯は日付を1つにして「M/D（曜） 14:00〜15:00」と書く。日が違うときは「開始 〜 締切」
+  const whenText = (r) => {
+    const jdate = fmtWhen(Date.parse(r.due), r.allDay);
+    if (!r.start) return jdate;
+    const sms = Date.parse(r.start);
+    const sdate = fmtWhen(sms, r.allDay);
+    if (sdate === jdate) return jdate; // 終日で開始日と締切日が同じなら1つだけ
+    const dms = Date.parse(r.due);
+    if (!r.allDay && jpDay(sms) === jpDay(dms)) {
+      const hm = (ms) => { const p = jstParts(ms); return `${pad2(p.h)}:${pad2(p.mi)}`; };
+      return `${jpDay(sms)} ${hm(sms)}〜${hm(dms)}`;
+    }
+    return `${sdate} 〜 ${jdate}`;
+  };
   const doneLink = (id) => (doneLinks && appUrl && id ? `　[✅完了](<${appUrl}?done=${uriEncode(id)}>)` : '');
   // 隠れた件数の締切日の範囲（早い方〜遅い方）。同じ日だけなら1つだけ書く（それ以降・長く残っている の両方の「ほか」で使う）
   const dueRange = (epochs) => {
@@ -161,12 +175,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
   // 対象の日数より先の予定。多い日は近い順に LATER_MAX 件まで
   let laterLines = '';
   laterRows.slice(0, LATER_MAX).forEach((r) => {
-    let jdate = fmtWhen(Date.parse(r.due), r.allDay);
-    if (r.start) {
-      const sdate = fmtWhen(Date.parse(r.start), r.allDay);
-      if (sdate !== jdate) jdate = `${sdate} 〜 ${jdate}`;
-    }
-    laterLines += `- **${r.title}**　\`${r.cat}\`\n  ${jdate}　── ${remain(r.refep, r.epoch, r.start)}\n`;
+    laterLines += `- **${r.title}**　\`${r.cat}\`\n  ${whenText(r)}　── ${remain(r.refep, r.epoch, r.start)}\n`;
   });
   let laterSection = '';
   if (laterLines) {
@@ -184,12 +193,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
   if (pickRows.length) {
     pickSection = `\n## ◎ 今日の一手（${pickRows.length}件）\n`;
     for (const r of pickRows) {
-      let jdate = fmtWhen(Date.parse(r.due), r.allDay);
-      if (r.start) {
-        const sdate = fmtWhen(Date.parse(r.start), r.allDay);
-        if (sdate !== jdate) jdate = `${sdate} 〜 ${jdate}`;
-      }
-      pickSection += `- ${r.rep !== 'none' ? '🔁 ' : ''}**${r.title}**　\`${r.cat}\`${doneLink(r.id)}\n  ${jdate}　── ${remain(r.refep, r.epoch, r.start)}\n`;
+      pickSection += `- ${r.rep !== 'none' ? '🔁 ' : ''}**${r.title}**　\`${r.cat}\`${doneLink(r.id)}\n  ${whenText(r)}　── ${remain(r.refep, r.epoch, r.start)}\n`;
     }
   }
 
@@ -219,12 +223,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
   let todayAuto = 0;
   let soonAuto = 0;
   for (const r of main) {
-    let jdate = fmtWhen(Date.parse(r.due), r.allDay);
-    if (r.start) {
-      const sdate = fmtWhen(Date.parse(r.start), r.allDay);
-      // 終日で開始日と締切日が同じなら1つだけ出す
-      if (sdate !== jdate) jdate = `${sdate} 〜 ${jdate}`;
-    }
+    const jdate = whenText(r);
     const rem = remain(r.refep, r.epoch, r.start);
     const mark = (r.picked ? '◎ ' : '') + (r.rep !== 'none' ? '🔁 ' : '');
     // 期限切れ・今日が締切の行だけ、完了リンクを付ける（文字数の上限があるため）
