@@ -1,7 +1,7 @@
 {
-  "name": "締切トラッカー",
-  "short_name": "締切",
-  "description": "仕事や生活の締切を管理して、カレンダー通知とチャット通知に渡すツール",
+  "name": "期日帳",
+  "short_name": "期日帳",
+  "description": "予定と締切を1つのカレンダーで管理し、カレンダー通知とチャット通知に渡すツール",
   "lang": "ja",
   "start_url": "./index.html",
   "scope": "./",
@@ -29,7 +29,7 @@
   ],
   "shortcuts": [
     {
-      "name": "締切を登録",
+      "name": "予定を登録",
       "short_name": "登録",
       "url": "./index.html?action=add",
       "icons": [

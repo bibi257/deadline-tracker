@@ -150,7 +150,7 @@ function restoreFromTrash(trashId){
     db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
     db.trash.splice(idx,1);
     undoDcDropWithTrash(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
-    toast("同じ締切が既に一覧にあるため、復元しませんでした");
+    toast("同じ予定が既に一覧にあるため、復元しませんでした");
     save(); render();
     return;
   }

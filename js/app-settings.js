@@ -72,7 +72,7 @@ function snapshotRow(sn,cfg,status){
     detail.hidden=false; detail.textContent="読み込んでいます…";
     cfReadSnapshot(cfg,sn.id).then(function(j){
       var items=j.data.items, titles=items.slice(0,5).map(function(i){ return i && typeof i.title==="string" ? i.title : "（題名なし）"; });
-      detail.textContent="締切 "+items.length+"件"+(titles.length?"：":"")+titles.join("、")+(items.length>5?" ほか":"");
+      detail.textContent="予定 "+items.length+"件"+(titles.length?"：":"")+titles.join("、")+(items.length>5?" ほか":"");
       var bBack=h('<button class="act danger act-block">この時点に戻す</button>');
       bBack.onclick=function(){
         var unsynced=hasUnsyncedChanges();
@@ -172,8 +172,8 @@ function notifyLogSection(){
 }
 function feedUrlSection(){
   var el=h('<div class="sec"><h3>カレンダーで購読する</h3>'+
-    '<p>購読用 URL を iPhone の照会カレンダーに入れると、締切が自動で並びます（メモは含みません）。</p>'+
-    '<p class="note">この URL を知っている人は締切を見られます。共有しないでください。</p>'+
+    '<p>購読用 URL を iPhone の照会カレンダーに入れると、予定が自動で並びます（メモは含みません）。</p>'+
+    '<p class="note">この URL を知っている人は予定を見られます。共有しないでください。</p>'+
     '<div class="row"></div><div class="feed-box" hidden><input type="text" readonly aria-label="購読用 URL"><div class="row"></div></div>'+
     '<p class="mt-8" role="status"></p></div>');
   var msg=el.querySelector("p[role=status]"), box=el.querySelector(".feed-box"), input=box.querySelector("input"), timer=null;
@@ -347,7 +347,7 @@ function renderSettings(){
   // ゴミ箱
   var trashSorted=db.trash.slice().sort(function(a,b){ return new Date(b.deletedAt)-new Date(a.deletedAt); });
   var sTr=h('<div class="sec"><h3>ゴミ箱</h3>'+
-    '<p>削除した締切は30日間ここに残ります（最大30件）。</p>'+
+    '<p>削除した予定は30日間ここに残ります（最大30件）。</p>'+
     '<div class="cat-list"></div></div>');
   var trList=sTr.querySelector(".cat-list");
   if(!trashSorted.length){
@@ -552,7 +552,7 @@ function renderSettings(){
       : '<p>この画面では同期できません。Cloudflare から配信されているアプリ（Worker の URL）を開いてください。</p>')+'</div>'));
   } else {
   var s5=h('<div class="sec"><h3>端末間の同期</h3>'+
-    '<p>締切を Cloudflare に保存して、端末どうしで受け渡します。キーを保存した端末は、未同期の変更が無いとき、他の端末の更新を自動で取り込みます。</p>'+
+    '<p>予定を Cloudflare に保存して、端末どうしで受け渡します。キーを保存した端末は、未同期の変更が無いとき、他の端末の更新を自動で取り込みます。</p>'+
     '<label class="field"><span>アクセスキー</span><input type="password" id="syncKey" placeholder="Cloudflare に登録したアクセスキー（APP_KEY）" autocomplete="off"></label>'+
     '<label class="chk-set">'+
     '<input type="checkbox" id="syncRemember" class="cb">この端末にアクセスキーを保存して次回から入力を省く</label>'+
@@ -561,7 +561,7 @@ function renderSettings(){
     '<div class="row"></div><p id="syncStatus" class="mt-8"></p></div>');
   var g=function(id){ return s5.querySelector("#"+id); };
   // 同期が働いていない理由を、節の先頭に出す
-  var why=!store.get("cf-key") ? ["未入力","アクセスキーがまだ入っていません。下の欄に入れると、保存してある締切を読み込めます。"]
+  var why=!store.get("cf-key") ? ["未入力","アクセスキーがまだ入っていません。下の欄に入れると、保存してある予定を読み込めます。"]
     : _cfAuthStopped ? ["停止中","アクセスキーが違うため、自動の読み込み・同期を止めています。正しいキーを入れ直してください。"] : null;
   if(why) s5.querySelector("h3").after(h('<p class="sync-warn"><span class="badge"><i>●</i> '+why[0]+'</span>'+why[1]+'</p>'));
   g("syncRemember").checked=!!store.get("cf-key");
@@ -577,7 +577,7 @@ function renderSettings(){
         :'まだ一度も同期していません。')+'</p>');
   s5.insertBefore(lsEl, s5.querySelector(".field"));
   var cs=conflictStats();
-  if(cs.total) lsEl.after(h('<p class="note">他の端末の更新とぶつかった回数：'+cs.total+'回（うち上書き '+cs.overwrote+'回、失われた可能性のある締切 '+cs.lost+'件）</p>'));
+  if(cs.total) lsEl.after(h('<p class="note">他の端末の更新とぶつかった回数：'+cs.total+'回（うち上書き '+cs.overwrote+'回、失われた可能性のある予定 '+cs.lost+'件）</p>'));
   if(_lastAutoSyncError) lsEl.after(h('<p class="c-red">最後の自動同期は失敗しました：'+escHtml(_lastAutoSyncError.reason)+'</p>'));
   // この端末の締切が0件なら、先にすることは読み込み（別の端末で初めて設定したときの上書き事故を防ぐ）
   var emptyHere=!db.items.length;

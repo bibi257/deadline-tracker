@@ -339,7 +339,7 @@ function saveIcsFile(text,name){
   toast("カレンダーファイルを書き出しました");
 }
 function downloadICS(items,name){
-  if(!items.length){ toast("書き出す締切がありません"); return; }
+  if(!items.length){ toast("書き出す予定がありません"); return; }
   saveIcsFile(buildICS(items),name);
 }
 /* Cloudflare から配信しているときは、未完了の全件の .ics を Worker に作らせる（購読用の .ics と同じ規則・同じ文面にするため。

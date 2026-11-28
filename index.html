@@ -23,15 +23,15 @@
 <meta name="build-stamp" content="dev">
 <!-- アプリの版番号（設定の「バージョン」に「2026-11-04 12:00 v4.0」のように出る）。大きな変更のときに手で上げる。決め方は docs/VERSIONS.md。
      package.json の version（4.0.0）と major.minor をそろえる（テストで確かめる） -->
-<meta name="app-version" content="4.12">
-<title>締切トラッカー</title>
-<meta name="description" content="仕事や生活の締切を管理して、カレンダー通知とチャット通知に渡すツール">
+<meta name="app-version" content="5.0">
+<title>期日帳</title>
+<meta name="description" content="予定と締切を1つのカレンダーで管理し、カレンダー通知とチャット通知に渡すツール">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#F0F0E0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="締切">
+<meta name="apple-mobile-web-app-title" content="期日帳">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,11 +46,11 @@
   <div class="wrap">
     <div class="head-in">
       <div>
-        <h1 class="brand">締切トラッカー</h1>
+        <h1 class="brand">期日帳</h1>
         <div class="today" id="todayLabel"></div>
         <div class="lvl" id="lvlBar" aria-live="polite"></div>
       </div>
-      <div class="count"><b class="num" id="cntNum">0</b><span id="cntLabel">締切 7日以内</span><span class="sub" id="cntSub"></span></div>
+      <div class="count"><b class="num" id="cntNum">0</b><span id="cntLabel">予定 7日以内</span><span class="sub" id="cntSub"></span></div>
       <button class="gear gear--theme" id="themeBtn" type="button" aria-label="テーマ：抹茶（押すと石に切り替え）" title="テーマを切り替え">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
       </button>
@@ -72,12 +72,12 @@
 <div class="srvbar" id="srvBar" role="status" hidden></div>
 <main class="wrap" id="main"></main>
 
-<button class="fab" id="fabAdd">＋ 締切を登録</button>
+<button class="fab" id="fabAdd">＋ 予定を登録</button>
 <div class="toast" id="toast"><span id="toastMsg"></span><button id="toastAction" hidden></button></div>
 
 <dialog id="dlg">
   <form method="dialog" class="dlg-in" id="dlgForm">
-    <h2 id="dlgTitle">締切を登録</h2>
+    <h2 id="dlgTitle">予定を登録</h2>
     <label class="field" id="tplRow" hidden><span>テンプレートから入力</span>
       <select id="fTpl"></select>
     </label>
@@ -88,9 +88,10 @@
       <label class="field startTimeCell"><span>開始時刻</span><input type="time" id="fStartTime" value="09:00"></label>
     </div>
     <div class="two">
-      <label class="field"><span id="dueLabel">締切日</span><input type="date" id="fDate" required></label>
+      <label class="field"><span id="dueLabel">日付</span><input type="date" id="fDate" required></label>
       <label class="field dueTimeCell"><span id="timeLabel">時刻</span><input type="time" id="fTime" value="09:00" required></label>
     </div>
+    <p class="note note-tight" id="dueNote">締切のある予定は、この日時が締切になります</p>
     <label class="field endTimeCell"><span>終了（任意）</span><input type="time" id="fEndTime"></label>
     <p id="dayOffNote" class="dlg-note" hidden></p>
     <p id="overlapNote" class="dlg-note" hidden></p>
@@ -113,8 +114,8 @@
     <details class="dlg-more" id="dlgMore">
       <summary>詳しい設定</summary>
       <label class="chk"><input type="checkbox" id="fSpan"><span>期間の予定にする（開始日を決める）<small>出張・研修期間など</small></span></label>
-      <label class="chk"><input type="checkbox" id="fAutoComplete"><span>締切を過ぎたら自動で完了にする<small>超過として扱いません</small></span></label>
-      <div class="field" id="fColorField"><span>色（この締切だけ変える場合）</span><div id="fColorHost"></div></div>
+      <label class="chk"><input type="checkbox" id="fAutoComplete"><span>この日時を過ぎたら自動で完了にする<small>会議や外出など、過ぎたら済む予定に。超過として扱いません</small></span></label>
+      <div class="field" id="fColorField"><span>色（この予定だけ変える場合）</span><div id="fColorHost"></div></div>
       <label class="chk" id="calShowRow" hidden><input type="checkbox" id="fCalShow" checked><span>カレンダーに帯を表示する<small>オフにしても、日付を押すと一覧には出ます</small></span></label>
     </details>
     <div class="dlg-acts">

@@ -16,7 +16,7 @@ function openDialog(item){
   // AI が足した未確認の項目は、どこから開いても確認として開く（カードの「確認する」・日表示など。保存すると未確認の印を消す）
   confirmingAi=!!(item && item.unverified);
   editingSeq=item?(item.seq||0):0; // 開いた時点の版。保存の前に、他の端末や自動処理で変わっていないか確かめる
-  document.getElementById("dlgTitle").textContent=confirmingAi?"AIの追加を確認":(item?"締切を編集":"締切を登録");
+  document.getElementById("dlgTitle").textContent=confirmingAi?"AIの追加を確認":(item?"予定を編集":"予定を登録");
   // 新しく登録するときの保存は、専用の音（登録）が鳴るので共通の音を重ねない。編集の保存には専用の音が無いので、共通の音のまま
   var dlgSave=dlgForm.querySelector('button[value="save"]');
   if(item) dlgSave.removeAttribute("data-sfx"); else dlgSave.setAttribute("data-sfx","own");
@@ -127,7 +127,7 @@ function syncDialogRows(){
   var endOn=!allDay && !span;
   document.querySelector(".endTimeCell").style.display=endOn?"":"none";
   var endVal=endOn && document.getElementById("fEndTime").value;
-  document.getElementById("dueLabel").textContent=span?"終了日":(endVal?"日付":"締切日");
+  document.getElementById("dueLabel").textContent=span?"終了日":"日付";
   document.getElementById("timeLabel").textContent=endVal?"開始":"時刻";
   var rep=document.getElementById("fRep").value;
   document.getElementById("repCountRow").hidden=(rep==="none");
@@ -226,7 +226,7 @@ dlgForm.addEventListener("submit",function(e){
   var time=allDay?"23:59":(document.getElementById("fTime").value||"09:00");
   if(!title||!date){
     e.preventDefault();
-    if(!date) toast("締切日を入力してください");
+    if(!date) toast("日付を入力してください");
     return;
   }
   var span=document.getElementById("fSpan").checked;
@@ -248,7 +248,7 @@ dlgForm.addEventListener("submit",function(e){
   if(editingId){
     if(editConflict(db.items, editingId, editingSeq)){
       e.preventDefault(); // ダイアログは開いたまま（入力内容は残る）。上書きはしない
-      toast("この締切は、開いたあとに別の更新で変わりました。いったんやめて開き直し、内容を確かめてから保存してください");
+      toast("この予定は、開いたあとに別の更新で変わりました。いったんやめて開き直し、内容を確かめてから保存してください");
       return;
     }
     var found=false;
@@ -271,7 +271,7 @@ dlgForm.addEventListener("submit",function(e){
       toast(confirmingAi?"確認しました":"更新しました。通知を変えるには.icsを取り込み直してください");
     } else {
       // 自動反映などで、編集中にこの締切が他の端末から削除されていた場合
-      toast("この締切は他の端末で削除されていたため、更新できませんでした");
+      toast("この予定は他の端末で削除されていたため、更新できませんでした");
     }
   } else {
     var it={

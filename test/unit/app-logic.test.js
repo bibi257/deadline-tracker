@@ -492,12 +492,12 @@ test('emptyListHtml: 締切が1件もなければ今までどおり。締切は�
   const { app } = load();
   // 引数: (検索語, 有効な締切が1件以上あるか, 隠している理由の案内があるか)
   const text = (kw, hasItems, hasNotes) => app.emptyListHtml(kw, hasItems, hasNotes).replace(/<[^>]+>/g, '');
-  assert.equal(text('', false, false), '登録された締切はありません下のボタンから最初の締切を登録してください。', '締切が無ければ今までどおり');
-  assert.equal(text('レポート', false, false), '見つかりませんでした「レポート」に一致する締切はありません。', '検索だけで空なら今までどおり');
-  assert.equal(text('', true, true), '表示中の締切はありません絞り込みで隠れている締切があります（下の案内から表示できます）。');
-  assert.equal(text('', true, false), '表示中の締切はありません絞り込みを解除すると表示されます。', '案内が無いときは、解除すれば見えると言う');
-  assert.equal(text('レポート', true, true), '表示中の締切はありませんこの絞り込みでは「レポート」に一致する締切はありません。下の案内から表示できます。');
-  assert.equal(text('レポート', true, false), '表示中の締切はありませんこの絞り込みでは「レポート」に一致する締切はありません。', '検索で空でも、締切があるなら「登録されていない」とは言わない');
+  assert.equal(text('', false, false), '登録された予定はありません下のボタンから最初の予定を登録してください。', '予定が無ければ今までどおり');
+  assert.equal(text('レポート', false, false), '見つかりませんでした「レポート」に一致する予定はありません。', '検索だけで空なら今までどおり');
+  assert.equal(text('', true, true), '表示中の予定はありません絞り込みで隠れている予定があります（下の案内から表示できます）。');
+  assert.equal(text('', true, false), '表示中の予定はありません絞り込みを解除すると表示されます。', '案内が無いときは、解除すれば見えると言う');
+  assert.equal(text('レポート', true, true), '表示中の予定はありませんこの絞り込みでは「レポート」に一致する予定はありません。下の案内から表示できます。');
+  assert.equal(text('レポート', true, false), '表示中の予定はありませんこの絞り込みでは「レポート」に一致する予定はありません。', '検索で空でも、予定があるなら「登録されていない」とは言わない');
 });
 
 test('emptyListHtml: 2つの理由で隠れた締切だけのとき（案内は出ない）も、「登録されていない」とは言わず、絞り込みを解除すると言う', () => {
@@ -510,7 +510,7 @@ test('emptyListHtml: 2つの理由で隠れた締切だけのとき（案内は�
   assert.deepEqual(visible, [], '一覧は空');
   assert.deepEqual(plain(notes), [], '2つの理由で隠れるので、案内は出ない');
   const html = app.emptyListHtml('', true, notes.length > 0).replace(/<[^>]+>/g, '');
-  assert.equal(html, '表示中の締切はありません絞り込みを解除すると表示されます。', '締切はあるのに「登録されていない」と言わない');
+  assert.equal(html, '表示中の予定はありません絞り込みを解除すると表示されます。', '予定はあるのに「登録されていない」と言わない');
 });
 
 // ---- 一覧で隠れている件数の案内（ほかN件） ----
@@ -570,7 +570,7 @@ test('hiddenNotes: AI の絞り込み解除案内とカテゴリ併用時の件�
     { id: 'c', title: 'AIバイト', cat: 'バイト', due: iso(2026, 11, 18, 9), src: 'discord-ai' },
   ];
   const notes = (st) => [...app.hiddenNotes(items, app.listConds(st), now).map((n) => app.hiddenNoteText(n, now))];
-  assert.deepEqual(notes({ showRoutine: true, filter: 'ALL', kw: '', ai: 'hide' }), ['AIが追加した締切 2件（最も近いのは 11/18（水））']);
+  assert.deepEqual(notes({ showRoutine: true, filter: 'ALL', kw: '', ai: 'hide' }), ['AIが追加した予定 2件（最も近いのは 11/18（水））']);
   assert.deepEqual(notes({ showRoutine: true, filter: '課題', kw: '', ai: 'only' }), ['「課題」以外に 1件（最も近いのは 11/18（水））', 'AIの追加以外に 1件（最も近いのは 11/21（土））']);
 });
 
@@ -789,11 +789,11 @@ test('headerCount: 7日以内は繰り返さない締切だけを数え、定期
     it('rep-soon2', [2026, 2, 4, 9], { rep: 'monthly' }),
     it('rep-far', [2026, 3, 5, 9], { rep: 'weekly' }),         // 7日より先の定期: 補足にも入れない
   ];
-  assert.deepEqual(plain(app.headerCount(items, now, 'list')), { num: 1, label: '締切 7日以内', sub: '＋定期 2' });
+  assert.deepEqual(plain(app.headerCount(items, now, 'list')), { num: 1, label: '予定 7日以内', sub: '＋定期 2' });
   // 定期が無ければ補足は空（「＋定期 0」とは出さない）
-  assert.deepEqual(plain(app.headerCount(items.filter((i) => i.rep === 'none'), now, 'list')), { num: 1, label: '締切 7日以内', sub: '' });
+  assert.deepEqual(plain(app.headerCount(items.filter((i) => i.rep === 'none'), now, 'list')), { num: 1, label: '予定 7日以内', sub: '' });
   // 何も無い日: 0 と、補足なし
-  assert.deepEqual(plain(app.headerCount([], now, 'list')), { num: 0, label: '締切 7日以内', sub: '' });
+  assert.deepEqual(plain(app.headerCount([], now, 'list')), { num: 0, label: '予定 7日以内', sub: '' });
 });
 
 test('headerCount: 期限切れがあれば期限切れの数を出す。超過・定期予定の画面は、それぞれの数のまま', () => {

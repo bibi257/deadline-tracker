@@ -46,7 +46,7 @@ function listConds(st){
   return [
     {key:"routine", on:!st.showRoutine, pass:function(i){ return !isRepeating(i); }},
     {key:"cat", label:"「"+st.filter+"」以外に", on:st.filter!=="ALL", pass:function(i){ return i.cat===st.filter; }},
-    {key:"ai", label:ai==="only"?"AIの追加以外に":"AIが追加した締切", on:ai!=="all", pass:function(i){ return ai==="only"?isAiAdded(i):!isAiAdded(i); }},
+    {key:"ai", label:ai==="only"?"AIの追加以外に":"AIが追加した予定", on:ai!=="all", pass:function(i){ return ai==="only"?isAiAdded(i):!isAiAdded(i); }},
     {key:"search", label:"「"+st.kw.trim()+"」に合わない", on:!!st.kw.trim(), pass:function(i){ return matchesKw(i,st.kw); }}
   ];
 }
@@ -85,14 +85,14 @@ function emptyListHtml(kw,hasItems,hasNotes){
   var k=kw.trim();
   if(!hasItems){
     return k
-      ? '<div class="empty mt-18"><b>見つかりませんでした</b>「'+escHtml(kw)+'」に一致する締切はありません。</div>'
-      : '<div class="empty mt-18"><b>登録された締切はありません</b>下のボタンから最初の締切を登録してください。</div>';
+      ? '<div class="empty mt-18"><b>見つかりませんでした</b>「'+escHtml(kw)+'」に一致する予定はありません。</div>'
+      : '<div class="empty mt-18"><b>登録された予定はありません</b>下のボタンから最初の予定を登録してください。</div>';
   }
   var body;
-  if(k) body='この絞り込みでは「'+escHtml(kw)+'」に一致する締切はありません。'+(hasNotes?'下の案内から表示できます。':'');
-  else if(hasNotes) body='絞り込みで隠れている締切があります（下の案内から表示できます）。';
+  if(k) body='この絞り込みでは「'+escHtml(kw)+'」に一致する予定はありません。'+(hasNotes?'下の案内から表示できます。':'');
+  else if(hasNotes) body='絞り込みで隠れている予定があります（下の案内から表示できます）。';
   else body='絞り込みを解除すると表示されます。';
-  return '<div class="empty mt-18"><b>表示中の締切はありません</b>'+body+'</div>';
+  return '<div class="empty mt-18"><b>表示中の予定はありません</b>'+body+'</div>';
 }
 /* 一覧のグループの見出し。項目の日付の範囲を付ける（これからは終わりがないので「〜」）。
    日付は dateOf で取る（期限切れは締切、ほかは残り日数の基準日）。グループの判定と同じ日付にそろえる */
@@ -393,7 +393,7 @@ function renderListBody(){
     arr.forEach(function(i){ body.appendChild(cardOf(i)); });
   });
   appendHiddenNotes(body, notes, now);
-  var all=h('<div class="list-foot"><button class="act primary">表示中の締切をまとめてカレンダーへ書き出す</button><button type="button" class="act">定期予定の一覧 ›</button></div>');
+  var all=h('<div class="list-foot"><button class="act primary">表示中の予定をまとめてカレンダーへ書き出す</button><button type="button" class="act">定期予定の一覧 ›</button></div>');
   all.children[0].onclick=function(){ downloadIcsPreferWorker(list,"deadlines"); };
   all.children[1].onclick=function(){ view="rep"; window.scrollTo(0,0); render(); };
   body.appendChild(all);
