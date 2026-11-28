@@ -1099,12 +1099,12 @@ test('sanitizeIncomingItems は、normalizeItemTypes と同じ補正をした上
 
 // ---- 場所（v4.12）：端末内の型の補正・検索・.ics の LOCATION ----
 
-test('場所: 文字列でない場所は外し、80字を超える分は切り詰める（Worker の検査と同じ上限）', () => {
+test('場所: 文字列でない場所は外し、100字を超える分は切り詰める（Worker の検査と同じ上限）', () => {
   const { app } = load();
   const base = { id: 'a', title: 't', due: '2026-02-01T00:00:00.000Z' };
   assert.equal(plain(app.normalizeItemTypes({ ...base, place: 5 })).place, undefined, '数値は外す');
   assert.equal(plain(app.normalizeItemTypes({ ...base, place: '第2会議室' })).place, '第2会議室', '普通の場所は変えない');
-  assert.equal(plain(app.normalizeItemTypes({ ...base, place: 'あ'.repeat(100) })).place.length, 80, '80字に切り詰める');
+  assert.equal(plain(app.normalizeItemTypes({ ...base, place: 'あ'.repeat(120) })).place.length, 100, '100字に切り詰める');
 });
 
 test('場所: 検索の対象になる（タイトル・場所・メモのどれかに含まれれば一致）', () => {

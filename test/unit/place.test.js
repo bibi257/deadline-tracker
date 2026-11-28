@@ -59,7 +59,35 @@ test('保存の検査: 場所が文字列でなければ 400（ITEM_STRING_KEYS�
   assert.doesNotThrow(() => checkData({ items: [{ ...base, place: '第2会議室' }] }));
 });
 
-test('itemValueProblems: 場所は 80 字まで。81 字は合わない理由になる（登録の欄の上限と同じ）', () => {
-  assert.deepEqual(itemValueProblems({ ...base, place: 'あ'.repeat(80) }), []);
-  assert.ok(itemValueProblems({ ...base, place: 'あ'.repeat(81) }).some((p) => p.startsWith('place')));
+test('itemValueProblems: 場所は 100 字まで。101 字は合わない理由になる（登録の欄の上限と同じ）', () => {
+  assert.deepEqual(itemValueProblems({ ...base, place: 'あ'.repeat(100) }), []);
+  assert.ok(itemValueProblems({ ...base, place: 'あ'.repeat(101) }).some((p) => p.startsWith('place')));
+});
+
+test('feed: buildFeed を通して場所が載る。文字列でない場所は載らない（メールの材料）', async () => {
+  const { buildFeed } = await import('../../worker/src/feed.js');
+  const { parseNow } = await import('../../worker/src/time.js');
+  const now = parseNow('2026-01-30 06:47');
+  const { feed } = buildFeed({ items: [{ ...base, place: '第2会議室' }, { ...base, id: 'p2', place: 5 }] }, { now });
+  const all = Object.values(feed).flat().filter(Boolean);
+  assert.equal(all.find((e) => e.id === 'p1')?.place, '第2会議室');
+  assert.ok(!('place' in (all.find((e) => e.id === 'p2') || {})), '文字列でない場所は載らない');
+});
+
+test('ics: 場所の ; と改行もエスケープする（, だけでなく）', () => {
+  const ics = buildIcs({ items: [{ ...base, place: '会議室;3F\n別館' }] }, { now: NOW, dayHour: 9 }).ics;
+  assert.ok(lines(ics).includes('LOCATION:会議室\\;3F\\n別館'), ' ; は \\; に、改行は \\n になる');
+});
+
+test('保存の検査: 長すぎる場所（101字）は checkData で 400 になる', () => {
+  assert.throws(() => checkData({ items: [{ ...base, place: 'あ'.repeat(101) }] }), /place/);
+  assert.doesNotThrow(() => checkData({ items: [{ ...base, place: 'あ'.repeat(100) }] }));
+});
+
+test('checkFile: 長すぎる場所を、合わない項目として数える（マージ前の点検の手順）', async () => {
+  const { checkFile } = await import('../../scripts/check-data.mjs');
+  const r = checkFile({ items: [{ ...base, place: 'あ'.repeat(101) }, base] });
+  assert.equal(r.total, 2);
+  assert.equal(r.bad.length, 1);
+  assert.ok(r.bad[0].reasons.some((s) => s.startsWith('place')));
 });

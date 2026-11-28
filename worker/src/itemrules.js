@@ -2,7 +2,7 @@
 // Worker の保存 API（PUT /api/data。index.js の checkData）と、手元のデータを調べる scripts/check-data.mjs の両方が使う。
 // 保存 API への組み込みは、持ち主のデータで合わない項目が 0 件と確かめてから行った（2026-11-13。82件中 0件）。
 const unset = (v) => v === undefined || v === null;
-const PLACE_MAX = 80; // 場所の上限（index.html の fPlace の maxlength と同じ）
+const PLACE_MAX = 100; // 場所の上限（index.html の fPlace の maxlength と同じ）
 
 function readable(s) {
   if (typeof s !== 'string' || Number.isNaN(Date.parse(s))) return false;

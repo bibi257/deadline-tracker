@@ -82,6 +82,7 @@
       <select id="fTpl"></select>
     </label>
     <label class="field"><span>タイトル</span><input type="text" id="fTitle" required maxlength="80" placeholder="例：月次報告書の提出"></label>
+    <label class="field"><span>場所（任意）</span><input type="text" id="fPlace" maxlength="100" placeholder="例：第2会議室・オンライン"></label>
     <div class="two" id="startRow" hidden>
       <label class="field"><span>開始日</span><input type="date" id="fStart"></label>
       <label class="field startTimeCell"><span>開始時刻</span><input type="time" id="fStartTime" value="09:00"></label>
@@ -108,7 +109,6 @@
         <option value="30">30回</option><option value="0">終わりを決めない</option>
       </select>
     </label>
-    <label class="field"><span>場所</span><input type="text" id="fPlace" maxlength="80" placeholder="例：第2会議室・オンライン"></label>
     <label class="field"><span>メモ</span><textarea id="fMemo" maxlength="500" placeholder="提出先・必要書類など。「- [ ] 手順」と書くと、カードでチェックできます"></textarea></label>
     <details class="dlg-more" id="dlgMore">
       <summary>詳しい設定</summary>
