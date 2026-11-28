@@ -92,6 +92,14 @@ function expandOccurrences(it, fromDate, toDate){
   return out;
 }
 
+/* 予定を別の日へ移したときの due・start。時刻と、開始〜締切の間隔は保つ。dateKey は "YYYY-MM-DD"（端末の日付）。
+   開始が無いときは start を undefined で返す（呼び手は delete する）。終日は締切が 23:59 なので、そのまま 23:59 になる */
+function shiftToDay(it, dateKey){
+  var p=dateKey.split("-"), due0=new Date(it.due);
+  var due=new Date(+p[0], +p[1]-1, +p[2], due0.getHours(), due0.getMinutes(), due0.getSeconds(), due0.getMilliseconds());
+  return {due:due.toISOString(), start:it.start?new Date(due.getTime()-(due0-new Date(it.start))).toISOString():undefined};
+}
+
 function monthEndRule(it, due, begin){
   if(it.rep!=="monthly" && it.rep!=="yearly") return "";
   var a=anchorDayOf(it);
@@ -190,5 +198,5 @@ function buildDueStart(o){
   return {due:due, start:start};
 }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
+root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);

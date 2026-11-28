@@ -349,6 +349,14 @@ header{
 .wplace{font-size:var(--font-size-xs);color:var(--color-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 40%;min-width:0}
 .wtime{font-size:var(--font-size-s);color:var(--color-text-secondary);flex-shrink:0}
 .witem.routine .wmark{color:var(--color-routine)}
+/* 日を移すドラッグ（今週ビューの長押し・広い画面の月表示）。見た目はクラスだけで出す（style 属性は使わない） */
+.witem[data-id]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.witem.dragging{opacity:.6;background:var(--color-background-surface);outline:1px dashed var(--color-border-strong)}
+body.is-dragging{user-select:none;-webkit-user-select:none}
+.wday.drop-target,.day.drop-target{outline:2px dashed var(--color-accent);outline-offset:-2px}
+.card[draggable="true"]{cursor:grab}
+.move-row{display:flex;align-items:center;gap:var(--spacing-2);margin:var(--spacing-2) 0;font-size:var(--font-size-s);color:var(--color-text-secondary)}
+.move-row input{font:inherit;color:inherit;background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-element);padding:var(--spacing-1) var(--spacing-2)}
 @media (max-width:420px){ .wday:not(.wday-empty){grid-template-columns:78px 1fr;gap:var(--spacing-2)} .wday:not(.wday-empty) .wday-head{display:flex;flex-wrap:wrap;gap:0 3px} .wcat{display:none} }
 
 /* ---- 日表示（時間軸） ---- */

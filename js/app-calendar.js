@@ -34,7 +34,7 @@ function renderWeek(){
     // 予定のない日は細い行に詰める（予定のある日を一画面に収めやすくする）
     // 見出しは「日付／曜日／今日・明日」の3つの欄に分け（styles.css の .wday-head）、どの行も同じ位置から始める。
     // 予定のない日の祝日名は、見出しの欄を増やさないよう「予定なし」の側に出す
-    var row=h('<div class="wday'+(k===0?" is-today":"")+(hit.length?"":" wday-empty")+'">'+
+    var row=h('<div class="wday'+(k===0?" is-today":"")+(hit.length?"":" wday-empty")+'" data-key="'+key+'">'+
       '<div class="wday-head tap'+dowCls+'" title="この日を時間軸で見る"><span class="num wcol-date">'+(d.getMonth()+1)+'/'+d.getDate()+'</span>'+
       '<span class="wcol-dow"><span class="wdow">（'+DOW[d.getDay()]+'）</span><span class="wgo">›</span></span>'+
       '<span class="wcol-tag">'+(label?'<span class="wtag">'+label+'</span>':'')+'</span>'+
@@ -50,6 +50,8 @@ function renderWeek(){
         var mark=isRepeating(i)?"🔁":(isDue?"・":"↳");
         var when=i.allDay?"終日":isTimeBlock(i)?fmtTime(new Date(i.start))+"〜"+fmtTime(parseItemDate(i)):(isDue?fmtTime(parseItemDate(i)):"期間中");
         var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'">'+
+        // 繰り返しの回は表示用の複製なので、data-id を付けず、つかんで動かせないようにする（移すのは元の予定だけ）
+        var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'"'+(isRepeating(i)?"":' data-id="'+escHtml(i.id)+'"')+'>'+
           '<span class="wmark">'+mark+'</span>'+
           swatch(itemColor(i))+catIcon(i.cat)+'<span class="wtitle">'+escHtml(i.title)+'</span>'+
           (i.place?'<span class="wplace" title="場所">📍'+escHtml(i.place)+'</span>':"")+
@@ -61,10 +63,99 @@ function renderWeek(){
     }
     wrap.appendChild(row);
   }
+  wireWeekDrag(wrap);
   main.appendChild(wrap);
   if(!total) main.appendChild(h('<div class="empty mt-14">この7日間に予定はありません。</div>'));
   main.appendChild(h('<p class="note mt-10">日付をタップすると、その日を時間軸で表示します。</p>'));
 }
+
+/* 今週ビューの長押しドラッグ：予定を 400ms 押さえると「つかんだ」状態になり、別の日の行へ離すと、その日へ移す（moveToDay）。
+   押したままでも 8px より動けば取り消す（ふつうのスクロール）。短いタップは今までどおり（カレンダーの日へ移る）。素の Pointer Events。
+   キーボードは、予定にフォーカスして Alt+↑／Alt+↓ で前日・翌日へ移す */
+var WEEK_HOLD_MS=400, WEEK_SLOP=8;
+var weekDrag=null; // いまの押し（つかむ前も含む）。同時に1つだけ
+function wireWeekDrag(wrap){
+  Array.prototype.forEach.call(wrap.querySelectorAll(".witem[data-id]"), function(el){
+    el.setAttribute("tabindex","0");
+    el.addEventListener("pointerdown", function(e){ weekPress(e, el); });
+    el.addEventListener("keydown", function(e){ weekKey(e, el); });
+    // 長押しで出る右クリックのメニューと文字選択は、つかむ操作と取り合うので出さない
+    el.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  });
+}
+function weekPress(e, el){
+  if(weekDrag || (e.button!==undefined && e.button!==0)) return;
+  var from=el.closest(".wday"); // つかんだ行。同じ行へ離したときは動かさない（期間の途中の行から離しても、締切が変わらないように）
+  var st={id:el.getAttribute("data-id"), el:el, from:from?from.getAttribute("data-key"):null, x:e.clientX, y:e.clientY, active:false, over:null, timer:0};
+  st.timer=setTimeout(function(){ weekGrab(st); }, WEEK_HOLD_MS);
+  weekDrag=st;
+  document.addEventListener("pointermove", weekMove);
+  document.addEventListener("pointerup", weekUp);
+  document.addEventListener("pointercancel", weekEnd);
+  document.addEventListener("keydown", weekEsc);
+}
+function weekGrab(st){
+  if(weekDrag!==st) return;
+  st.active=true;
+  st.el.classList.add("dragging");
+  document.body.classList.add("is-dragging");
+  document.addEventListener("touchmove", weekTouch, {passive:false}); // つかんでいる間だけ、画面のスクロールを止める
+}
+function weekTouch(e){ if(weekDrag && weekDrag.active) e.preventDefault(); }
+function weekMove(e){
+  var st=weekDrag;
+  if(!st) return;
+  if(!st.active){
+    if(Math.abs(e.clientX-st.x)>WEEK_SLOP || Math.abs(e.clientY-st.y)>WEEK_SLOP) weekEnd(); // 動かしすぎたら、ふつうのスクロール・タップとして扱う
+    return;
+  }
+  var t=document.elementFromPoint(e.clientX, e.clientY);
+  var day=(t&&t.closest)?t.closest(".wday[data-key]"):null;
+  if(st.over!==day){
+    if(st.over) st.over.classList.remove("drop-target");
+    if(day) day.classList.add("drop-target");
+    st.over=day;
+  }
+}
+function weekUp(){
+  var st=weekDrag;
+  if(!st) return;
+  if(!st.active){ weekEnd(); return; }
+  var dateKey=st.over?st.over.getAttribute("data-key"):null;
+  var id=st.id;
+  weekEnd();
+  eatNextClick(); // つかんだ直後の click（カレンダーの日へ移る動き）は、1回だけ止める
+  if(dateKey && dateKey!==st.from) moveToDay(id, dateKey);
+}
+function weekEnd(){
+  var st=weekDrag;
+  if(!st) return;
+  weekDrag=null;
+  clearTimeout(st.timer);
+  st.el.classList.remove("dragging");
+  document.body.classList.remove("is-dragging");
+  Array.prototype.forEach.call(document.querySelectorAll(".wday.drop-target"), function(x){ x.classList.remove("drop-target"); });
+  document.removeEventListener("pointermove", weekMove);
+  document.removeEventListener("pointerup", weekUp);
+  document.removeEventListener("pointercancel", weekEnd);
+  document.removeEventListener("keydown", weekEsc);
+  document.removeEventListener("touchmove", weekTouch);
+}
+function weekEsc(e){ if(e.key==="Escape") weekEnd(); }
+function eatNextClick(){
+  var eat=function(e){ e.stopPropagation(); e.preventDefault(); };
+  document.addEventListener("click", eat, true);
+  setTimeout(function(){ document.removeEventListener("click", eat, true); }, 300); // 続く click が来ないときも、次の操作の邪魔をしない
+}
+function weekKey(e, el){
+  if(!e.altKey || (e.key!=="ArrowUp" && e.key!=="ArrowDown")) return;
+  var row=el.closest(".wday[data-key]");
+  if(!row) return;
+  e.preventDefault();
+  var d=new Date(row.getAttribute("data-key")+"T00:00:00"), n=(e.key==="ArrowUp")?-1:1;
+  moveToDay(el.getAttribute("data-id"), toLocalISO(new Date(d.getFullYear(), d.getMonth(), d.getDate()+n)));
+}
+
 function fmtTime(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
 
 /* 予定が占める時間帯。.ics の書き出しと同じ定義にそろえる：
@@ -264,6 +355,37 @@ function weekCell(n, cats){
     (n?(warn?'<i aria-hidden="true">⚠</i>':'')+'<span class="num">'+n+'</span>':'')+'</div>');
 }
 
+/* 広い画面の月表示のドラッグ（HTML5 のドラッグ）：右の選んだ日の予定（未完了・単発）を、左の月の日のマスへ落とすと、その日へ移す */
+var MOVE_MIME="application/x-dt-item";
+function wireCalDrag(card, it){
+  card.setAttribute("draggable","true");
+  card.addEventListener("dragstart", function(e){
+    e.dataTransfer.effectAllowed="move";
+    e.dataTransfer.setData(MOVE_MIME, it.id);
+  });
+}
+function hasItemDrag(e){
+  var t=e.dataTransfer&&e.dataTransfer.types;
+  return !!t && Array.prototype.indexOf.call(t, MOVE_MIME)>=0;
+}
+function wireCalDay(day, key){
+  day.setAttribute("data-key", key);
+  day.addEventListener("dragover", function(e){
+    if(!hasItemDrag(e)) return;
+    e.preventDefault(); // 落としてよい場所にする
+    e.dataTransfer.dropEffect="move";
+    day.classList.add("drop-target");
+  });
+  day.addEventListener("dragleave", function(){ day.classList.remove("drop-target"); });
+  day.addEventListener("drop", function(e){
+    day.classList.remove("drop-target");
+    var id=e.dataTransfer.getData(MOVE_MIME);
+    if(!id) return;
+    e.preventDefault();
+    moveToDay(id, key);
+  });
+}
+
 function renderCal(){
   var ai=aiFilter();
   main.appendChild(filterRow());
@@ -292,6 +414,8 @@ function renderCal(){
   db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i))); })
     .forEach(function(i){ items=items.concat(expandOccurrences(i, start, gridEnd)); });
   var todayKey=toLocalISO(new Date());
+  // 広い画面（960px 以上）だけ、右の選んだ日の予定を左の日のマスへドラッグできる（スマホのマスは小さく、点を指でつかめないため）
+  var wideCal=!!(window.matchMedia && window.matchMedia("(min-width: 960px)").matches);
 
   // その日が「締切日」か「期間の途中」かを判定する
   function hitsOn(key){
@@ -322,6 +446,7 @@ function renderCal(){
       (dayTitle?'title="'+escHtml(dayTitle)+'"':'')+'><span class="d">'+d.getDate()+'</span>'+
       (dayLoad?'<span class="cnt" aria-hidden="true">'+(dayLoad>=3?"3+":dayLoad)+'</span>':'')+ // スマホ幅では、印が細くても件数が読めるように数字を添える
       (hol?'<span class="holname">'+escHtml(hol)+'</span>':'')+'</button>');
+    if(wideCal) wireCalDay(day, key);
     // 帯：定期予定は、全体で隠しているときと、その予定だけ隠す設定のときは出さない
     var hit=hitsOn(key).filter(function(i){ return !isRepeating(i) || (showRoutine && !i.calHide); });
     hit.slice(0,3).forEach(function(i){
@@ -363,7 +488,11 @@ function renderCal(){
     selHead.querySelector("button").onclick=function(){ openDayView(selDay); };
     side.appendChild(selHead);
     if(!sel.length) side.appendChild(h('<div class="empty">この日の予定はありません。</div>'));
-    else sel.forEach(function(i){ side.appendChild(cardOf(i)); });
+    else sel.forEach(function(i){
+      var card=cardOf(i);
+      if(wideCal && !i.done && !isRepeating(i)) wireCalDrag(card, i);
+      side.appendChild(card);
+    });
   } else {
     side.appendChild(h('<div class="sel-title">日付をタップすると、その日の予定が出ます</div>'));
   }
