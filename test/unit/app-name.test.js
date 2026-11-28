@@ -30,3 +30,13 @@ test('アプリ名: 基盤の名前（localStorage のキー・Worker 名など�
   assert.match(read('js/app-store.js'), /KEY="deadline-tracker-v1"/, 'localStorage のキー');
   assert.match(read('package.json'), /"name": "deadline-tracker"/, 'package.json の name');
 });
+
+test('登録ボタンと manifest の shortcuts は「予定を登録」。CACHE_NAME の接頭辞は基盤の名前のまま', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  assert.match(html, /＋ 予定を登録/);
+  assert.doesNotMatch(html, /締切を登録/);
+  const manifest = JSON.parse(readFileSync(new URL('../../manifest.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(manifest.shortcuts[0].name, '予定を登録');
+  const sw = readFileSync(new URL('../../service-worker.js', import.meta.url), 'utf8');
+  assert.match(sw, /deadline-tracker-/, 'CACHE_NAME の接頭辞は変えない');
+});

@@ -122,13 +122,15 @@ function syncDialogRows(){
   if(dlgMoreActive()) document.getElementById("dlgMore").open=true;
   var span=document.getElementById("fSpan").checked;
   document.getElementById("startRow").hidden=!span;
-  // 終了（任意）は、終日・期間つきのときは出さない。終了が入っているときは、日付の欄を「日付」・時刻の欄を「開始」と呼ぶ（同じ日の開始〜終了）
+  // 終了（任意）は、終日・期間つきのときは出さない。日付の欄は期間でなければ「日付」、終了が入っているときは時刻の欄を「開始」と呼ぶ（同じ日の開始〜終了）
   var allDay=document.getElementById("fAllDay").checked;
   var endOn=!allDay && !span;
   document.querySelector(".endTimeCell").style.display=endOn?"":"none";
   var endVal=endOn && document.getElementById("fEndTime").value;
   document.getElementById("dueLabel").textContent=span?"終了日":"日付";
   document.getElementById("timeLabel").textContent=endVal?"開始":"時刻";
+  // 注記は締切になる時刻を指す。終了が入っているときは、締切は終了の時刻
+  document.getElementById("dueNote").textContent=endVal?"締切のある予定は、終了の時刻が締切になります":"締切のある予定は、この日時が締切になります";
   var rep=document.getElementById("fRep").value;
   document.getElementById("repCountRow").hidden=(rep==="none");
   document.getElementById("calShowRow").hidden=(rep==="none");

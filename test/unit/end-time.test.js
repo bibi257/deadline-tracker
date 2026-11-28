@@ -74,6 +74,7 @@ test('登録画面: 終了（任意）の欄 #fEndTime があり、値がある�
   const src = appSourceAll();
   assert.match(src, /span\?"終了日":"日付"/, 'syncDialogRows の日付ラベル（期間でなければ「日付」。締切日とは呼ばない）');
   assert.match(src, /endVal\?"開始":"時刻"/, 'syncDialogRows の時刻ラベル');
+  assert.match(src, /endVal\?"締切のある予定は、終了の時刻が締切になります"/, '終了があるときは注記も終了の時刻を指す');
   assert.match(src, /endOn=!allDay && !span/, '終日・期間つきでは終了の欄を出さない');
 });
 
