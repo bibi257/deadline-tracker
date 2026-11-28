@@ -239,7 +239,7 @@ const get = (env, path, { ip = '1.1.1.1', key } = {}) => worker.fetch(new Reques
 }), env);
 
 // 購読用だけに足す3行（カレンダー名・更新間隔）。それ以外は Python 版の .ics（メモなし）と1文字まで同じ
-const SUBSCRIBE_LINES = 'X-WR-CALNAME:締切トラッカー\r\nREFRESH-INTERVAL;VALUE=DURATION:PT1H\r\nX-PUBLISHED-TTL:PT1H\r\n';
+const SUBSCRIBE_LINES = 'X-WR-CALNAME:期日帳\r\nREFRESH-INTERVAL;VALUE=DURATION:PT1H\r\nX-PUBLISHED-TTL:PT1H\r\n';
 const withSubscribeLines = (ics) => ics.replace('METHOD:PUBLISH\r\n', `METHOD:PUBLISH\r\n${SUBSCRIBE_LINES}`);
 
 test('/ics/<トークン>.ics は、認証なしでメールなし・メモなしの .ics を返す（Python 版の内容に、カレンダー名と更新間隔の3行だけを足したもの）', async () => {

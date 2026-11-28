@@ -63,7 +63,7 @@ test('タイトルに @everyone・@here があっても、本文以外（allowed
 
 test('締切が1件も無い日は「予定はありません」。メンションは付かない（bash 版と同じ）', () => {
   const { content } = buildDigest({ items: [] }, { now: parseNow('2026-01-30 06:47'), ...cfg });
-  assert.match(content, /^# 📋 締切トラッカー\n### 1月30日（金）の連絡\n\n## ⏳ 7日以内の締切\n-# 予定はありません\n/);
+  assert.match(content, /^# 📋 期日帳\n### 1月30日（金）の連絡\n\n## ⏳ 7日以内の締切\n-# 予定はありません\n/);
   assert.doesNotMatch(content, /<@/);
   assert.match(content, /\[アプリを開く\]\(<https:\/\/example\.com\/app\/>\)/);
 });

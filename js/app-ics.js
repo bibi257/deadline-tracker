@@ -228,6 +228,7 @@ function veventOf(it){
   var due=parseItemDate(it);
   var begin=it.start?new Date(it.start):new Date(due.getTime()-30*60000);
   var end=due;
+  var hasStart=!!it.start; // 通知の文言を「予定」にするか（Worker の hasStart と同じ判定）
   var L=["BEGIN:VEVENT",
     "UID:"+esc(it.id)+"@deadline-tracker",
     "DTSTAMP:"+utc(new Date()),
@@ -277,15 +278,15 @@ function veventOf(it){
     // 繰り返しでない予定と同じ時刻に鳴るようにする
     var gap=it.allDay?Math.round((new Date(due.getFullYear(),due.getMonth(),due.getDate()+1)-due)/60000):0;
     days.forEach(function(n){
-      if(n>0){ L=L.concat(relAlarm(n*24*60+gap, it.title+"："+reminderLabel(n), true)); return; }
+      if(n>0){ L=L.concat(relAlarm(n*24*60+gap, it.title+"："+reminderLabel(n,null,hasStart), true)); return; }
       var minsFrom9=(due.getHours()-db.settings.dayHour)*60+due.getMinutes();
-      if(minsFrom9>0) L=L.concat(relAlarm(minsFrom9+gap, it.title+"："+reminderLabel(0), true));
+      if(minsFrom9>0) L=L.concat(relAlarm(minsFrom9+gap, it.title+"："+reminderLabel(0,null,hasStart), true));
     });
   } else {
     days.forEach(function(n){
-      if(n>0){ L=L.concat(alarm(new Date(due.getTime()-n*86400000), it.title+"："+reminderLabel(n,due))); return; }
+      if(n>0){ L=L.concat(alarm(new Date(due.getTime()-n*86400000), it.title+"："+reminderLabel(n,due,hasStart))); return; }
       var dayOf=new Date(due.getFullYear(),due.getMonth(),due.getDate(),db.settings.dayHour,0,0);
-      if(dayOf<due) L=L.concat(alarm(dayOf, it.title+"："+reminderLabel(0,due)));
+      if(dayOf<due) L=L.concat(alarm(dayOf, it.title+"："+reminderLabel(0,due,hasStart)));
     });
   }
   L.push("END:VEVENT");
@@ -300,14 +301,15 @@ function remindersFor(cat){
   var v=db.catReminders[cat||"その他"];
   return Array.isArray(v)?v:REMINDER_DEFAULT;
 }
-/* 通知の文言。due（締切の Date）を渡すと締切の日付を付ける（Worker の .ics と同じ文面。繰り返しの予定は回ごとに日付が変わるので渡さない） */
-function reminderLabel(n,due){
-  var rel=n===0?"今日が締切":n===1?"明日が締切":n%7===0?"あと"+(n/7)+"週間":"あと"+n+"日";
+/* 通知の文言。due（締切の Date）を渡すと締切の日付を付ける（Worker の .ics と同じ文面。繰り返しの予定は回ごとに日付が変わるので渡さない）。
+   hasStart は開始のある予定（時間帯・期間）のとき true。その場合は「締切」を「予定」と言う */
+function reminderLabel(n,due,hasStart){
+  var rel=n===0?(hasStart?"今日の予定":"今日が締切"):n===1?(hasStart?"明日の予定":"明日が締切"):n%7===0?"あと"+(n/7)+"週間":"あと"+n+"日";
   if(!due) return rel;
   var date=fmtDay(due);
-  if(n===0) return "今日 "+date+"が締切";
-  if(n===1) return "明日 "+date+"が締切";
-  return date+"が締切・"+rel;
+  if(n===0) return hasStart?"今日 "+date+"の予定":"今日 "+date+"が締切";
+  if(n===1) return hasStart?"明日 "+date+"の予定":"明日 "+date+"が締切";
+  return hasStart?date+"の予定・"+rel:date+"が締切・"+rel;
 }
 /* 外から来た値（Cloudflare・JSON）を検証する。壊れた値は捨てて既定に戻す */
 function cleanCatReminders(v){

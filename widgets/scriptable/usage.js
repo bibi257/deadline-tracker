@@ -1,4 +1,4 @@
-// 締切トラッカー：AI の使用量ウィジェット（Scriptable 用）
+// 期日帳：AI の使用量ウィジェット（Scriptable 用）
 const DAY = 86400000;
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const COLORS = {

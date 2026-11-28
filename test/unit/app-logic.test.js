@@ -777,6 +777,34 @@ test('通知の文言（アプリ）: 締切の日付を付ける。1日前は�
   assert.equal(app.reminderLabel(1), '明日が締切');
 });
 
+test('通知の文言（開始のある予定）: 「締切」を「予定」と言う。アプリと Worker の .ics で、同じ文字列になる', () => {
+  const { app } = load('2026-01-30 12:00', { catReminders: CAT_REMINDERS });
+  const due = new Date(2026, 1, 3, 17, 0); // 2/3（火）17:00
+  assert.equal(app.reminderLabel(7, due, true), '2/3（火）の予定・あと1週間');
+  assert.equal(app.reminderLabel(3, due, true), '2/3（火）の予定・あと3日');
+  assert.equal(app.reminderLabel(1, due, true), '明日 2/3（火）の予定');
+  assert.equal(app.reminderLabel(0, due, true), '今日 2/3（火）の予定');
+  assert.equal(app.reminderLabel(1, null, true), '明日の予定', '繰り返しは相対の文言だけ');
+  assert.equal(app.reminderLabel(3, due), '2/3（火）が締切・あと3日', '開始のない締切は今のまま');
+
+  // 同じ予定を両方の実装で書き出し、通知の行（DESCRIPTION）が1文字まで同じ。文面も確かめる
+  const item = { id: 's1', title: '合宿', start: iso(2026, 2, 1, 9, 0), due: iso(2026, 2, 3, 17, 0), cat: '仕事' };
+  const fromApp = app.buildICS([item]);
+  const { ics: fromWorker } = buildIcs({ items: [item], catReminders: CAT_REMINDERS }, { now: parseNow('2026-01-30 12:00'), dayHour: 9 });
+  assert.equal(fromApp, fromWorker);
+  assert.ok(fromWorker.includes('DESCRIPTION:合宿：2/3（火）の予定・あと3日\r\n'), '3日前');
+  assert.ok(fromWorker.includes('DESCRIPTION:合宿：今日 2/3（火）の予定\r\n'), '当日');
+});
+
+test('通知の文言（繰り返しで開始のある予定）: 相対の文言で、アプリと Worker の .ics が同じになる', () => {
+  const { app } = load('2026-01-30 12:00', { catReminders: CAT_REMINDERS });
+  const item = { id: 's2', title: '定例', start: iso(2026, 2, 1, 9, 0), due: iso(2026, 2, 1, 11, 0), cat: '仕事', rep: 'weekly' };
+  const fromApp = app.buildICS([item]);
+  const { ics: fromWorker } = buildIcs({ items: [item], catReminders: CAT_REMINDERS }, { now: parseNow('2026-01-30 12:00'), dayHour: 9 });
+  assert.equal(fromApp, fromWorker);
+  assert.ok(fromWorker.includes('DESCRIPTION:定例：今日の予定'), '繰り返しは日付なしの相対形');
+});
+
 // ---- ヘッダーの件数（D1: 「7日以内 0」なのに一覧に定期予定が並んで、食い違って見えないように） ----
 
 test('headerCount: 7日以内は繰り返さない締切だけを数え、定期予定は「＋定期 N」と添える。数え方は変えない', () => {

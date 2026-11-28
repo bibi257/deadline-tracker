@@ -1,11 +1,31 @@
 // アプリの名前（v5.0で「期日帳」に変更。旧名は締切トラッカー）。
-// 画面の見出し・タブの題名・PWA の名前・プライバシーポリシーが新しい名前になっていること、
-// 外に出る名前（メール・購読カレンダー・Discord・ウィジェット）と基盤の名前は PR4 まで・変えないものとして残っていることを確かめる。
+// 画面の見出し・タブの題名・PWA の名前・プライバシーポリシーが新しい名前になっていること（v5.0）、
+// 外に出る名前（メール・購読カレンダー・Discord）は worker/src/brand.js の APP_NAME から作ること（v5.1）、
+// 基盤の名前（リポジトリ・Worker・localStorage のキーなど）は変えないものとして残っていることを確かめる。
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { APP_NAME } from '../../worker/src/brand.js';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+
+test('アプリ名（Worker）: APP_NAME は「期日帳」の1つだけ。外に出る文言の出どころは brand.js に揃う', () => {
+  assert.equal(APP_NAME, '期日帳');
+  // メール・Discord・購読カレンダー・フィードは、名前を直接書かず APP_NAME を使う（名前を変えても漏れないように）
+  for (const f of ['mail', 'digest', 'ics', 'discord-import', 'feed']) {
+    assert.match(read(`worker/src/${f}.js`), /from '\.\/brand\.js'/, `${f}.js が brand.js を読む`);
+  }
+  // Worker の中に、旧名の「締切トラッカー」は残さない（旧名の読み取りはウィジェットだけ）
+  for (const f of ['mail', 'digest', 'ics', 'discord-import', 'feed', 'review']) {
+    assert.doesNotMatch(read(`worker/src/${f}.js`), /締切トラッカー/, `${f}.js に旧名が残っている`);
+  }
+});
+
+test('アプリ名（ウィジェット）: 購読カレンダーは新旧どちらの名前でも探す。未購読の案内は新しい名前', () => {
+  const src = read('widgets/scriptable/deadlines.js');
+  assert.match(src, /const CAL_NAMES = \['期日帳', '締切トラッカー'\];/);
+  assert.match(src, /CAL_NAMES\.includes\(c\.title\)/);
+});
 
 test('アプリ名: 画面の題名・見出し・PWA の名前が「期日帳」（旧名の「締切トラッカー」は残さない）', () => {
   const html = read('index.html');

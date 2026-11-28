@@ -1,8 +1,10 @@
-// 締切トラッカー：iPhone のホーム画面ウィジェット（Scriptable 用）
-// iPhone が購読しているカレンダー「締切トラッカー」を端末内で読んで、締切を日付・曜日つきで並べる。
+// 期日帳：iPhone のホーム画面ウィジェット（Scriptable 用）
+// iPhone が購読しているカレンダー「期日帳」（旧名「締切トラッカー」のカレンダーも可）を端末内で読んで、予定と締切を日付・曜日つきで並べる。
 // 通信・鍵・購読 URL は使わない。アプリの URL は、ウィジェットの Parameter に入れる（タップで開く）。
 
-const CAL_NAME = '締切トラッカー';
+// 購読カレンダーの名前。新しい名前を先に探し、古い名前（締切トラッカー）のカレンダーも見つける（名前を直す前の購読のため）
+const CAL_NAMES = ['期日帳', '締切トラッカー'];
+const CAL_NAME = CAL_NAMES[0]; // 案内の文字（未購読）に出す名前
 const DAY = 86400000;
 // 表示する件数の上限。超えた分は最後の行に「ほかN件」
 const COUNT = { small: 5, medium: 6, large: 16 };
@@ -60,7 +62,7 @@ function label(days, due, family) {
 async function load(now) {
   // iOS は購読カレンダーの名前を、.ics の名前でなく購読 URL にすることがある。URL の形（/ics/ を含む）でも探す
   const cals = await Calendar.forEvents();
-  const cal = cals.find((c) => c.title === CAL_NAME) || cals.find((c) => /\/ics\/[^/]+\.ics$/.test(c.title));
+  const cal = cals.find((c) => CAL_NAMES.includes(c.title)) || cals.find((c) => /\/ics\/[^/]+\.ics$/.test(c.title));
   if (!cal) return null;
   // 締切を過ぎた未完了の締切も購読に残るので、30日前から読む。
   // 先の 90 日までを読むので、遠い締切も件数（ヘッダー）と「ほかN件」の範囲に入る
@@ -104,7 +106,7 @@ async function build() {
   const overSuffix = overCount > 0 ? `・超過${overCount}` : '';
   const headText = small
     ? `${fmtDate(now, family)} ${items.length}件${overSuffix}`
-    : `${fmtDate(now, family)}  締切  ${items.length}件${overSuffix}`;
+    : `${fmtDate(now, family)}  予定  ${items.length}件${overSuffix}`;
 
   const w = new ListWidget();
   w.backgroundColor = COLOR.bg;
@@ -118,7 +120,7 @@ async function build() {
   w.addSpacer(3);
 
   if (!items.length) {
-    const t = w.addText('未完了の締切はありません');
+    const t = w.addText('未完了の予定はありません');
     t.font = Font.systemFont(13);
     t.textColor = COLOR.sub;
   }

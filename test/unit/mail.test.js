@@ -25,7 +25,7 @@ test('対象日: auto は15時（JST）以降なら翌日分。today / tomorrow 
   assert.equal(targetDate(parseNow('2026-01-29 06:00'), 'tomorrow'), '2026-01-30');
   assert.equal(targetDate(parseNow('2026-12-31 20:23'), 'auto'), '2027-01-01');
   assert.equal(targetDate(parseNow('2028-02-28 20:23'), 'auto'), '2028-02-29');
-  assert.equal(subjectFor('2026-01-30'), '【締切トラッカー】1/30（金）の締切');
+  assert.equal(subjectFor('2026-01-30'), '【期日帳】1/30（金）の予定と締切');
 });
 
 test('締切が1件も無い日のメール', () => {
@@ -41,7 +41,7 @@ const decodeWords = (h) => [...h.matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/g)]
 
 test('日本語のヘッダー: ASCII はそのまま。日本語は RFC 2047 で、1語75文字以内。長くても元に戻る', () => {
   assert.equal(encodeHeader('Hello 123'), 'Hello 123');
-  for (const t of ['【締切トラッカー】1/30（金）の締切', '長い件名'.repeat(30), '📚 絵文字つき 🎉'.repeat(5)]) {
+  for (const t of ['【期日帳】1/30（金）の予定と締切', '長い件名'.repeat(30), '📚 絵文字つき 🎉'.repeat(5)]) {
     const h = encodeHeader(t);
     assert.equal(decodeWords(h), t);
     for (const w of h.split('\r\n ')) assert.ok(w.length <= 75, `${w.length}文字`);
@@ -110,7 +110,7 @@ const quick = { sleep: async () => {} };
 
 test('送信: アクセストークンを取り、Gmail API に raw で送る。認証情報はメッセージに入らない', async () => {
   const g = fakeGoogle();
-  const out = await sendGmail(CFG, { subject: '【締切トラッカー】1/30（金）の締切', body: '本文', nowMs: Date.UTC(2026, 0, 30), messageId: 'm1' }, { fetchFn: g.fetchFn, ...quick });
+  const out = await sendGmail(CFG, { subject: '【期日帳】1/30（金）の予定と締切', body: '本文', nowMs: Date.UTC(2026, 0, 30), messageId: 'm1' }, { fetchFn: g.fetchFn, ...quick });
   assert.equal(out, 'gm-1');
   const [tok, send] = g.calls;
   const form = new URLSearchParams(tok.init.body);

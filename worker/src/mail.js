@@ -1,12 +1,13 @@
 // 締切の一覧を、自分宛てのメールで送る（Claude のルーティンが Gmail から読む）。
 // 本文の作り方は deadline-data の send_feed_mail.py と同じ。送信は SMTP ではなく Gmail API（OAuth）で行う。
 //
-// 件名は「【締切トラッカー】M/D（曜）の締切」で固定し、ルーティンはこの件名で検索する。
+// 件名は「【期日帳】M/D（曜）の予定と締切」で固定し、ルーティンはこの件名で検索する（名前は brand.js の APP_NAME）。
 // 対象日は実行時刻(JST)で決める: 15時以降なら翌日分、それより前なら当日分。
 // 前日の夜（20:23）と当日の早朝（5:23）の2回送る。
 import { addDaysStr, cmpStr, dateStr, diffDays, jstParts } from './time.js';
+import { APP_NAME } from './brand.js';
 
-export const SUBJECT_PREFIX = '【締切トラッカー】';
+export const SUBJECT_PREFIX = `【${APP_NAME}】`;
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 const TOP_N = 5;
 // おすすめの順番で使うカテゴリの重み（無いカテゴリは0）
@@ -25,7 +26,7 @@ export function targetDate(nowMs, mode = 'auto') {
   return today;
 }
 
-export const subjectFor = (target) => `${SUBJECT_PREFIX}${jp(target)}の締切`;
+export const subjectFor = (target) => `${SUBJECT_PREFIX}${jp(target)}の予定と締切`;
 
 function line(e, today) {
   let when = jp(e.due_date) + (e.due_time ? ` ${e.due_time}` : ' 終日');
@@ -111,7 +112,7 @@ export function buildMailBody(feed, target) {
   const rangeEnd = feed.range_end;
   const later = items.filter((e) => e.due_date > week && (!rangeEnd || e.due_date <= rangeEnd) && !during.includes(e));
 
-  const out = [`${jp(target)}の締切（締切トラッカーより自動送信）`, ''];
+  const out = [`${jp(target)}の予定と締切（${APP_NAME}より自動送信）`, ''];
   // 今日の一手（印の付いた締切。印が無ければ何も足さない＝今までの本文と変わらない）
   const picks = items.filter((e) => e.pick === target);
   if (picks.length) {
