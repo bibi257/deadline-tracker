@@ -67,14 +67,14 @@ function renderWeek(){
 function fmtTime(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
 
 /* 予定が占める時間帯。.ics の書き出しと同じ定義にそろえる：
-   時間帯の予定（同じ日の開始〜締切。isTimeBlock）は開始〜締切、それ以外で開始なしは「締切の30分前〜締切」。
+   同じ日の開始があれば開始〜締切（開始＝締切の古い予定も含む。isTimeBlock の「開始が締切より前」とは条件を分ける）、
+   開始なしは「締切の30分前〜締切」。
    終日と、日をまたぐ期間つき予定は時間帯を持たないものとして null を返す */
 var EVENT_MINUTES=30;
 function timeRangeOf(it){
   if(it.allDay) return null;
   var end=parseItemDate(it);
-  if(isTimeBlock(it)) return {start:new Date(it.start), end:end};
-  if(it.start) return null; // 数日にまたがる期間は対象外
+  if(it.start){ var st=new Date(it.start); if(toLocalISO(st)!==toLocalISO(end)) return null; return {start:st, end:end}; }
   return {start:new Date(end.getTime()-EVENT_MINUTES*60000), end:end};
 }
 function rangesOverlap(a,b){ return a.start<b.end && b.start<a.end; }

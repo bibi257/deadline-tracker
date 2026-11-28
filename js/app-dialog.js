@@ -121,7 +121,7 @@ function syncDialogRows(){
   if(dlgMoreActive()) document.getElementById("dlgMore").open=true;
   var span=document.getElementById("fSpan").checked;
   document.getElementById("startRow").hidden=!span;
-  // 終了（任意）は、終日・期間つきのときは出さない。終了が入っているときは、締切の欄を「開始」と呼ぶ（同じ日の開始〜終了）
+  // 終了（任意）は、終日・期間つきのときは出さない。終了が入っているときは、日付の欄を「日付」・時刻の欄を「開始」と呼ぶ（同じ日の開始〜終了）
   var allDay=document.getElementById("fAllDay").checked;
   var endOn=!allDay && !span;
   document.querySelector(".endTimeCell").style.display=endOn?"":"none";
