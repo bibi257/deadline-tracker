@@ -68,10 +68,9 @@ test('feed: buildFeed を通して場所が載る。文字列でない場所は�
   const { buildFeed } = await import('../../worker/src/feed.js');
   const { parseNow } = await import('../../worker/src/time.js');
   const now = parseNow('2026-01-30 06:47');
-  const { feed } = buildFeed({ items: [{ ...base, place: '第2会議室' }, { ...base, id: 'p2', place: 5 }] }, { now });
-  const all = Object.values(feed).flat().filter(Boolean);
-  assert.equal(all.find((e) => e.id === 'p1')?.place, '第2会議室');
-  assert.ok(!('place' in (all.find((e) => e.id === 'p2') || {})), '文字列でない場所は載らない');
+  const { feed } = buildFeed({ items: [{ ...base, place: '第2会議室' }, { ...base, title: '数値の場所', place: 5 }] }, { now });
+  assert.equal(feed.items.find((e) => e.title === '面接')?.place, '第2会議室');
+  assert.ok(!('place' in (feed.items.find((e) => e.title === '数値の場所') || {})), '文字列でない場所は載らない');
 });
 
 test('ics: 場所の ; と改行もエスケープする（, だけでなく）', () => {
