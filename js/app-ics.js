@@ -244,6 +244,7 @@ function veventOf(it){
   }
   L.push("SUMMARY:"+esc(it.title));
   L.push("CATEGORIES:"+esc(it.cat||"その他"));
+  if(it.place) L.push("LOCATION:"+esc(it.place));
   if(it.memo) L.push("DESCRIPTION:"+esc(it.memo));
   var repeating=!!(it.rep&&it.rep!=="none");
   if(repeating){

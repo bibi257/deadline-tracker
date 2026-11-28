@@ -190,6 +190,7 @@ header{
 .cat{font-size:var(--font-size-xs);color:var(--color-text-secondary);letter-spacing:.04em}
 .meta-attr{margin-top:3px;gap:3px 10px;color:var(--color-text-tertiary)}
 .meta-attr .cat{color:var(--color-text-tertiary)}
+.meta-attr .cat.place{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .catg::before{content:"#";color:var(--color-text-tertiary);margin-right:1px}
 /* 判子：枠と記号に状態色、文字はインク */
 .badge{
@@ -345,6 +346,7 @@ header{
 .wtitle{font-size:var(--font-size-l);font-weight:var(--font-weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .wcat{font-size:var(--font-size-xs);color:var(--color-text-tertiary);flex-shrink:0}
 .wcat::before{content:"#"}
+.wplace{font-size:var(--font-size-xs);color:var(--color-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 40%;min-width:0}
 .wtime{font-size:var(--font-size-s);color:var(--color-text-secondary);flex-shrink:0}
 .witem.routine .wmark{color:var(--color-routine)}
 @media (max-width:420px){ .wday:not(.wday-empty){grid-template-columns:78px 1fr;gap:var(--spacing-2)} .wday:not(.wday-empty) .wday-head{display:flex;flex-wrap:wrap;gap:0 3px} .wcat{display:none} }

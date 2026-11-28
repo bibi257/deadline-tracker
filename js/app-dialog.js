@@ -48,6 +48,7 @@ function openDialog(item){
     document.getElementById("fRep").value=item.rep||"none";
     setRepCountValue(item.repCount==null?15:item.repCount);
     document.getElementById("fMemo").value=item.memo||"";
+    document.getElementById("fPlace").value=item.place||"";
     document.getElementById("fAllDay").checked=!!item.allDay;
     document.getElementById("fAutoComplete").checked=!!item.autoComplete;
     document.getElementById("fCalShow").checked=!item.calHide;
@@ -217,6 +218,7 @@ dlgForm.addEventListener("submit",function(e){
   var btn=e.submitter||lastSubmitBtn; lastSubmitBtn=null;
   if(!btn||btn.value!=="save") return;
   var title=document.getElementById("fTitle").value.trim();
+  var place=document.getElementById("fPlace").value.trim(); // 場所は任意。空なら項目から外す（ICS の LOCATION・メール・表示も出さない）
   var date=document.getElementById("fDate").value;
   var allDay=document.getElementById("fAllDay").checked;
   var autoComplete=document.getElementById("fAutoComplete").checked;
@@ -255,6 +257,7 @@ dlgForm.addEventListener("submit",function(e){
       found=true;
       i.title=title; i.due=due.toISOString(); i.cat=document.getElementById("fCat").value;
       i.rep=rep; i.repCount=repCount; i.memo=document.getElementById("fMemo").value.trim();
+      if(place) i.place=place; else delete i.place;
       if(allDay) i.allDay=true; else delete i.allDay;
       if(autoComplete) i.autoComplete=true; else delete i.autoComplete;
       if(calHide) i.calHide=true; else delete i.calHide;
@@ -277,6 +280,7 @@ dlgForm.addEventListener("submit",function(e){
       rep:rep, repCount:repCount, memo:document.getElementById("fMemo").value.trim(),
       done:false, created:new Date().toISOString()
     };
+    if(place) it.place=place;
     if(start) it.start=start.toISOString();
     if(allDay) it.allDay=true;
     if(autoComplete) it.autoComplete=true;

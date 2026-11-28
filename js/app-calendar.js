@@ -52,6 +52,7 @@ function renderWeek(){
         var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'">'+
           '<span class="wmark">'+mark+'</span>'+
           swatch(itemColor(i))+catIcon(i.cat)+'<span class="wtitle">'+escHtml(i.title)+'</span>'+
+          (i.place?'<span class="wplace" title="場所">📍'+escHtml(i.place)+'</span>':"")+
           '<span class="wcat">'+escHtml(i.cat||"")+'</span>'+
           '<span class="wtime num">'+escHtml(when)+'</span></div>');
         item.onclick=(function(key){ return function(){ view="cal"; selDay=key; calRef=new Date(key+"T00:00:00"); render(); }; })(key);
@@ -134,6 +135,7 @@ function renderDay(){
     bands.sort(sortByDue).forEach(function(i){
       var due=parseItemDate(i), isDue=toLocalISO(due)===key;
       var note=i.start&&!isDue?("〜"+fmtDue(due,i.allDay)):(i.allDay?"終日":"");
+      if(i.place) note=(note?note+" ":"")+"📍"+i.place;
       var b=h('<div class="dv-band'+(isRepeating(i)?" routine":"")+'">'+(isRepeating(i)?"🔁 ":"")+escHtml(i.title)+'<small>'+escHtml(note)+'</small></div>');
       b.onclick=function(){ openFromDayView(i); };
       box.appendChild(b);
@@ -172,7 +174,7 @@ function renderDay(){
     var el=h('<div class="dv-ev '+cls+(byCat?" bycat":"")+'" aria-label="'+escHtml((stamp?stamp[1]:"締切")+'：'+i.title)+'" data-st="top:'+top+'px;height:'+(mins/60*hh-2)+'px;'+(byCat?'--cc:'+itemColor(i)+';':'')+
       'left:calc('+(ev.col*100/ev.ncol)+'% + 2px);width:calc('+(100/ev.ncol)+'% - 4px)">'+
       '<b><i aria-hidden="true">'+(!isRepeating(i)&&stamp?stamp[0]:"")+'</i> '+(isRepeating(i)?"🔁 ":"")+escHtml(i.title)+'</b><span class="num">'+
-      (i.start?fmtTime(ev.s)+"–":"")+fmtTime(ev.e)+(i.start?"":" 締切")+'</span></div>');
+      (i.start?fmtTime(ev.s)+"–":"")+fmtTime(ev.e)+(i.start?"":" 締切")+(i.place?" 📍"+escHtml(i.place):"")+'</span></div>');
     el.onclick=function(){ openFromDayView(i); };
     grid.appendChild(el);
   });

@@ -23,7 +23,7 @@
 <meta name="build-stamp" content="dev">
 <!-- アプリの版番号（設定の「バージョン」に「2026-11-04 12:00 v4.0」のように出る）。大きな変更のときに手で上げる。決め方は docs/VERSIONS.md。
      package.json の version（4.0.0）と major.minor をそろえる（テストで確かめる） -->
-<meta name="app-version" content="4.11">
+<meta name="app-version" content="4.12">
 <title>締切トラッカー</title>
 <meta name="description" content="仕事や生活の締切を管理して、カレンダー通知とチャット通知に渡すツール">
 <link rel="manifest" href="manifest.webmanifest">
@@ -82,6 +82,7 @@
       <select id="fTpl"></select>
     </label>
     <label class="field"><span>タイトル</span><input type="text" id="fTitle" required maxlength="80" placeholder="例：月次報告書の提出"></label>
+    <label class="field"><span>場所（任意）</span><input type="text" id="fPlace" maxlength="100" placeholder="例：第2会議室・オンライン"></label>
     <div class="two" id="startRow" hidden>
       <label class="field"><span>開始日</span><input type="date" id="fStart"></label>
       <label class="field startTimeCell"><span>開始時刻</span><input type="time" id="fStartTime" value="09:00"></label>
