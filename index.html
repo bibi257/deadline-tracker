@@ -23,7 +23,7 @@
 <meta name="build-stamp" content="dev">
 <!-- アプリの版番号（設定の「バージョン」に「2026-11-04 12:00 v4.0」のように出る）。大きな変更のときに手で上げる。決め方は docs/VERSIONS.md。
      package.json の version（4.0.0）と major.minor をそろえる（テストで確かめる） -->
-<meta name="app-version" content="4.10">
+<meta name="app-version" content="4.11">
 <title>締切トラッカー</title>
 <meta name="description" content="仕事や生活の締切を管理して、カレンダー通知とチャット通知に渡すツール">
 <link rel="manifest" href="manifest.webmanifest">
@@ -90,6 +90,7 @@
       <label class="field"><span id="dueLabel">締切日</span><input type="date" id="fDate" required></label>
       <label class="field dueTimeCell"><span>時刻</span><input type="time" id="fTime" value="09:00" required></label>
     </div>
+    <label class="field endTimeCell"><span>終了（任意）</span><input type="time" id="fEndTime"></label>
     <p id="dayOffNote" class="dlg-note" hidden></p>
     <p id="overlapNote" class="dlg-note" hidden></p>
     <label class="chk"><input type="checkbox" id="fAllDay">終日（時刻を決めない）</label>

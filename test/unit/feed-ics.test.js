@@ -127,3 +127,10 @@ test('時刻の変換: JST の0時台は暦が前日にならない', () => {
   assert.equal(dateStr(fromJst(2026, 1, 31, 0, 30)), '2026-01-31');
   assert.equal(new Date(fromJst(2026, 1, 31, 0, 30)).toISOString(), '2026-01-30T15:30:00.000Z');
 });
+
+test('同じ日の開始〜締切（時間帯）は、DTSTART・DTEND が開始・締切の時刻のまま（締切の30分前にはしない）', () => {
+  const data = { items: [{ id: 'tb1', title: 'ゼミ', cat: '課題', due: '2026-02-03T06:00:00.000Z', start: '2026-02-03T05:00:00.000Z' }] };
+  const { ics } = buildIcs(data, { now: MORNING, dayHour: 9 });
+  assert.match(ics, /^DTSTART:20260203T050000Z\r?$/m); // JST 14:00
+  assert.match(ics, /^DTEND:20260203T060000Z\r?$/m); // JST 15:00
+});

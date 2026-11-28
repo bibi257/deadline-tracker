@@ -51,8 +51,15 @@ function openDialog(item){
     document.getElementById("fAllDay").checked=!!item.allDay;
     document.getElementById("fAutoComplete").checked=!!item.autoComplete;
     document.getElementById("fCalShow").checked=!item.calHide;
-    var hasStart=!!item.start;
+    // 同じ日の開始〜締切（時間帯）は、「時刻」を開始・「終了」を締切として出す。数日にまたがる期間は従来どおり「期間」で出す
+    var tb=isTimeBlock(item);
+    var hasStart=!!item.start && !tb;
     document.getElementById("fSpan").checked=hasStart;
+    document.getElementById("fEndTime").value=tb?pad(d.getHours())+":"+pad(d.getMinutes()):"";
+    if(tb){
+      var ts=new Date(item.start);
+      document.getElementById("fTime").value=pad(ts.getHours())+":"+pad(ts.getMinutes());
+    }
     if(hasStart){
       var s=new Date(item.start);
       document.getElementById("fStart").value=toLocalISO(s);
@@ -60,6 +67,7 @@ function openDialog(item){
     }
   } else {
     dlgForm.reset();
+    endAutoDone=false;
     var base=selDay?new Date(selDay+"T00:00:00"):new Date();
     document.getElementById("fDate").value=toLocalISO(base);
     document.getElementById("fTime").value="09:00";
@@ -113,12 +121,16 @@ function syncDialogRows(){
   if(dlgMoreActive()) document.getElementById("dlgMore").open=true;
   var span=document.getElementById("fSpan").checked;
   document.getElementById("startRow").hidden=!span;
-  document.getElementById("dueLabel").textContent=span?"終了日":"締切日";
+  // 終了（任意）は、終日・期間つきのときは出さない。終了が入っているときは、締切の欄を「開始」と呼ぶ（同じ日の開始〜終了）
+  var allDay=document.getElementById("fAllDay").checked;
+  var endOn=!allDay && !span;
+  document.querySelector(".endTimeCell").style.display=endOn?"":"none";
+  var endVal=endOn && document.getElementById("fEndTime").value;
+  document.getElementById("dueLabel").textContent=span?"終了日":(endVal?"開始":"締切日");
   var rep=document.getElementById("fRep").value;
   document.getElementById("repCountRow").hidden=(rep==="none");
   document.getElementById("calShowRow").hidden=(rep==="none");
   // 終日のときは時刻欄を隠す
-  var allDay=document.getElementById("fAllDay").checked;
   var dueCell=document.querySelector(".dueTimeCell"), startCell=document.querySelector(".startTimeCell");
   dueCell.style.display=allDay?"none":"";
   startCell.style.display=allDay?"none":"";
@@ -145,15 +157,13 @@ function updateOverlapNote(){
   note.hidden=true;
   var dv=document.getElementById("fDate").value;
   if(!dv || document.getElementById("fAllDay").checked) return;
-  var end=new Date(dv+"T"+(document.getElementById("fTime").value||"09:00")+":00");
-  var start=new Date(end.getTime()-EVENT_MINUTES*60000);
-  if(document.getElementById("fSpan").checked){
-    var sd=document.getElementById("fStart").value;
-    if(sd){
-      if(sd!==dv) return; // 日をまたぐ期間は対象外
-      start=new Date(sd+"T"+(document.getElementById("fStartTime").value||"09:00")+":00");
-    }
-  }
+  var span=document.getElementById("fSpan").checked, sd=document.getElementById("fStart").value;
+  if(span && sd && sd!==dv) return; // 日をまたぐ期間は対象外
+  var bd=buildDueStart({date:dv, time:document.getElementById("fTime").value||"09:00",
+    endTime:span?"":document.getElementById("fEndTime").value,
+    spanStart:(span && sd)?{date:sd, time:document.getElementById("fStartTime").value||"09:00"}:null});
+  var end=bd.due;
+  var start=bd.start||new Date(end.getTime()-EVENT_MINUTES*60000); // 開始がなければ「締切の30分前〜締切」
   if(isNaN(end.getTime()) || isNaN(start.getTime()) || start>=end) return;
   var hits=findOverlaps({start:start,end:end}, dv, editingId);
   if(!hits.length) return;
@@ -165,7 +175,16 @@ function updateOverlapNote(){
   note.hidden=false;
 }
 document.getElementById("fDate").addEventListener("change",syncDialogRows);
-["fTime","fStart","fStartTime"].forEach(function(id){ document.getElementById(id).addEventListener("change",updateOverlapNote); });
+["fTime","fEndTime","fStart","fStartTime"].forEach(function(id){ document.getElementById(id).addEventListener("change",updateOverlapNote); });
+/* 終了時刻を入れたら、新規登録の自動完了を既定でオンにする。入れたのが一度だけ（外したあとは、そのまま）。編集では変えない */
+var endAutoDone=false;
+document.getElementById("fEndTime").addEventListener("change",function(){
+  if(this.value && !editingId && !endAutoDone){
+    endAutoDone=true;
+    document.getElementById("fAutoComplete").checked=true;
+  }
+  syncDialogRows();
+});
 document.getElementById("fSpan").addEventListener("change",syncDialogRows);
 document.getElementById("fAllDay").addEventListener("change",syncDialogRows);
 document.getElementById("fRep").addEventListener("change",syncDialogRows);
@@ -207,16 +226,16 @@ dlgForm.addEventListener("submit",function(e){
     if(!date) toast("締切日を入力してください");
     return;
   }
-  var due=new Date(date+"T"+time+":00");
-
-  var start=null;
-  if(document.getElementById("fSpan").checked){
-    var sd=document.getElementById("fStart").value;
-    var st=allDay?"00:00":(document.getElementById("fStartTime").value||"09:00");
-    if(sd){
-      start=new Date(sd+"T"+st+":00");
-      if(start>due){ e.preventDefault(); toast("開始が終了より後になっています"); return; }
-    }
+  var span=document.getElementById("fSpan").checked;
+  var endT=(!allDay && !span)?document.getElementById("fEndTime").value:""; // 終了（任意）。同じ日の時間帯の締切になる
+  var sd=document.getElementById("fStart").value;
+  var st=allDay?"00:00":(document.getElementById("fStartTime").value||"09:00");
+  var bd=buildDueStart({date:date, time:time, endTime:endT, spanStart:(span && sd)?{date:sd, time:st}:null});
+  var due=bd.due, start=bd.start;
+  if(start && (endT?start>=due:start>due)){
+    e.preventDefault();
+    toast(endT?"終了は開始より後の時刻にしてください":"開始が終了より後になっています");
+    return;
   }
   var rep=document.getElementById("fRep").value;
   var repCount=(rep==="none")?0:(parseInt(document.getElementById("fRepCount").value,10)||0);

@@ -29,7 +29,11 @@ export const subjectFor = (target) => `${SUBJECT_PREFIX}${jp(target)}の締切`;
 
 function line(e, today) {
   let when = jp(e.due_date) + (e.due_time ? ` ${e.due_time}` : ' 終日');
-  if (e.start_date) when = `${jp(e.start_date)}${e.start_time ? ` ${e.start_time}` : ''} 〜 ${when}`;
+  if (e.start_date === e.due_date && e.start_time && e.due_time) {
+    when = `${jp(e.due_date)} ${e.start_time}〜${e.due_time}`; // 同じ日の時間帯は日付を1つにする
+  } else if (e.start_date) {
+    when = `${jp(e.start_date)}${e.start_time ? ` ${e.start_time}` : ''} 〜 ${when}`;
+  }
   const mark = e.recurring ? '🔁 ' : '';
   let extra = '';
   if (today && e.due_date < today) extra = `（${diffDays(today, e.due_date)}日超過）`;
