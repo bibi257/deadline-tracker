@@ -133,7 +133,7 @@ function headerCount(active, now, view){
   if(view==="over") return {num:over.length, label:"超過", sub:""};
   if(over.length) return {num:over.length, label:"期限切れ", sub:""};
   var reps=active.filter(function(i){ return isRepeating(i) && within7(i); }).length;
-  return {num:active.filter(function(i){ return !isRepeating(i) && within7(i); }).length, label:"締切 7日以内", sub:reps?"＋定期 "+reps:""};
+  return {num:active.filter(function(i){ return !isRepeating(i) && within7(i); }).length, label:"予定 7日以内", sub:reps?"＋定期 "+reps:""};
 }
 
 /* ========== 描画 ========== */
@@ -209,7 +209,7 @@ function aiFilterChip(){
   var next={all:"only",only:"hide",hide:"all"}[state];
   var currentLabel={all:"すべて",only:"AIのみ",hide:"AIを除く"}[state];
   var nextLabel={all:"AIのみ",only:"AIを除く",hide:"すべて"}[state];
-  var b=h('<button type="button" class="chip ai-chip" aria-pressed="'+(state!=="all")+'" title="AIが追加した締切の表示：'+currentLabel+'（押すと '+nextLabel+'）" aria-label="AIが追加した締切の表示：'+currentLabel+'（押すと '+nextLabel+'）">'+labels[state]+'</button>');
+  var b=h('<button type="button" class="chip ai-chip" aria-pressed="'+(state!=="all")+'" title="AIが追加した予定の表示：'+currentLabel+'（押すと '+nextLabel+'）" aria-label="AIが追加した予定の表示：'+currentLabel+'（押すと '+nextLabel+'）">'+labels[state]+'</button>');
   b.onclick=function(){ store.set("ui-ai-filter",next); render(); };
   return b;
 }

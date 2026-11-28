@@ -203,7 +203,7 @@ function renderRepeat(){
   main.appendChild(filterRow());
   var list=activeItems().filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&isRepeating(i); }).sort(sortByDue);
   if(!list.length){
-    main.appendChild(h('<div class="empty mt-18"><b>定期予定はありません</b>締切を登録するとき「繰り返し」を選ぶと、ここにまとまります。</div>'));
+    main.appendChild(h('<div class="empty mt-18"><b>定期予定はありません</b>予定を登録するとき「繰り返し」を選ぶと、ここにまとまります。</div>'));
     return;
   }
   var labels={weekly:"毎週",biweekly:"隔週",monthly:"毎月",yearly:"毎年"};
@@ -237,8 +237,8 @@ function renderRepeat(){
 function renderDone(){
   var list=db.items.filter(function(i){ return i.done; }).sort(sortByDue).reverse();
   main.appendChild(achievementGrid());
-  main.appendChild(h('<div class="group-label">完了した締切</div>'));
-  if(!list.length){ main.appendChild(h('<div class="empty"><b>まだありません</b>完了にした締切がここに残ります。</div>')); return; }
+  main.appendChild(h('<div class="group-label">完了した予定</div>'));
+  if(!list.length){ main.appendChild(h('<div class="empty"><b>まだありません</b>完了にした予定がここに残ります。</div>')); return; }
   list.forEach(function(i){ main.appendChild(cardOf(i)); });
 }
 
@@ -362,7 +362,7 @@ function renderCal(){
       '<button class="act">時間軸で見る</button></div>');
     selHead.querySelector("button").onclick=function(){ openDayView(selDay); };
     side.appendChild(selHead);
-    if(!sel.length) side.appendChild(h('<div class="empty">この日の締切はありません。</div>'));
+    if(!sel.length) side.appendChild(h('<div class="empty">この日の予定はありません。</div>'));
     else sel.forEach(function(i){ side.appendChild(cardOf(i)); });
   } else {
     side.appendChild(h('<div class="sel-title">日付をタップすると、その日の予定が出ます</div>'));

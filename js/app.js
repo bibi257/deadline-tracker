@@ -47,7 +47,7 @@ function handleDoneParam(pullDone){
   ]);
   waited.then(function(){
     var it=db.items.filter(function(i){ return i.id===id; })[0];
-    if(!it){ toast("その締切が見つかりません。完了済みか、まだこの端末に同期されていない可能性があります"); return; }
+    if(!it){ toast("その予定が見つかりません。完了済みか、まだこの端末に同期されていない可能性があります"); return; }
     if(it.done){ toast("「"+it.title+"」はすでに完了しています"); return; }
     view="list"; render(); window.scrollTo(0,0);
     // 画面を描き終えてから確認を出す（confirm中に画面が空にならないように）

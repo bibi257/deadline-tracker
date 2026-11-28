@@ -205,7 +205,7 @@ function keyCard(){
   var el=h('<div class="keycard" role="group" aria-labelledby="keycardTitle">'+
     '<div class="keycard-head"><span class="badge"><i>◇</i> '+(wrong?"キー違い":"未同期")+'</span>'+
     '<b id="keycardTitle">'+(wrong?"アクセスキーが違うようです":"この端末はまだ同期していません")+'</b></div>'+
-    '<p>'+(wrong?"保存してあるアクセスキーでは読み込めませんでした。正しいキーを入れ直してください。":"アクセスキーを入れると、保存してある締切を読み込みます。")+'</p>'+
+    '<p>'+(wrong?"保存してあるアクセスキーでは読み込めませんでした。正しいキーを入れ直してください。":"アクセスキーを入れると、保存してある予定を読み込みます。")+'</p>'+
     '<div class="keycard-row quick"><input type="password" id="keycardIn" autocomplete="off" placeholder="アクセスキー（APP_KEY）" aria-label="アクセスキー">'+
     '<button type="button">読み込む</button></div>'+
     '<p class="keycard-msg" id="keycardMsg" role="status"></p></div>');
@@ -350,8 +350,8 @@ function askOverwriteDialog(losses){
         arr.slice(0,5).map(function(t){ return '<li>'+escHtml(t)+'</li>'; }).join("")+
         (arr.length>5?'<li class="ov-more">ほか '+(arr.length-5)+'件</li>':"")+'</ul>';
     };
-    var body=losses ? (list("上書きすると消える締切",losses.gone)+list("上書きすると、この端末の内容に置き換わる締切",losses.older)) : "";
-    if(losses && !losses.gone.length && !losses.older.length) body='<p class="ov-h">失われる締切は見つかりませんでした（並びや設定の違いのみ）。</p>';
+    var body=losses ? (list("上書きすると消える予定",losses.gone)+list("上書きすると、この端末の内容に置き換わる予定",losses.older)) : "";
+    if(losses && !losses.gone.length && !losses.older.length) body='<p class="ov-h">失われる予定は見つかりませんでした（並びや設定の違いのみ）。</p>';
     if(!losses) body='<p class="ov-h">失われる内容を調べられませんでした。</p>';
     var el=h('<dialog class="ov-dlg"><form method="dialog" class="dlg-in">'+
       '<h2>他の端末の更新があります</h2>'+
@@ -517,7 +517,7 @@ function proceedPull(cfg,statusEl){
       if(!d||!Array.isArray(d.items)) throw new Error("データの形式が読み取れません。");
       var check=sanitizeIncomingItems(d.items);
       var n=check.kept.length;
-      if(db.items.length && !confirm("この端末の締切"+db.items.length+"件を、"+RN()+"上の"+n+"件で置き換えます。よろしいですか？")){
+      if(db.items.length && !confirm("この端末の予定"+db.items.length+"件を、"+RN()+"上の"+n+"件で置き換えます。よろしいですか？")){
         statusEl.textContent="読み込みを中止しました。";
         return;
       }
@@ -556,7 +556,7 @@ function proceedSync(cfg,statusEl){
   statusEl.textContent="Cloudflare上の内容を確認しています…";
   return cfFetchState(cfg).then(function(r){
     if(r.itemCount>0){
-      toast("この端末の締切は0件のため、上書きせずCloudflareから読み込みます");
+      toast("この端末の予定は0件のため、上書きせずCloudflareから読み込みます");
       return proceedPull(cfg,statusEl);
     }
     return proceedSyncChecked(cfg,statusEl);
@@ -657,7 +657,7 @@ function autoCompleteOverdueItems(){
   });
   if(affected>0){
     saveAuto(); // 機械の処理なので、「人の未送信の変更」の印は立てない
-    toast(affected===1?"期限を過ぎた締切を自動で完了にしました":"期限を過ぎた"+affected+"件を自動で完了にしました");
+    toast(affected===1?"期限を過ぎた予定を自動で完了にしました":"期限を過ぎた"+affected+"件を自動で完了にしました");
     scheduleAutoSync();
   }
   return affected;

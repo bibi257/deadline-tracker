@@ -598,7 +598,7 @@ test('自動同期の失敗の表示は、手動の同期・読み込みが成�
   A.db.items[0].seq = 'x';
   await A.auto();
   assert.ok(A.ctx._lastAutoSyncError);
-  A.answers = [true]; // 「この端末の締切を置き換えます」の確認に、はいと答える
+  A.answers = [true]; // 「この端末の予定を…置き換えます」の確認に、はいと答える
   await A.pull(); // 読み込みが成功
   assert.equal(A.ctx._lastAutoSyncError, null, '読み込みの成功で消える');
 });

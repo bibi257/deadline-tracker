@@ -65,13 +65,16 @@ test('timeRangeOf: 開始＝締切の同じ日の予定でも、時間帯を返�
   assert.equal(r.end.getTime(), new Date(2026, 11, 1, 14, 30).getTime());
 });
 
-test('登録画面: 終了（任意）の欄 #fEndTime があり、値があるときは日付の欄を「日付」・時刻の欄を「開始」と呼ぶ', () => {
+test('登録画面: 終了（任意）の欄 #fEndTime があり、値があるときは時刻の欄を「開始」と呼ぶ。日付の欄は期間でなければ「日付」で、締切の注記を付ける', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   assert.match(html, /<label class="field endTimeCell"><span>終了（任意）<\/span><input type="time" id="fEndTime"><\/label>/);
   assert.match(html, /<span id="timeLabel">時刻<\/span>/, '時刻のラベルに id が付いている');
+  assert.match(html, /<span id="dueLabel">日付<\/span>/, '日付の欄の既定の文言は「日付」');
+  assert.match(html, /<p class="note note-tight" id="dueNote">締切のある予定は、この日時が締切になります<\/p>/, '日付の欄の下の注記');
   const src = appSourceAll();
-  assert.match(src, /endVal\?"日付":"締切日"/, 'syncDialogRows の日付ラベル');
+  assert.match(src, /span\?"終了日":"日付"/, 'syncDialogRows の日付ラベル（期間でなければ「日付」。締切日とは呼ばない）');
   assert.match(src, /endVal\?"開始":"時刻"/, 'syncDialogRows の時刻ラベル');
+  assert.match(src, /endVal\?"締切のある予定は、終了の時刻が締切になります"/, '終了があるときは注記も終了の時刻を指す');
   assert.match(src, /endOn=!allDay && !span/, '終日・期間つきでは終了の欄を出さない');
 });
 
