@@ -23,7 +23,7 @@
 <meta name="build-stamp" content="dev">
 <!-- アプリの版番号（設定の「バージョン」に「2026-11-04 12:00 v4.0」のように出る）。大きな変更のときに手で上げる。決め方は docs/VERSIONS.md。
      package.json の version（4.0.0）と major.minor をそろえる（テストで確かめる） -->
-<meta name="app-version" content="4.11">
+<meta name="app-version" content="4.12">
 <title>締切トラッカー</title>
 <meta name="description" content="仕事や生活の締切を管理して、カレンダー通知とチャット通知に渡すツール">
 <link rel="manifest" href="manifest.webmanifest">
@@ -108,6 +108,7 @@
         <option value="30">30回</option><option value="0">終わりを決めない</option>
       </select>
     </label>
+    <label class="field"><span>場所</span><input type="text" id="fPlace" maxlength="80" placeholder="例：第2会議室・オンライン"></label>
     <label class="field"><span>メモ</span><textarea id="fMemo" maxlength="500" placeholder="提出先・必要書類など。「- [ ] 手順」と書くと、カードでチェックできます"></textarea></label>
     <details class="dlg-more" id="dlgMore">
       <summary>詳しい設定</summary>

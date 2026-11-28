@@ -2,10 +2,10 @@
 // 読み込み順は scripts/build.mjs の APP_SCRIPTS（index.html と同じ）。ファイルの先頭で実行する文は、読み込み順で前のファイルの名前しか使えない。
 "use strict";
 
-/* タイトル・メモの部分一致で絞り込む検索欄 */
+/* タイトル・場所・メモの部分一致で絞り込む検索欄 */
 var searchOpen=false;
 function searchBar(){
-  var bar=h('<div class="search-row"><input type="text" id="searchBox" placeholder="タイトル・メモで検索" aria-label="タイトル・メモで検索"><button type="button" class="btn">閉じる</button></div>');
+  var bar=h('<div class="search-row"><input type="text" id="searchBox" placeholder="タイトル・場所・メモで検索" aria-label="タイトル・場所・メモで検索"><button type="button" class="btn">閉じる</button></div>');
   var input=bar.querySelector("input");
   input.value=searchKw;
   input.oninput=function(){
@@ -20,7 +20,7 @@ function listFilterRow(){
   var showRoutine=store.get("list-show-routine")!=="0";
   return filterRow(function(tools){
     var routine=h('<button type="button" class="chip rt-chip" aria-pressed="'+showRoutine+'" title="定期予定も一覧に出す"><i aria-hidden="true">↻</i>定期</button>');
-    var search=h('<button type="button" class="chip icon-chip" aria-label="タイトル・メモで検索" aria-expanded="'+searchOpen+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>');
+    var search=h('<button type="button" class="chip icon-chip" aria-label="タイトル・場所・メモで検索" aria-expanded="'+searchOpen+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>');
     routine.onclick=function(){ store.set("list-show-routine", showRoutine?"0":"1"); render(); };
     search.onclick=function(){
     searchOpen=!searchOpen;
@@ -33,11 +33,11 @@ function listFilterRow(){
     tools.appendChild(search);
   });
 }
-/* タイトル・メモに検索語が含まれるか（空の検索語は全部に一致） */
+/* タイトル・場所・メモに検索語が含まれるか（空の検索語は全部に一致） */
 function matchesKw(it,kw){
   if(!kw.trim()) return true;
   var k=kw.trim().toLowerCase();
-  return (it.title||"").toLowerCase().indexOf(k)>=0 || (it.memo||"").toLowerCase().indexOf(k)>=0;
+  return (it.title||"").toLowerCase().indexOf(k)>=0 || (it.place||"").toLowerCase().indexOf(k)>=0 || (it.memo||"").toLowerCase().indexOf(k)>=0;
 }
 /* 一覧を絞る理由（定期予定・カテゴリ・AI・検索）。on は効いているか、pass は項目が通るかを表す。
    一覧もこの条件で絞り、「ほかN件」の案内も同じ条件で数えるので、両者がずれない */

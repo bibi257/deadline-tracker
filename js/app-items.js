@@ -10,6 +10,7 @@ function applyTemplate(id){
   if(!t) return;
   document.getElementById("fTitle").value=t.title||"";
   document.getElementById("fMemo").value=t.memo||"";
+  document.getElementById("fPlace").value=t.place||"";
   document.getElementById("fCat").value=(db.categories.indexOf(t.cat)>=0)?t.cat:db.categories[0];
   refreshDlgColor(t.color||null);
   document.getElementById("fRep").value=t.rep||"none";
@@ -45,6 +46,7 @@ function saveAsTemplate(it){
   var tpl={
     id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
     name:name, title:it.title, cat:it.cat, memo:it.memo||"",
+    place:it.place||"",
     allDay:!!it.allDay, rep:it.rep||"none", repCount:it.repCount||0,
     autoComplete:!!it.autoComplete, calHide:!!it.calHide, color:normHex(it.color)||undefined,
     timeOfDay:it.allDay?"09:00":(pad(startT.getHours())+":"+pad(startT.getMinutes()))

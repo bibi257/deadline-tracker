@@ -125,6 +125,8 @@ function vevent(it, dayHour, reminders, { now, noMemo }) {
   }
   lines.push(`SUMMARY:${esc(it.title ?? '')}`);
   lines.push(`CATEGORIES:${esc(it.cat || 'その他')}`);
+  // 場所は LOCATION。メモと違い noMemo（購読URLなど）でも書き出す（場所はメモではない）
+  if (it.place) lines.push(`LOCATION:${esc(it.place)}`);
   // noMemo のときはメモを書き出さない（購読URLなど、外に置く用途向け）
   if (it.memo && !noMemo) lines.push(`DESCRIPTION:${esc(it.memo)}`);
 

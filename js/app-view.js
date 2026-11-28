@@ -528,6 +528,7 @@ function cardOf(it){
       escHtml(isTimeBlock(it)?(fmtDay(d)+" "+fmtTime(new Date(it.start))+"〜"+fmtTime(d)):it.start?(fmtDue(new Date(it.start),it.allDay)+" 〜 "+fmtDue(d,it.allDay)):fmtDue(d,it.allDay))+'</span></div>'+
       '<div class="meta meta-attr">'+aiTagHtml(it)+(isRepeating(it)&&!it.done?'<span class="badge rt"><i aria-hidden="true">↻</i>定期</span>':'')+
       '<span class="cat catg">'+swatch(itemColor(it))+catIcon(it.cat)+escHtml(it.cat||"その他")+'</span>'+
+      (it.place?'<span class="cat place"><i aria-hidden="true">📍</i>'+escHtml(it.place)+'</span>':"")+
       (!aiPending&&checklistProgress(it.memo)?'<span class="chk-prog num"></span>':"")+
       (it.allDay?'<span class="cat">終日</span>':"")+
       (it.autoComplete?'<span class="cat">自動完了</span>':"")+

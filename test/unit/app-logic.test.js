@@ -1097,6 +1097,34 @@ test('sanitizeIncomingItems は、normalizeItemTypes と同じ補正をした上
   assert.deepEqual(plain(r.kept[0]), { id: 'a', title: 't', due: '2026-02-01T00:00:00.000Z', skip: [], done: false });
 });
 
+// ---- 場所（v4.12）：端末内の型の補正・検索・.ics の LOCATION ----
+
+test('場所: 文字列でない場所は外し、80字を超える分は切り詰める（Worker の検査と同じ上限）', () => {
+  const { app } = load();
+  const base = { id: 'a', title: 't', due: '2026-02-01T00:00:00.000Z' };
+  assert.equal(plain(app.normalizeItemTypes({ ...base, place: 5 })).place, undefined, '数値は外す');
+  assert.equal(plain(app.normalizeItemTypes({ ...base, place: '第2会議室' })).place, '第2会議室', '普通の場所は変えない');
+  assert.equal(plain(app.normalizeItemTypes({ ...base, place: 'あ'.repeat(100) })).place.length, 80, '80字に切り詰める');
+});
+
+test('場所: 検索の対象になる（タイトル・場所・メモのどれかに含まれれば一致）', () => {
+  const { app } = load();
+  const it = { title: '面接', place: '第2会議室', memo: '持ち物' };
+  assert.equal(app.matchesKw(it, '第2'), true, '場所で一致');
+  assert.equal(app.matchesKw(it, '面接'), true, 'タイトルで一致（従来どおり）');
+  assert.equal(app.matchesKw(it, '持ち'), true, 'メモで一致（従来どおり）');
+  assert.equal(app.matchesKw({ title: '面接' }, '第2'), false, '場所が無ければ一致しない');
+});
+
+test('場所: .ics（アプリ側 veventOf）に LOCATION を入れる。無ければ入れない', () => {
+  const { app } = load();
+  const due = iso(2026, 2, 2, 10, 0);
+  const withPlace = app.veventOf({ id: 'a', title: '面接', due, cat: '仕事', place: '本館, 1F', done: false });
+  assert.ok(withPlace.includes('LOCATION:本館\\, 1F'), 'LOCATION がエスケープされて入る');
+  const without = app.veventOf({ id: 'b', title: '面接', due, cat: '仕事', done: false });
+  assert.ok(!without.some((l) => l.startsWith('LOCATION')), '場所が無ければ入れない');
+});
+
 // ---- 自動完了の記録・未送信の変更の印（項目29） ----
 
 test('自動完了の記録の id は「auto:締切のid:その回の締切日時」で決まる。同じ締切を2台で自動完了しても同じ id になり、手動の完了は今までどおり別々の id', () => {

@@ -138,6 +138,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
     allDay: alt(r.it.allDay, false) === true,
     id: clean(alt(r.it.id, '')),
     auto: alt(r.it.autoComplete, false) === true, // 自動完了の予定は、見出しの件数に数えない（一覧には出す）
+    place: typeof r.it.place === 'string' ? clean(r.it.place) : '', // 場所は「今日が締切」の行だけに出す（下の todayLines）
     picked: r.it.pick === todayKey, // 今日の一手の印（JST の今日と一致するときだけ。過ぎた日付の印は無視する）
   });
 
@@ -242,7 +243,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
       }
     } else if (daysFromToday(r.epoch) === 0) {
       // 「今日が締切」は締切日で判断する（期間つきで今日始まり・後日締切のものは入れない）
-      todayLines += entry;
+      todayLines += entry + (r.place ? `  📍 ${r.place}\n` : '');
       todayCount++;
       if (r.auto) todayAuto++;
     } else {
