@@ -175,7 +175,8 @@ function dcDropUndo(list, it, rec){
 /* 時間帯の予定：同じ日の「開始（start）〜締切（due）」。終日・開始なし・数日にまたがる期間は対象外 */
 function isTimeBlock(it){
   if(it.allDay || !it.start) return false;
-  return toLocalISO(new Date(it.start))===toLocalISO(parseItemDate(it));
+  var s=new Date(it.start), d=parseItemDate(it);
+  return s<d && toLocalISO(s)===toLocalISO(d);
 }
 
 /* 登録・編集画面の入力から、締切（due）と開始（start）を作る。

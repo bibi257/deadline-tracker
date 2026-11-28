@@ -1,6 +1,6 @@
 // 終了時刻（v4.11）：同じ日の「開始〜締切」を時間帯の予定として扱う。
 // isTimeBlock・buildDueStart（app-calc.js）と、その判定を使う timeRangeOf（app-calendar.js）の境目を表にして確かめる。
-// 登録画面の配線（#fEndTime・ラベル「開始」・自動完了の既定）は、画面のファイルの中身で確かめる。
+// 登録画面の配線（#fEndTime・ラベル・自動完了の既定）は、画面のファイルの中身で確かめる。
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
@@ -58,11 +58,13 @@ test('timeRangeOf: 時間帯の予定は「開始〜締切」、開始のない�
   assert.equal(ctx.timeRangeOf({ due: iso(2026, 12, 1, 23, 59), allDay: true }), null, '終日');
 });
 
-test('登録画面: 終了（任意）の欄 #fEndTime があり、値があるときは締切の欄を「開始」と呼ぶ', () => {
+test('登録画面: 終了（任意）の欄 #fEndTime があり、値があるときは日付の欄を「日付」・時刻の欄を「開始」と呼ぶ', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   assert.match(html, /<label class="field endTimeCell"><span>終了（任意）<\/span><input type="time" id="fEndTime"><\/label>/);
+  assert.match(html, /<span id="timeLabel">時刻<\/span>/, '時刻のラベルに id が付いている');
   const src = appSourceAll();
-  assert.match(src, /endVal\?"開始":"締切日"/, 'syncDialogRows の締切ラベル');
+  assert.match(src, /endVal\?"日付":"締切日"/, 'syncDialogRows の日付ラベル');
+  assert.match(src, /endVal\?"開始":"時刻"/, 'syncDialogRows の時刻ラベル');
   assert.match(src, /endOn=!allDay && !span/, '終日・期間つきでは終了の欄を出さない');
 });
 

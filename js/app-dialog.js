@@ -126,7 +126,8 @@ function syncDialogRows(){
   var endOn=!allDay && !span;
   document.querySelector(".endTimeCell").style.display=endOn?"":"none";
   var endVal=endOn && document.getElementById("fEndTime").value;
-  document.getElementById("dueLabel").textContent=span?"終了日":(endVal?"開始":"締切日");
+  document.getElementById("dueLabel").textContent=span?"終了日":(endVal?"日付":"締切日");
+  document.getElementById("timeLabel").textContent=endVal?"開始":"時刻";
   var rep=document.getElementById("fRep").value;
   document.getElementById("repCountRow").hidden=(rep==="none");
   document.getElementById("calShowRow").hidden=(rep==="none");

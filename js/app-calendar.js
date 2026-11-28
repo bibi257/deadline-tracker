@@ -48,7 +48,7 @@ function renderWeek(){
       hit.forEach(function(i){
         var isDue=(toLocalISO(parseItemDate(i))===key);
         var mark=isRepeating(i)?"🔁":(isDue?"・":"↳");
-        var when=i.allDay?"終日":isTimeBlock(i)?fmtTime(new Date(i.start))+"–"+fmtTime(parseItemDate(i)):(isDue?fmtTime(parseItemDate(i)):"期間中");
+        var when=i.allDay?"終日":isTimeBlock(i)?fmtTime(new Date(i.start))+"〜"+fmtTime(parseItemDate(i)):(isDue?fmtTime(parseItemDate(i)):"期間中");
         var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'">'+
           '<span class="wmark">'+mark+'</span>'+
           swatch(itemColor(i))+catIcon(i.cat)+'<span class="wtitle">'+escHtml(i.title)+'</span>'+

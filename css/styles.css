@@ -411,6 +411,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--color-fo
 textarea{resize:vertical;min-height:64px}
 #searchBox{margin-top:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-2)}
+.endTimeCell{width:calc(50% - var(--spacing-2)/2)}
 .tag-line{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .cat-list{margin-bottom:var(--spacing-3)}
 .cat-row{display:flex;align-items:center;gap:var(--spacing-2);padding:7px 0;border-bottom:1px solid var(--color-border-subtle)}
