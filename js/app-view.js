@@ -662,6 +662,9 @@ function wireChecklist(el, it){
       cur.memo=next; save(); scheduleAutoSync();
       if(techoStyle()) playSfx("tick"); // 手帳風：赤ペンでレ点を入れる「シュッ」
       showProgress(next);
+      // 今日の一手の先頭（主役の欄に出ている項目）なら、主役の欄のチェックリストも古いままにしないので描き直す
+      var headPick=picksFor(db.items, toLocalISO(new Date()))[0];
+      if(headPick && headPick.id===cur.id) render();
     };
   });
 }

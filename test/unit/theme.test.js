@@ -256,3 +256,43 @@ test('styles.css: 選んだチップは薄いオレンジの面と濃いオレ�
   assert.match(chip, /background:var\(--color-accent-soft\)/);
   assert.match(chip, /color:var\(--color-accent-ink\)/);
 });
+
+test('styles.css: 隠れている通知の帯は visibility:hidden でボタンにも触れない。切り替えは visibility も滑らかに', () => {
+  const toast = compBlock('.toast');
+  assert.match(toast, /visibility:\s*hidden/);
+  assert.match(toast, /transition:[^;]*visibility/);
+  assert.match(compBlock('.toast.on'), /visibility:\s*visible/);
+});
+
+test('styles.css: 白い帯（通知・読み込み中）の中のフォーカス枠と、オフラインの星の赤は、帯の上で届く色', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    assert.ok(ratio(v['--color-band-focus'], v['--color-band-bg']) >= 3, `${t}: 帯のフォーカス枠`);
+    assert.ok(ratio(v['--color-band-danger'], v['--color-band-bg']) >= 4.5, `${t}: 帯の赤`);
+  }
+  assert.match(compBlock('.toast'), /--color-focus:\s*var\(--color-band-focus\)/);
+  assert.match(compBlock('.srvbar'), /--color-focus:\s*var\(--color-band-focus\)/);
+  assert.match(compBlock('.srvbar.srv-off::before'), /background:\s*var\(--color-band-danger\)/);
+});
+
+test('styles.css: 今日のマスは混み具合の地を付けない（柿では薄いオレンジの文字が地の上で AA を割るため）', () => {
+  assert.match(compBlock('.day.is-today:not(.sel)'), /background:\s*var\(--color-background-surface\)/);
+  assert.ok(components.indexOf('.day.is-today:not(.sel){') > components.indexOf('.day.load3,'), '混み具合の地より後に書く');
+  assert.doesNotMatch(components, /\.day\.is-today[^{}]*\.load\d[^{}]*\{[^}]*background/);
+});
+
+test('styles.css: チップの列は折り返し、横に流さず、縦のスクロールを妨げない（touch-action は pan-y）', () => {
+  const f = compBlock('.filters');
+  assert.match(f, /flex-wrap:\s*wrap/);
+  assert.match(f, /touch-action:\s*pan-y/);
+  assert.doesNotMatch(f, /overflow-x|pan-x/);
+});
+
+test('styles.css: 注意の印（超過ではないもの）は赤を使わず、太字の文字で示す', () => {
+  const warn = ['.lg-warn', '.wk.warn', '.ai-conf.low', '.lv-streak.warn', '.lv-streak.warn .lv-cells i.today', '.lv-todo', '.hs-btn:hover'];
+  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2]]);
+  for (const sel of warn) {
+    const hits = blocks.filter(([s]) => s === sel);
+    assert.ok(hits.length > 0, `${sel} の定義がある`);
+    for (const [, body] of hits) assert.doesNotMatch(body, /var\(--color-danger\)/, sel);
+  }
+});

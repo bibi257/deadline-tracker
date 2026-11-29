@@ -6,7 +6,8 @@
      2つのブロックに同じ名前をすべてそろえて書く（抜けると前のテーマの値が残る）
    ・名前は --種類-役割-段階。部品は意味の変数だけを参照する
    ・1色1役割：オレンジの面は主ボタンだけ、薄いオレンジの面＋濃いオレンジの文字は選択と今日、
-     赤は超過だけ。装飾は線・四芒星・点だけ。影は今日の一手だけ
+     赤は超過と、同期・通知の失敗、手帳風の朱印、取り返しのつかない操作だけ（注意の印は太字の文字で示す）。
+     装飾は線・四芒星・点だけ。影は今日の一手だけ
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）
    ===================================================================== */
 :root{
@@ -61,7 +62,7 @@
   --color-accent-ink:#A44000; /* oklch(50% 0.15 48)：選択中の文字・今日の印 */
   --color-focus:#A44000; /* --color-accent-ink と同じ */
   --color-mark:#FFE8CD; /* --color-accent-soft と同じ */
-  --color-danger:#BA1E20; /* oklch(51% 0.19 27)：調整（見本 53%）。超過だけ */
+  --color-danger:#BA1E20; /* oklch(51% 0.19 27)：調整（見本 53%）。超過・同期と通知の失敗など（方針は冒頭） */
   --color-warning:#53595F; --color-info:#53595F; --color-routine:#53595F; /* 1色1役割のため色を持たせない（--color-text-secondary と同じ） */
   --color-status-overdue-text:#A21A1B; /* oklch(46% 0.17 27)：調整 */
   --color-status-overdue-bg:#FFEDEB; /* oklch(96% 0.02 25) */
@@ -70,6 +71,8 @@
   --color-status-later-text:#53595F; --color-status-later-bg:#ECEFF2; /* それより先（--color-text-secondary・--color-background-muted と同じ） */
   --color-heat-0:#ECEFF2; --color-heat-1:#A4D888; --color-heat-2:#7EC356; --color-heat-3:#4D9900; --color-heat-4:#346A00; --color-heat-edge:rgba(36,40,48,.08);
   --color-band-bg:#FFFFFF; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#A44000;
+  --color-band-focus:#A44000; /* 帯の中のフォーカス枠（白い帯の上で 3 以上。--color-accent-ink と同じ） */
+  --color-band-danger:#A21A1B; /* 帯の中の赤（オフラインの星）。--color-status-overdue-text と同じ */
   --shadow-rec:0 1px 2px rgba(30,36,48,.06), 0 8px 24px -6px rgba(30,36,48,.16);
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
@@ -93,7 +96,7 @@ html[data-theme="dark"]{
   --color-accent-ink:#FDA856; /* oklch(80% 0.14 62)：選択中の文字・今日の印 */
   --color-focus:#FDA856; /* --color-accent-ink と同じ */
   --color-mark:#492A10; /* --color-accent-soft と同じ */
-  --color-danger:#F47B74; /* oklch(72% 0.15 25)。超過だけ */
+  --color-danger:#F47B74; /* oklch(72% 0.15 25)。超過・同期と通知の失敗など（方針は冒頭） */
   --color-warning:#ADB1B6; --color-info:#ADB1B6; --color-routine:#ADB1B6; /* --color-text-secondary と同じ */
   --color-status-overdue-text:#FF958D; /* oklch(78% 0.13 25) */
   --color-status-overdue-bg:#381E1C; /* oklch(27% 0.04 25) */
@@ -102,6 +105,8 @@ html[data-theme="dark"]{
   --color-status-later-text:#ADB1B6; --color-status-later-bg:#1F2328; /* それより先（--color-text-secondary・--color-background-muted と同じ） */
   --color-heat-0:#25252A; --color-heat-1:#183A00; --color-heat-2:#306600; --color-heat-3:#4D9900; --color-heat-4:#80D43A; --color-heat-edge:rgba(255,255,255,.06);
   --color-band-bg:#F4F5F7; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#A44000; /* 白系の帯（文字・印は柿と同じ） */
+  --color-band-focus:#A44000; /* 帯の中のフォーカス枠（柿と同じ。白系の帯の上で 3 以上） */
+  --color-band-danger:#A21A1B; /* 帯の中の赤（柿と同じ） */
   --shadow-rec:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -8px rgba(0,0,0,.6);
 }
 
@@ -153,7 +158,8 @@ header{
 .tab-badge{display:inline-block;margin-left:var(--spacing-1);background:var(--color-danger);color:var(--color-on-danger);font-family:var(--font-family-num);font-size:var(--font-size-xs);font-weight:600;line-height:1;padding:2px var(--spacing-1);border-radius:var(--radius-element);vertical-align:1px}
 
 /* ---- 絞り込み（カテゴリ） ---- */
-.filters{display:flex;flex-wrap:wrap;gap:6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 -16px;padding:14px var(--spacing-4) 2px}
+/* 折り返すので横にははみ出さない（縦のスクロールは妨げない。pan-x は使わない） */
+.filters{display:flex;flex-wrap:wrap;gap:6px;touch-action:pan-y;margin:0 -16px;padding:14px var(--spacing-4) 2px}
 .filters::-webkit-scrollbar{display:none}
 .chip{
   flex:0 0 auto;border:1px solid var(--color-border);background:var(--color-background-surface);color:var(--color-text-secondary);
@@ -230,7 +236,7 @@ header{
 .ai-info{margin:6px 0 0;padding:var(--spacing-2);border:1px dashed var(--color-info);border-radius:var(--radius-element);background:var(--color-background-muted);font-size:var(--font-size-s);color:var(--color-text-secondary);line-height:1.5}
 .ai-head{display:flex;align-items:center;gap:var(--spacing-2);color:var(--color-text-primary)}
 .ai-conf{font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
-.ai-conf.low{color:var(--color-danger)}
+.ai-conf.low{color:var(--color-text-primary);font-weight:var(--font-weight-bold)}
 .ai-row{display:flex;gap:var(--spacing-2);margin-top:2px}
 .ai-k{flex:none;color:var(--color-text-tertiary);min-width:4em}
 .ai-v{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
@@ -489,9 +495,11 @@ dialog::backdrop{background:var(--color-overlay)}
 .toast{
   position:fixed;top:0;left:0;right:0;z-index:var(--z-toast);
   background:var(--color-band-bg);color:var(--color-band-text);border-bottom:1px solid var(--color-band-border);padding-top:env(safe-area-inset-top);
-  transform:translateY(-100%);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .25s ease
+  --color-focus:var(--color-band-focus); /* 白い帯の中では、フォーカス枠を帯用の濃い色にする */
+  transform:translateY(-100%);opacity:0;visibility:hidden;pointer-events:none;transition:transform .25s ease,opacity .25s ease,visibility .25s ease
 }
-.toast.on{transform:none;opacity:1;pointer-events:auto}
+/* 隠れている帯のボタンは、キーボードでも触れないように visibility:hidden（一覧は .on のときだけ見える） */
+.toast.on{transform:none;opacity:1;visibility:visible;pointer-events:auto}
 .toast-in{max-width:1040px;margin:0 auto;padding:10px var(--spacing-4);display:flex;align-items:center;gap:10px;font-size:var(--font-size-l);font-weight:var(--font-weight-medium)}
 .toast .star{color:var(--color-band-mark)}
 #toastMsg{flex:1;min-width:0}
@@ -558,7 +566,7 @@ dialog::backdrop{background:var(--color-overlay)}
 .lv-gauge b{position:absolute;left:0;top:0;bottom:0;background:var(--color-text-secondary);width:0}
 .lv-gauge b.grow{transition:width .9s .2s ease-out}
 .lv-streak{border:1px solid var(--color-border);padding:0 5px;border-radius:var(--radius-element);color:var(--color-text-primary)}
-.lv-streak.warn{border-color:var(--color-danger);color:var(--color-danger);animation:pulse-soft 1.8s ease-in-out infinite}
+.lv-streak.warn{border-color:var(--color-text-primary);color:var(--color-text-primary);font-weight:var(--font-weight-bold);animation:pulse-soft 1.8s ease-in-out infinite}
 .sync-flash{color:var(--color-routine);font-weight:var(--font-weight-bold);animation:q-up .25s both;transition:opacity .4s}
 .sync-flash.out{opacity:0}
 @keyframes lv-up{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
@@ -621,7 +629,7 @@ dialog::backdrop{background:var(--color-overlay)}
 .hs-prev{left:-16px;justify-content:flex-start;padding-left:6px;background:linear-gradient(to right,var(--color-background-body) 55%,transparent)}
 .hs-next{right:-16px;justify-content:flex-end;padding-right:6px;background:linear-gradient(to left,var(--color-background-body) 55%,transparent)}
 .hscroll.can-l .hs-prev,.hscroll.can-r .hs-next{display:flex}
-.hs-btn:hover{color:var(--color-danger)}
+.hs-btn:hover{color:var(--color-text-primary)}
 .hscroll .filters{cursor:grab}
 .hscroll.dragging .filters,.hscroll.dragging .tabs{cursor:grabbing;user-select:none}
 .filters .chip{flex-shrink:0;white-space:nowrap}
@@ -740,8 +748,8 @@ dialog::backdrop{background:var(--color-overlay)}
 .lv-cells i.on{background:var(--color-text-secondary);border-color:var(--color-text-secondary)}
 .lv-cells i.today{border-style:dashed}
 .lv-streak.warn{color:var(--color-text-primary)}
-.lv-streak.warn .lv-cells i.today{border-color:var(--color-danger)}
-.lv-todo{color:var(--color-danger);font-weight:var(--font-weight-bold);font-size:var(--font-size-xs)}
+.lv-streak.warn .lv-cells i.today{border-color:var(--color-text-primary)}
+.lv-todo{color:var(--color-text-primary);font-weight:var(--font-weight-bold);font-size:var(--font-size-xs)}
 
 /* =====================================================================
    手帳の表現・カレンダーの負荷・広い画面の2列
@@ -778,16 +786,18 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .day.load2,.lg-sw.load2{background:color-mix(in srgb,var(--color-text-primary) 14%,var(--color-background-surface))}
 .day.load3,.lg-sw.load3{background:color-mix(in srgb,var(--color-text-primary) 22%,var(--color-background-surface))}
 .day.out.load1,.day.out.load2,.day.out.load3{opacity:.75}
+/* 今日は混み具合の地を付けない（薄いオレンジの文字の上で AA を保つ）。今日の印は下線・太字・濃い文字と点で示す。選んだ日は .sel の面が優先 */
+.day.is-today:not(.sel){background:var(--color-background-surface)}
 .wk-h{color:var(--color-text-tertiary);font-weight:var(--font-weight-medium)}
 .wk{display:flex;flex-direction:column;align-items:center;gap:1px;padding-top:6px;background:none;
   border:0;border-left:1px solid var(--color-border);font-size:var(--font-size-s);line-height:1.2;color:var(--color-text-secondary)}
 .wk i{font-style:normal;font-size:var(--font-size-xs)}
-.wk.warn{color:var(--color-danger);font-weight:var(--font-weight-bold);background:color-mix(in srgb,var(--color-danger) 9%,var(--color-background-body))}
+.wk.warn{color:var(--color-text-primary);font-weight:var(--font-weight-bold);background:color-mix(in srgb,var(--color-text-primary) 9%,var(--color-background-body))}
 /* 表の下：1行の凡例と、表示の切り替え */
 .cal-foot{margin:var(--spacing-2) 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--spacing-4)}
 .cal-foot .cal-opt{margin:0}
 .cal-legend{font-size:var(--font-size-xs);line-height:1.6;color:var(--color-text-tertiary);display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--spacing-1);flex-basis:100%}
-.lg-warn{color:var(--color-danger);margin-left:6px}
+.lg-warn{color:var(--color-text-primary);font-weight:var(--font-weight-bold);margin-left:6px}
 .cal-help{display:inline-block;margin-left:var(--spacing-2)}
 .cal-help summary{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:1px solid var(--color-border);border-radius:50%;cursor:pointer;list-style:none;font-size:var(--font-size-s);color:var(--color-text-secondary)}
 .cal-help summary::-webkit-details-marker{display:none}
@@ -1001,9 +1011,10 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 /* 起動・画面復帰で保存先を読み込むあいだの帯と、編集できない間の見た目 */
 /* 読み込み中の帯：白い帯（通知と同じ色）。先頭に四芒星。オフラインの時は星だけ赤 */
 .srvbar{max-width:none;margin:0;border:0;border-bottom:1px solid var(--color-band-border);border-radius:0;background:var(--color-band-bg);color:var(--color-band-text);
+  --color-focus:var(--color-band-focus); /* 白い帯の中では、フォーカス枠を帯用の濃い色にする */
   padding:10px var(--spacing-4);display:flex;align-items:center;gap:10px;font-size:var(--font-size-m);font-weight:var(--font-weight-medium)}
 .srvbar::before{content:"";width:12px;height:12px;flex:none;background:var(--color-band-mark);-webkit-mask:var(--star-mask) center/contain no-repeat;mask:var(--star-mask) center/contain no-repeat}
-.srvbar.srv-off::before{background:var(--color-danger)}
+.srvbar.srv-off::before{background:var(--color-band-danger)}
 main[inert],.fab[inert]{opacity:.55}
 /* 定時の通知が届いたか（設定） */
 .notify-log{margin-top:var(--spacing-2);font-size:var(--font-size-m);color:var(--color-text-secondary)}
