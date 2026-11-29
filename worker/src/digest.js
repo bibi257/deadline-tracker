@@ -12,6 +12,7 @@
 // 手で入れた値などオフセット付きの値も、feed・.ics と同じく通知から外さないため。
 import { addRep } from './recurrence.js';
 import { dateStr, diffDays, isObj, jpDay, jstDow, jstParts } from './time.js';
+import { APP_NAME } from './brand.js';
 
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/; // オフセットは -23:59〜+23:59
@@ -206,7 +207,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
 
   if (!main.length) {
     return {
-      content: `# 📋 締切トラッカー\n### ${todayJst}の連絡\n${pickSection}\n## ⏳ ${windowDays}日以内の締切\n-# 予定はありません\n${repSection}${laterSection}${linkSection}`,
+      content: `# 📋 ${APP_NAME}\n### ${todayJst}の連絡\n${pickSection}\n## ⏳ ${windowDays}日以内の締切\n-# 予定はありません\n${repSection}${laterSection}${linkSection}`,
       warnings,
     };
   }
@@ -253,7 +254,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
     }
   }
 
-  let content = `# 📋 締切トラッカー\n### ${todayJst}の連絡\n${pickSection}`;
+  let content = `# 📋 ${APP_NAME}\n### ${todayJst}の連絡\n${pickSection}`;
   if (stale > 0) {
     content += `\n## ⚠️ 長く残っています（${stale}件）\n${staleLines}`;
     if (stale > 3) content += `-# ほか ${stale - 3}件 · ${dueRange(staleHidden)}\n`;

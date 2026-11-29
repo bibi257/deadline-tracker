@@ -31,7 +31,7 @@ test('.ics（購読用・メモなし）が Python 版と1文字まで同じ。�
 test('.ics（購読用: subscribe）は、METHOD の直後にカレンダー名と更新間隔の3行だけが増える。指定しなければ今までと同じ', () => {
   const base = buildIcs(data, { now: MORNING, dayHour: 9, noMemo: true }).ics;
   const sub = buildIcs(data, { now: MORNING, dayHour: 9, noMemo: true, subscribe: true }).ics;
-  assert.deepEqual(SUBSCRIBE_HEADERS, ['X-WR-CALNAME:締切トラッカー', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H']);
+  assert.deepEqual(SUBSCRIBE_HEADERS, ['X-WR-CALNAME:期日帳', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H']);
   assert.equal(sub, base.replace('METHOD:PUBLISH\r\n', `METHOD:PUBLISH\r\n${SUBSCRIBE_HEADERS.join('\r\n')}\r\n`));
   assert.equal(base, read('expected/deadlines-nomemo.ics'), '指定しなければ Python 版と同じ');
   assert.equal(sub.split('\r\n').length - base.split('\r\n').length, 3);

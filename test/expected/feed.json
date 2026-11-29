@@ -1,5 +1,5 @@
 {
-  "description": "締切トラッカーの未完了の締切一覧（日付はJST）。due_date が今日のものが『今日が締切』、今日より前のものは期限切れ。start_date がある項目は期間つきの予定（start_date〜due_date）。",
+  "description": "期日帳の未完了の予定と締切の一覧（日付はJST）。due_date が今日のものが『今日が締切』、今日より前のものは期限切れ。start_date がある項目は期間つきの予定（start_date〜due_date）。",
   "timezone": "Asia/Tokyo",
   "generated_on": "2026-01-30",
   "range_end": "2026-02-13",

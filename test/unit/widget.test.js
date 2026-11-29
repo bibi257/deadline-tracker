@@ -71,11 +71,12 @@ const allDayLastSecond = (title, k) => {
 };
 
 /** ウィジェットを作り、組み立てられた ListWidget を返す */
-async function run({ family = 'medium', events = [], hasCalendar = true } = {}) {
+async function run({ family = 'medium', events = [], hasCalendar = true, calendars = ['期日帳'] } = {}) {
   let captured = null;
   Color.made = [];
   const globals = {
-    Calendar: { forEvents: async () => (hasCalendar ? [{ title: '締切トラッカー' }] : []) },
+    // 購読カレンダーの一覧（題名は calendars）。既定は新しい名前（期日帳）。hasCalendar: false ならカレンダーは1つもない
+    Calendar: { forEvents: async () => (hasCalendar ? calendars.map((title) => ({ title })) : []) },
     // 範囲の中に終わりがある予定だけを返す（実際の between と同じく、範囲で絞る）
     CalendarEvent: {
       between: async (start, end) => {
@@ -234,22 +235,22 @@ test('行の間隔：行と行の間は 2、ヘッダーの後は 3、最後は�
 
 test('見出し（中・大）：今日の日付と締切の件数。超過がなければ「・超過」は出さない', async () => {
   const w = await run({ events: [ev('a', 1), ev('b', 2)] });
-  assert.equal(texts(w)[0].text, `${md(0)}  締切  2件`);
+  assert.equal(texts(w)[0].text, `${md(0)}  予定  2件`);
   assert.ok(!texts(w)[0].text.includes('・超過'));
 });
 
 test('見出し（中）：超過がすべてでも「N件・超過N」の形（件数と超過が同じ数）', async () => {
   const events = [1, 2, 3].map((k) => ev(`o${k}`, -k));
   const w = await run({ family: 'medium', events });
-  assert.equal(texts(w)[0].text, `${md(0)}  締切  3件・超過3`);
+  assert.equal(texts(w)[0].text, `${md(0)}  予定  3件・超過3`);
 });
 
 test('見出し（大）：日付・締切の件数・超過（中と同じ形）', async () => {
   const events = [-2, -1, 1, 2, 3].map((k) => ev(`t${k}`, k));
   const w = await run({ family: 'large', events });
-  assert.equal(texts(w)[0].text, `${md(0)}  締切  5件・超過2`);
+  assert.equal(texts(w)[0].text, `${md(0)}  予定  5件・超過2`);
   const plain = await run({ family: 'large', events: [ev('a', 1)] });
-  assert.equal(texts(plain)[0].text, `${md(0)}  締切  1件`);
+  assert.equal(texts(plain)[0].text, `${md(0)}  予定  1件`);
 });
 
 test('見出し：1行に収める設定（lineLimit 1・縮小は 0.8 まで）', async () => {
@@ -261,7 +262,7 @@ test('見出し：1行に収める設定（lineLimit 1・縮小は 0.8 まで）
 test('見出し（中）：超過が2件あれば「・超過2」を付ける（件数は全体の9件）', async () => {
   const events = [-2, -1, 1, 2, 3, 4, 5, 6, 7].map((k) => ev(`t${k}`, k));
   const w = await run({ family: 'medium', events });
-  assert.equal(texts(w)[0].text, `${md(0)}  締切  9件・超過2`);
+  assert.equal(texts(w)[0].text, `${md(0)}  予定  9件・超過2`);
 });
 
 test('見出し（小）：今日の日付と件数。超過があれば「・超過N」を付ける', async () => {
@@ -276,8 +277,8 @@ test('見出し（小）：今日の日付と件数。超過があれば「・�
 test('空：締切がないときは案内の文字だけを出す（見出しは日付と 0件）', async () => {
   const w = await run({ events: [] });
   assert.equal(rows(w).length, 0);
-  assert.equal(texts(w)[0].text, `${md(0)}  締切  0件`);
-  assert.ok(texts(w).some((t) => t.text === '未完了の締切はありません'));
+  assert.equal(texts(w)[0].text, `${md(0)}  予定  0件`);
+  assert.ok(texts(w).some((t) => t.text === '未完了の予定はありません'));
 });
 
 test('締切の読み取り範囲：先 90 日まで（30日前からは変えない）', async () => {
@@ -294,7 +295,7 @@ test('30日先の締切は行に出て、件数（見出し）にも入る', asy
   const w = await run({ family: 'medium', events: [ev('遠い', 30)] });
   assert.equal(rows(w).length, 1);
   assert.equal(rows(w)[0].titleText, '遠い');
-  assert.equal(texts(w)[0].text, `${md(0)}  締切  1件`);
+  assert.equal(texts(w)[0].text, `${md(0)}  予定  1件`);
 });
 
 test('読み取りの先の境界：+89 日の締切は入り、+91 日の締切は入らない（範囲の終わりは +90 日）', async () => {
@@ -305,7 +306,7 @@ test('読み取りの先の境界：+89 日の締切は入り、+91 日の締切
   const { end } = lastRange;
   assert.ok(end.getTime() >= before + 90 * DAY && end.getTime() <= after + 90 * DAY, '範囲の終わりは今から 90 日後');
   assert.deepEqual(rows(w).map((r) => r.titleText), ['入る'], '+89 日は行に出て、+91 日は出ない');
-  assert.equal(texts(w)[0].text, `${md(0)}  締切  1件`, '件数（見出し）にも +91 日は入らない');
+  assert.equal(texts(w)[0].text, `${md(0)}  予定  1件`, '件数（見出し）にも +91 日は入らない');
 });
 
 test('超えた件数の範囲：隠れた 20 日先の締切も範囲の終わりに入る', async () => {
@@ -404,7 +405,24 @@ test('ダーク対応：背景と文字の色は Color.dynamic（明るい時・
   assert.equal(rows(w)[0].labelObj.textColor, Color.made.find((c) => c.dark === '#F0A050'));
 });
 
-test('カレンダーがないときは購読の案内を出す', async () => {
+test('カレンダーがないときは購読の案内を出す（新しい名前で書く）', async () => {
   const w = await run({ hasCalendar: false });
-  assert.equal(texts(w)[0].text, 'カレンダー『締切トラッカー』を購読してください');
+  assert.equal(texts(w)[0].text, 'カレンダー『期日帳』を購読してください');
+  const w2 = await run({ calendars: ['期日帳'], events: [] });
+  assert.ok(texts(w2).some((t) => t.text === '未完了の予定はありません'), '空の案内も「予定」で出す');
+});
+
+test('カレンダーの名前: 新しい名前「期日帳」の購読を見つける', async () => {
+  const w = await run({ calendars: ['期日帳'], events: [ev('新しい名前の予定', 1)] });
+  assert.equal(rows(w)[0].titleText, '17:00 新しい名前の予定');
+});
+
+test('カレンダーの名前: 古い名前「締切トラッカー」の購読も見つける（名前を直す前の購読）', async () => {
+  const w = await run({ calendars: ['締切トラッカー'], events: [ev('古い名前の締切', 1)] });
+  assert.equal(rows(w)[0].titleText, '17:00 古い名前の締切');
+});
+
+test('カレンダーの名前: 無関係なカレンダーしかなければ、新しい名前で購読の案内を出す', async () => {
+  const w = await run({ calendars: ['仕事', '家族'], events: [ev('予定', 1)] });
+  assert.equal(texts(w)[0].text, 'カレンダー『期日帳』を購読してください');
 });

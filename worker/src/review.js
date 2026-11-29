@@ -292,7 +292,7 @@ export function buildWeekly(data, { now, appUrl = '' }) {
     }
     if (dayLines) byDay += `**${p.mo}/${p.d}（${DOW[jstDow(sec * 1000)]}）**\n${dayLines}\n`;
   }
-  if (!byDay) byDay = '来週の締切はまだ登録されていません。\n';
+  if (!byDay) byDay = '来週の予定はまだ登録されていません。\n';
 
   const doneCount = all.filter((it) => truthy(it.done) && truthy(it.doneAt)
     && (typeof it.doneAt === 'string' && parsable(it.doneAt) ? ep(it.doneAt) : 0) > nowS - 7 * DAY_S).length;

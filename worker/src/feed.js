@@ -6,6 +6,7 @@
 //     自動完了でない回が締切を過ぎたまま残っていれば、その回も1件として出す
 import { addRep } from './recurrence.js';
 import { addDaysStr, cmpStr, dateStr, isObj, parseDt, timeStr } from './time.js';
+import { APP_NAME } from './brand.js';
 
 const REP_LABEL = { weekly: '毎週', biweekly: '隔週', monthly: '毎月', yearly: '毎年' };
 
@@ -95,7 +96,7 @@ export function buildFeed(data, { now, days = 14 }) {
     cmpStr(a.due_date, b.due_date) || cmpStr(a.due_time ?? '99:99', b.due_time ?? '99:99') || cmpStr(a.title, b.title));
   return {
     feed: {
-      description: '締切トラッカーの未完了の締切一覧（日付はJST）。'
+      description: `${APP_NAME}の未完了の予定と締切の一覧（日付はJST）。`
         + 'due_date が今日のものが『今日が締切』、今日より前のものは期限切れ。'
         + 'start_date がある項目は期間つきの予定（start_date〜due_date）。',
       timezone: 'Asia/Tokyo',

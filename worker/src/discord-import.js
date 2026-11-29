@@ -13,6 +13,7 @@ import { postDiscord } from './digest.js';
 import { readConfig } from './jobs.js';
 import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
 import { dateStr, jstDow, timeStr } from './time.js';
+import { APP_NAME } from './brand.js';
 
 export const DISCORD_IMPORT_SCHEMA = [
   // 受付番号ごとに、渡したメッセージ（ID と元メッセージID）と、取り込みが成功したら進める続きの位置を持つ
@@ -271,7 +272,7 @@ export function buildReview(res, { date, added, skipped, count }) {
   if (sm.highlights.length) lines.push('**要点**', ...bullet(sm.highlights));
   if (sm.action_needed.length) lines.push('**返信・対応が必要**', ...bullet(sm.action_needed.map((a) => a.text)));
   if (sm.info_only.length) lines.push('**情報のみ**', ...bullet(sm.info_only));
-  lines.push(`締切トラッカーに **${added}件** 追加しました（未確認）${skipped ? `。取り込み済みの ${skipped}件は追加していません` : ''}`);
+  lines.push(`${APP_NAME}に **${added}件** 追加しました（未確認）${skipped ? `。取り込み済みの ${skipped}件は追加していません` : ''}`);
   return lines.join('\n');
 }
 

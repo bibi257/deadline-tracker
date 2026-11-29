@@ -133,7 +133,7 @@ test('GET /api/digest: 認証が要る。文面と設定の有無だけを返し
   const r = await call('GET', '/api/digest');
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.config, { webhook: 'ok', appUrl: true });
-  assert.match(r.body.chunks[0], /^# 📋 締切トラッカー/);
+  assert.match(r.body.chunks[0], /^# 📋 期日帳/);
   assert.deepEqual(r.body.warnings, []);
   // Webhook の URL とトークンは返さない
   assert.doesNotMatch(JSON.stringify(r.body), /SECRET-TOKEN|webhooks|123456\//);
@@ -229,8 +229,8 @@ const subjectOf = (raw) => [...raw.match(/Subject: ([\s\S]*?)\r\nDate/)[1].match
 
 test('夜の Cron（20:23）は翌日分、朝の Cron（5:23）は当日分のメールを、自分宛てに送る', async () => {
   for (const [cron, at, subject, date] of [
-    [CRON_MAIL_EVENING, '2026-01-29 20:23', '【締切トラッカー】1/30（金）の締切', '2026-01-30'],
-    [CRON_MAIL_MORNING, '2026-01-30 05:23', '【締切トラッカー】1/30（金）の締切', '2026-01-30'],
+    [CRON_MAIL_EVENING, '2026-01-29 20:23', '【期日帳】1/30（金）の予定と締切', '2026-01-30'],
+    [CRON_MAIL_MORNING, '2026-01-30 05:23', '【期日帳】1/30（金）の予定と締切', '2026-01-30'],
   ]) {
     const net = fakeNet();
     const { env } = await setup({ ...GOOGLE, FETCH: net.fetchFn });
@@ -278,9 +278,9 @@ test('GET /api/mail: 認証が要る。件名・本文・設定の有無だけ�
   assert.equal((await call('GET', '/api/mail', null)).status, 401);
   const r = await call('GET', '/api/mail?target=tomorrow');
   assert.equal(r.status, 200);
-  assert.equal(r.body.subject, '【締切トラッカー】1/31（土）の締切');
+  assert.equal(r.body.subject, '【期日帳】1/31（土）の予定と締切');
   assert.equal(r.body.target, '2026-01-31');
-  assert.match(r.body.body, /^1\/31（土）の締切/);
+  assert.match(r.body.body, /^1\/31（土）の予定と締切（期日帳より自動送信）/);
   assert.deepEqual(r.body.config, { google: 'ok' });
   assert.doesNotMatch(JSON.stringify(r.body), /REFRESH-TOKEN|CLIENT-SECRET|cid-123|me@example\.com/);
   assert.equal((await call('GET', '/api/mail?target=bad')).status, 400);
@@ -293,7 +293,7 @@ test('POST /api/mail: 今すぐ送る。未設定は 400、Google の失敗は 5
   const ok = await setup({ ...GOOGLE, FETCH: net.fetchFn });
   const r = await ok.call('POST', '/api/mail?target=today');
   assert.equal(r.status, 200);
-  assert.equal(r.body.subject, '【締切トラッカー】1/30（金）の締切');
+  assert.equal(r.body.subject, '【期日帳】1/30（金）の予定と締切');
   assert.equal(net.calls.filter((c) => c.kind === 'send').length, 1);
   assert.equal((await (await setup({})).call('POST', '/api/mail')).status, 400);
   const bad = await setup({ ...GOOGLE, FETCH: fakeNet({ token: [{ status: 400, body: { error: 'invalid_grant' } }] }).fetchFn });
@@ -354,7 +354,7 @@ test('朝の Cron（5:23）: メールのあとに世代バックアップの間
   const { env } = await setup({ ...GOOGLE, FETCH: net.fetchFn });
   await env.DB.prepare('INSERT INTO limits (k, n, until) VALUES (?, 1, ?)').bind('auth:old', 1).run();
   const out = await runScheduled(CRON_MAIL_MORNING, env, parseNow('2026-01-30 05:23') / 1000);
-  assert.equal(out.mail.subject, '【締切トラッカー】1/30（金）の締切');
+  assert.equal(out.mail.subject, '【期日帳】1/30（金）の予定と締切');
   assert.ok(out.maintenance);
   assert.equal(await env.DB.prepare("SELECT COUNT(*) AS n FROM limits WHERE k = 'auth:old'").first('n'), 0, '期限切れの記録が消える');
 });
@@ -397,7 +397,7 @@ test('GET/POST /api/digest?kind=: 夜の再通知・週次レビューの文面�
   assert.match(ev.body.chunks[0], /# 🌙 まだ終わっていません/);
   const wk = await t.call('GET', '/api/digest?kind=weekly');
   assert.equal(wk.body.chunks.length, 2);
-  assert.match((await t.call('GET', '/api/digest')).body.chunks[0], /# 📋 締切トラッカー/, '既定は朝の一覧');
+  assert.match((await t.call('GET', '/api/digest')).body.chunks[0], /# 📋 期日帳/, '既定は朝の一覧');
   assert.equal((await t.call('GET', '/api/digest?kind=other')).status, 400);
   assert.equal((await t.call('GET', '/api/digest?kind=evening', null)).status, 401);
   const sent = await t.call('POST', '/api/digest?kind=weekly');
