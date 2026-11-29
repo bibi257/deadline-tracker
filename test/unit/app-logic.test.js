@@ -787,13 +787,39 @@ test('通知の文言（開始のある予定）: 「締切」を「予定」と
   assert.equal(app.reminderLabel(1, null, true), '明日の予定', '繰り返しは相対の文言だけ');
   assert.equal(app.reminderLabel(3, due), '2/3（火）が締切・あと3日', '開始のない締切は今のまま');
 
-  // 同じ予定を両方の実装で書き出し、通知の行（DESCRIPTION）が1文字まで同じ。文面も確かめる
-  const item = { id: 's1', title: '合宿', start: iso(2026, 2, 1, 9, 0), due: iso(2026, 2, 3, 17, 0), cat: '仕事' };
+  // 同じ日の時間帯の予定（開始日＝締切日）。同じ予定を両方の実装で書き出し、通知の行（DESCRIPTION）が1文字まで同じ。文面も確かめる
+  const item = { id: 's1', title: '面談', start: iso(2026, 2, 3, 9, 0), due: iso(2026, 2, 3, 17, 0), cat: '仕事' };
   const fromApp = app.buildICS([item]);
   const { ics: fromWorker } = buildIcs({ items: [item], catReminders: CAT_REMINDERS }, { now: parseNow('2026-01-30 12:00'), dayHour: 9 });
   assert.equal(fromApp, fromWorker);
-  assert.ok(fromWorker.includes('DESCRIPTION:合宿：2/3（火）の予定・あと3日\r\n'), '3日前');
-  assert.ok(fromWorker.includes('DESCRIPTION:合宿：今日 2/3（火）の予定\r\n'), '当日');
+  assert.ok(fromWorker.includes('DESCRIPTION:面談：2/3（火）の予定・あと3日\r\n'), '3日前');
+  assert.ok(fromWorker.includes('DESCRIPTION:面談：今日 2/3（火）の予定\r\n'), '当日');
+});
+
+test('通知の文言（期間の予定）: 開始日と締切日が違うと「まで」の形。日付つきの3形と、繰り返しの相対形。アプリと Worker の .ics が同じになる', () => {
+  const { app } = load('2026-01-30 12:00', { catReminders: CAT_REMINDERS });
+  const due = new Date(2026, 1, 3, 23, 59); // 2/3（火）
+  assert.equal(app.reminderLabel(7, due, true, true), '2/3（火）まで・あと1週間');
+  assert.equal(app.reminderLabel(3, due, true, true), '2/3（火）まで・あと3日');
+  assert.equal(app.reminderLabel(1, due, true, true), '明日 2/3（火）まで');
+  assert.equal(app.reminderLabel(0, due, true, true), '今日 2/3（火）まで');
+  assert.equal(app.reminderLabel(7, null, true, true), 'あと1週間', '繰り返しは相対の文言だけ');
+  assert.equal(app.reminderLabel(3, null, true, true), 'あと3日');
+  assert.equal(app.reminderLabel(1, null, true, true), '明日まで', '繰り返しの前日');
+  assert.equal(app.reminderLabel(0, null, true, true), '今日まで', '繰り返しの当日');
+
+  // 期間の単発（1/30〜2/3）と、期間の繰り返し（2/1〜2/3 の週次）を、両方の実装で書き出す
+  const once = { id: 's2', title: '期末考査', start: iso(2026, 1, 30, 0, 0), due: iso(2026, 2, 3, 23, 59), cat: '課題' };
+  const rep = { id: 's3', title: '期間の定例', rep: 'weekly', start: iso(2026, 2, 1, 9, 0), due: iso(2026, 2, 3, 17, 0), cat: '課題' };
+  const fromApp = app.buildICS([once, rep]);
+  const { ics: fromWorker } = buildIcs({ items: [once, rep], catReminders: CAT_REMINDERS }, { now: parseNow('2026-01-30 12:00'), dayHour: 9 });
+  assert.equal(fromApp, fromWorker);
+  assert.ok(fromWorker.includes('DESCRIPTION:期末考査：2/3（火）まで・あと3日\r\n'), '3日前');
+  assert.ok(fromWorker.includes('DESCRIPTION:期末考査：明日 2/3（火）まで\r\n'), '前日');
+  assert.ok(fromWorker.includes('DESCRIPTION:期末考査：今日 2/3（火）まで\r\n'), '当日');
+  assert.ok(fromWorker.includes('DESCRIPTION:期間の定例：あと3日\r\n'), '繰り返しの3日前は相対形のまま');
+  assert.ok(fromWorker.includes('DESCRIPTION:期間の定例：明日まで\r\n'), '繰り返しの前日');
+  assert.ok(fromWorker.includes('DESCRIPTION:期間の定例：今日まで\r\n'), '繰り返しの当日');
 });
 
 test('通知の文言（繰り返しで開始のある予定）: 相対の文言で、アプリと Worker の .ics が同じになる', () => {

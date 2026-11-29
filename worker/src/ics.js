@@ -62,14 +62,21 @@ export function cleanReminders(v) {
 /**
  * 通知の文言。dueMs（締切のミリ秒）を渡すと、締切の日付（JST）を付ける。繰り返しの予定は回ごとに日付が変わるので、渡さない（相対の文言だけ）。
  * hasStart は開始のある予定（時間帯・期間）のとき true。その場合は「締切」を「予定」と言う（開始のない締切は今のまま）。
+ * span は期間の予定（開始日と締切日が違う日）のとき true。その場合は「まで」の形で言う。
  * 例：「小テスト：2/3（火）が締切・あと1週間」「レポート：明日 2/3（火）が締切」「提出：今日 2/3（火）が締切」
- *     「合宿：2/3（火）の予定・あと1週間」「合宿：明日 2/3（火）の予定」
+ *     「合宿：2/3（火）の予定・あと1週間」「合宿：明日 2/3（火）の予定」（同じ日の時間帯）
+ *     「期末考査：2/3（火）まで・あと1週間」「期末考査：明日 2/3（火）まで」（期間）
  * 文面は app-ics.js の reminderLabel と同じにする（test/unit/app-logic.test.js が両方を比べる）。
  */
-function reminderLabel(n, dueMs = null, hasStart = false) {
-  const rel = n === 0 ? (hasStart ? '今日の予定' : '今日が締切') : n === 1 ? (hasStart ? '明日の予定' : '明日が締切') : n % 7 === 0 ? `あと${n / 7}週間` : `あと${n}日`;
+function reminderLabel(n, dueMs = null, hasStart = false, span = false) {
+  const rel = n === 0 ? (span ? '今日まで' : hasStart ? '今日の予定' : '今日が締切') : n === 1 ? (span ? '明日まで' : hasStart ? '明日の予定' : '明日が締切') : n % 7 === 0 ? `あと${n / 7}週間` : `あと${n}日`;
   if (dueMs === null) return rel;
   const date = jpDay(dueMs);
+  if (span) {
+    if (n === 0) return `今日 ${date}まで`;
+    if (n === 1) return `明日 ${date}まで`;
+    return `${date}まで・${rel}`;
+  }
   if (n === 0) return hasStart ? `今日 ${date}の予定` : `今日 ${date}が締切`;
   if (n === 1) return hasStart ? `明日 ${date}の予定` : `明日 ${date}が締切`;
   return hasStart ? `${date}の予定・${rel}` : `${date}が締切・${rel}`;
@@ -116,6 +123,7 @@ function vevent(it, dayHour, reminders, { now, noMemo }) {
   const begin = start ?? due - 30 * 60 * 1000;
   const end = due;
   const hasStart = start !== null; // 通知の文言を「予定」にするか（開始のない締切は「締切」）
+  const span = hasStart && dateStr(start) !== dateStr(due); // 期間の予定（開始日と締切日が違う日）
 
   const lines = ['BEGIN:VEVENT', `UID:${uidOf(it.id)}`, `DTSTAMP:${icsUtc(now)}`,
     `SEQUENCE:${Number.isFinite(it.seq) ? Math.trunc(it.seq) : 0}`];
@@ -174,20 +182,20 @@ function vevent(it, dayHour, reminders, { now, noMemo }) {
     }
     for (const n of days) {
       if (n > 0) {
-        lines.push(...alarmRel(n * 24 * 60 + gap, `${title}：${reminderLabel(n, null, hasStart)}`, true));
+        lines.push(...alarmRel(n * 24 * 60 + gap, `${title}：${reminderLabel(n, null, hasStart, span)}`, true));
         continue;
       }
       const mins = (dueJ.h - dayHour) * 60 + dueJ.mi;
-      if (mins > 0) lines.push(...alarmRel(mins + gap, `${title}：${reminderLabel(0, null, hasStart)}`, true));
+      if (mins > 0) lines.push(...alarmRel(mins + gap, `${title}：${reminderLabel(0, null, hasStart, span)}`, true));
     }
   } else {
     for (const n of days) {
       if (n > 0) {
-        lines.push(...alarmAbs(due - n * DAY, `${title}：${reminderLabel(n, due, hasStart)}`));
+        lines.push(...alarmAbs(due - n * DAY, `${title}：${reminderLabel(n, due, hasStart, span)}`));
         continue;
       }
       const dayOf = fromJst(dueJ.y, dueJ.mo, dueJ.d, dayHour, 0, 0, 0);
-      if (dayOf < due) lines.push(...alarmAbs(dayOf, `${title}：${reminderLabel(0, due, hasStart)}`));
+      if (dayOf < due) lines.push(...alarmAbs(dayOf, `${title}：${reminderLabel(0, due, hasStart, span)}`));
     }
   }
   lines.push('END:VEVENT');
