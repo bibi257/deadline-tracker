@@ -9,9 +9,15 @@ dlg.addEventListener("close",function(){
   // (保存成功時は既にnullにしている。ここで消えるのは「修復せず閉じた」場合のみ)
   fixingQuarantineId=null;
   fromQuick=false;
+  occMove=null;
   setTimeout(runDeferredRefresh,0); // 開いている間に保留した、保存先の取り込みを行う
 });
+/* 「この回だけ別の日へ」で開いている登録が、どの回から移すものか（{id, key}）。無いときは null */
+var occMove=null;
 function openDialog(item){
+  occMove=null;
+  document.getElementById("moveOccNote").hidden=true;
+  document.getElementById("fRep").disabled=false; // 「この回だけ別の日へ」で固定した繰り返しの欄を、ふつうに戻す
   editingId=item?item.id:null;
   // AI が足した未確認の項目は、どこから開いても確認として開く（カードの「確認する」・日表示など。保存すると未確認の印を消す）
   confirmingAi=!!(item && item.unverified);
@@ -88,6 +94,38 @@ function openDialog(item){
   document.getElementById("dlgMore").open=false; // 前回の開閉を引き継がない。設定済みのものがあれば、下の syncDialogRows が開く
   syncDialogRows();
   dlg.showModal();
+}
+/* 繰り返しの1回だけ別の日へ（v5.3）：その回の内容（題名・カテゴリ・メモ・場所・色・時刻・終了）を写した「新しい予定」を、登録画面で開く。
+   日付はその回の日付（変えてよい）、繰り返しは「なし」。保存したとき、その回を休みにする（submit の処理）。
+   src は本体でも表示用の複製でもよい（どちらも、id と締切がその回を指す） */
+function openOccurrenceMove(src){
+  var key=toLocalISO(parseItemDate(src)), d0=parseItemDate(src), s0=src.start?new Date(src.start):null;
+  var tb=isTimeBlock(src), span=!!s0 && !tb; // 同じ日の時間帯（開始〜終了）と、日をまたぐ期間（開始の日〜締切の日）
+  function hm(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
+  openDialog(null);
+  occMove={id:src.id, key:key};
+  document.getElementById("fTitle").value=src.title;
+  document.getElementById("fPlace").value=src.place||"";
+  document.getElementById("fMemo").value=src.memo||"";
+  document.getElementById("fCat").value=src.cat||db.categories[0];
+  document.getElementById("fDate").value=key;
+  document.getElementById("fAllDay").checked=!!src.allDay;
+  document.getElementById("fTime").value=hm(tb?s0:d0);
+  document.getElementById("fEndTime").value=tb?hm(d0):"";
+  document.getElementById("fSpan").checked=span;
+  if(span){
+    document.getElementById("fStart").value=shiftDateKey(key, -daysBetween(s0, d0));
+    document.getElementById("fStartTime").value=hm(s0);
+  }
+  document.getElementById("fAutoComplete").checked=!!src.autoComplete; // 自動完了は、移した先でも同じに（終わった時刻のあとに超過にしない）
+  document.getElementById("fRep").value="none"; // 新しい予定は繰り返さない（元の繰り返しの回だけを休みにする）
+  document.getElementById("fRep").disabled=true; // 繰り返しを選ぶと、元の回の休みと食い違うので選べなくする
+  refreshDlgColor(normHex(src.color)||null);
+  document.getElementById("tplRow").hidden=true; // テンプレートで上書きすると、その回の内容が消えるので出さない
+  var note=document.getElementById("moveOccNote");
+  note.textContent=keyMD(key)+" の回を休みにして、この予定を作ります";
+  note.hidden=false;
+  syncDialogRows();
 }
 var dlgColor=null, dlgColorPicker=null;
 /* テンプレート・自然文入力・修復などでカテゴリ欄を書き換えたあと、色の表示を合わせる */
@@ -169,7 +207,8 @@ function updateOverlapNote(){
   var end=bd.due;
   var start=bd.start||new Date(end.getTime()-EVENT_MINUTES*60000); // 開始がなければ「締切の30分前〜締切」
   if(isNaN(end.getTime()) || isNaN(start.getTime()) || start>=end) return;
-  var hits=findOverlaps({start:start,end:end}, dv, editingId);
+  // 「この回だけ別の日へ」で移す前の元の回は、移したあと休みになるので重なりの相手にしない
+  var hits=findOverlaps({start:start,end:end}, dv, editingId || (occMove && occMove.id));
   if(!hits.length) return;
   var names=hits.slice(0,3).map(function(i){
     var r=timeRangeOf(i);
@@ -288,11 +327,16 @@ dlgForm.addEventListener("submit",function(e){
     if(autoComplete) it.autoComplete=true;
     if(calHide) it.calHide=true;
     if(dlgColor) it.color=dlgColor;
+    // 「この回だけ別の日へ」なら、元の回を休みにして、移した先の予定に元の id と回の日付を残す（元の繰り返しが無ければ何もしない）
+    var mv=moveOccurrenceInto(it, occMove); occMove=null;
     db.items.push(it);
     justAddedId=it.id;
     playSfx(techoStyle()?"pencil":"add"); // 手帳風：鉛筆で書く「カリカリ」
-    if(motionOn() && !techoStyle()) playQuestAccept(it);
-    else toast(rep==="none"?"登録しました":"登録しました。繰り返しの回もカレンダーに出ます");
+    // 回を休みにしたときは、クエストの帯では伝わらないので、トーストで知らせる（帯は出さない）
+    var msg=rep==="none"?"登録しました":"登録しました。繰り返しの回もカレンダーに出ます";
+    if(mv) msg="登録しました（"+keyMD(mv.key)+" の回は休みにしました"+(mv.ended?"。これが最終回だったので、元の繰り返しは完了になりました":"")+"）";
+    if(motionOn() && !techoStyle() && !mv) playQuestAccept(it);
+    else toast(msg);
     // 隔離項目の修復中だった場合は、保存できたので隔離から取り除く
     if(fixingQuarantineId!==null){
       var fq=fixingQuarantineId;

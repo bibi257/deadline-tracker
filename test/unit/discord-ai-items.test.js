@@ -47,7 +47,8 @@ test('dcDropAdd・dcDropUndo: 上限のときに足すと一番古い記録を�
 
 function appWith(items, dcDropped = []) {
   const toasts = [];
-  const ctx = loadAppFunctions(['undoDcDropWithTrash', 'deleteItem', 'undoDelete', 'restoreFromTrash', 'purgeTrashItem'], {
+  const ctx = loadAppFunctions(['undoDcDropWithTrash', 'deleteItem', 'undoDelete', 'restoreFromTrash', 'purgeTrashItem',
+    'unskipMovedFrom', 'occurrenceShownAgain', 'rewindToOccurrence', 'skipOccurrenceQuiet', 'unskipOccurrenceQuiet', 'keyMD'], {
     db: { items, trash: [], wcExcluded: [], dcDropped },
     WC: { wcExcludeForDelete: (ex) => ({ excluded: ex, addedDue: null, prev: null }), wcRestoreAfterDelete: (ex) => ex },
     save() {}, render() {}, playSfx() {}, techoStyle: () => false, scheduleAutoSync() {},

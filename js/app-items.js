@@ -82,6 +82,8 @@ function deleteItem(it){
   if(idx<0) return;
   lastDeleted={item:db.items[idx], index:idx};
   db.items.splice(idx,1);
+  // 「この回だけ別の日へ」で移した予定なら、元の繰り返しの回の休みを戻す（取り消しで、また休みにする）
+  lastDeleted.restoredOcc=unskipMovedFrom(lastDeleted.item);
   var trashId="tr"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   var wcDelete=WC.wcExcludeForDelete(db.wcExcluded,lastDeleted.item,toLocalISO(new Date()));
   db.wcExcluded=wcDelete.excluded;
@@ -91,11 +93,14 @@ function deleteItem(it){
   var dcDrop=dcDropAdd(db.dcDropped,lastDeleted.item);
   db.dcDropped=dcDrop.list;
   // 取り消すための情報（足したか・捨てた記録）は、ゴミ箱の項目だけに持たせる（別の項目から引き継ぐときも、そこを書き換える）
-  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted.length?dcDrop.evicted:undefined});
+  // 「この回だけ別の日へ」で戻した元の回（restoredOcc）も残す。復元のときは、実際に戻したものだけをまた休みにする
+  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted.length?dcDrop.evicted:undefined, restoredOcc:lastDeleted.restoredOcc||undefined});
   if(db.trash.length>30) db.trash.shift(); // 上限を超えたら最も古いものから消える
   save(); render();
   playSfx(techoStyle()?"crumple":"remove"); // 手帳風：紙を丸める「くしゃっ」
-  toast("「"+it.title+"」を削除しました", "元に戻す", undoDelete);
+  // 回を戻せても、巻き戻しきれず画面に出ない回（途中の回が完了で進んでいた等）なら、「回を戻しました」とは言わない
+  var shown=lastDeleted.restoredOcc && occurrenceShownAgain(lastDeleted.restoredOcc);
+  toast("「"+it.title+"」を削除しました"+(shown?"（"+keyMD(lastDeleted.restoredOcc.key)+" の回を戻しました）":""), "元に戻す", undoDelete);
   scheduleAutoSync();
 }
 function undoDelete(){
@@ -109,10 +114,11 @@ function undoDelete(){
     if(db.trash[i].item.id===lastDeleted.item.id){ dcRec={added:db.trash[i].dcDropAdded, evicted:db.trash[i].dcDropEvicted}; db.trash.splice(i,1); break; }
   }
   undoDcDropWithTrash(lastDeleted.item,dcRec);
-  var restored=lastDeleted.item.title;
+  var restored=lastDeleted.item.title, occ=lastDeleted.restoredOcc;
+  if(occ) skipOccurrenceQuiet(occ.id, occ.key); // 削除で戻した回の休みを、また付ける
   lastDeleted=null;
   save(); render();
-  toast("「"+restored+"」を元に戻しました");
+  toast("「"+restored+"」を元に戻しました"+(occ?"（"+keyMD(occ.key)+" の回は休みに戻しました）":""));
   scheduleAutoSync();
 }
 /* 期限を過ぎた締切を「明日の同じ時刻」へ延ばす。期間つきは開始日も同じだけずらす */
@@ -146,7 +152,7 @@ function moveToDay(id, dateKey){
   if(!it){ render(); return; }
   if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey||"")) return;
   var yr=+dateKey.slice(0,4); if(yr<2000 || yr>2100) return; // 日付の欄を打っている途中の値（年の打ちかけ）で、遠い過去・未来へ飛ばさない
-  if(isRepeating(it) || it.isExpanded){ toast("定期予定は編集から日付を変えてください"); return; }
+  if(isRepeating(it) || it.isExpanded){ toast("定期予定の回は「この回だけ別の日へ」から移せます"); return; }
   if(it.done){ toast("完了した予定は移せません"); return; }
   if(toLocalISO(parseItemDate(it))===dateKey) return; // 同じ日へ落としたときは何もしない
   var before={due:it.due, start:it.start, pick:it.pick};
@@ -184,12 +190,15 @@ function restoreFromTrash(trashId){
     return;
   }
   db.items.push(entry.item);
+  // 削除のときに元の回の休みを戻していたら（restoredOcc）、その回をまた休みにする
+  var occ=entry.restoredOcc;
+  if(occ) skipOccurrenceQuiet(occ.id, occ.key);
   db.wcExcluded=WC.wcRestoreAfterDelete(db.wcExcluded,entry.item,entry.wcExclusionAddedDue,entry.wcExclusionPrev);
   db.trash.splice(idx,1);
   undoDcDropWithTrash(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
   save(); render();
   if(techoStyle()) playSfx("unfold"); // 手帳風：紙を広げる「かさっ」
-  toast("「"+entry.item.title+"」を元に戻しました");
+  toast("「"+entry.item.title+"」を元に戻しました"+(occ?"（"+keyMD(occ.key)+" の回は休みに戻しました）":""));
   scheduleAutoSync();
 }
 function purgeTrashItem(trashId){
@@ -389,13 +398,14 @@ main.addEventListener("animationend", function(e){
 
 
 
-/* 繰り返しのうち、指定日の回だけを取りやめる。
-   取りやめたのが「次の回」そのものなら、締切を次の回へ進める
-   （進めないと、取りやめたはずの回が一覧で締切として残り、過ぎると超過になるため） */
-function skipOccurrence(id, dateKey){
+/* 繰り返しのうち、指定日の回だけを取りやめる（データだけ。音・トーストと保存・描き直しは呼び手が行う）。
+   取りやめたのが「次の回」そのものなら、締切を次の回へ進める（進めないと、取りやめたはずの回が一覧で締切として残り、過ぎると超過になるため）。
+   最終回だったときは完了にして true を返す */
+function skipOccurrenceQuiet(id, dateKey){
   var ended=false;
   db.items.forEach(function(i){
-    if(i.id!==id) return;
+    // 繰り返しでない予定（元の回が「なし」になったあとの復元など）には、回の休みを付けない。次の回を求めても同じ日が返り、休みから抜けられず止まるため
+    if(i.id!==id || !isRepeating(i)) return;
     if((i.skip||[]).indexOf(dateKey)<0) i.skip=(i.skip||[]).concat([dateKey]);
     if(toLocalISO(parseItemDate(i))===dateKey){
       delete i.pick;
@@ -403,20 +413,85 @@ function skipOccurrence(id, dateKey){
     }
     i.seq=(i.seq||0)+1;
   });
+  return ended;
+}
+function skipOccurrence(id, dateKey){
+  var ended=skipOccurrenceQuiet(id, dateKey);
   save(); render();
   if(techoStyle()) playSfx("pita");
   toast(ended?dateKey+" の回を取りやめました（これが最終回でした）":dateKey+" の回を取りやめました");
   scheduleAutoSync();
 }
-/* 取りやめを元に戻す */
-function unskipOccurrence(id, dateKey){
+/* 取りやめを元に戻す（データだけ。音・トーストと保存・描き直しは呼び手が行う）。
+   取りやめた回が「次の回」だったために締切が先へ進んでいたら、その回へ締切を戻す（進んだままだと、戻した回が一覧に出ないため） */
+function unskipOccurrenceQuiet(id, dateKey){
   db.items.forEach(function(i){
     if(i.id!==id) return;
+    rewindToOccurrence(i, dateKey); // 休みを外す前に呼ぶ（key が休みに入っているかを見るため）
     i.skip=(i.skip||[]).filter(function(x){ return x!==dateKey; });
     i.seq=(i.seq||0)+1;
   });
+}
+/* 締切を、取りやめた回 key まで戻す（取りやめで進んだ分だけ。戻したら true）。休みに入っていない回（完了などで進んだ）は戻さない。
+   戻すのは次の条件をすべて満たすときだけ：key が休みに入っている／未完了／締切が key より後／key が今日以降（古い休みを戻して急に超過にしない）／
+   key から締切までの途中の回がすべて休みに入っている（進んだのは休みのせいで、完了のせいではない）。
+   repCount を使っていた予定は、戻した回数ぶん残り回数を増やす */
+function rewindToOccurrence(i, key){
+  if(!isRepeating(i) || i.done) return false;
+  if((i.skip||[]).indexOf(key)<0) return false;
+  if(key < toLocalISO(new Date())) return false;
+  var due=parseItemDate(i);
+  if(!(toLocalISO(due)>key)) return false;
+  var skip=i.skip, anchor=anchorDayOf(i), d=due, steps=0;
+  do{
+    d=prevOccurrence(d, i.rep, anchor); steps++;
+    var k=toLocalISO(d);
+    if(k===key) break;
+    if(k<key || skip.indexOf(k)<0 || steps>5000) return false; // 途中に休みでない回がある（完了で進んだ）か、key と噛み合わない（5000 回で打ち切る）
+  } while(true);
+  var span=i.start?(due-new Date(i.start)):0;
+  i.due=d.toISOString();
+  if(i.start) i.start=new Date(d.getTime()-span).toISOString();
+  if(i.repCount) i.repCount+=steps;
+  return true;
+}
+function unskipOccurrence(id, dateKey){
+  unskipOccurrenceQuiet(id, dateKey);
   save(); render();
   toast(dateKey+" の回を戻しました");
   scheduleAutoSync();
+}
+/* 「この回だけ別の日へ」で新しく作る予定 it に、元の回（mv = {id, key}）を付けて、その回を休みにする。
+   元の繰り返しが無い・mv が無いときは何もしない */
+function moveOccurrenceInto(it, mv){
+  if(!mv || !db.items.some(function(x){ return x.id===mv.id && isRepeating(x); })) return null;
+  it.fromRep=mv.id; it.fromRepKey=mv.key;
+  return {key:mv.key, ended:skipOccurrenceQuiet(mv.id, mv.key)}; // ended は、元の繰り返しが最終回で完了になったか
+}
+/* "YYYY-MM-DD" を「M/D」にする（トーストの表示用） */
+function keyMD(key){ return (+key.slice(5,7))+"/"+(+key.slice(8,10)); }
+/* 「この回だけ別の日へ」で移した予定（fromRep・fromRepKey）の元の回を、まだ取りやめていれば戻す。
+   未完了の予定だけ対象（完了した予定を消しても、元の回の休みは戻さない）。
+   最終回を移したときは元の予定が完了になっている（締切はその回のまま、skip に key がある）。
+   この形のときだけ、key が今日以降なら完了を外して未完了に戻す。
+   最終回を手で完了にしたときは doneLog が付く（移した回の休みで完了になったときは付かない）ので、同じ形でも戻さない。
+   戻したら {id, key}（取り消し・ゴミ箱からの復元で付け直すため）、戻さなければ null */
+function unskipMovedFrom(item){
+  if(!item || item.done || !item.fromRep || !item.fromRepKey) return null;
+  var orig=db.items.filter(function(x){ return x.id===item.fromRep && isRepeating(x) && (x.skip||[]).indexOf(item.fromRepKey)>=0; })[0];
+  if(!orig) return null;
+  if(orig.done){
+    // 休みで完了になった最終回だけ戻す（doneLog が無い）。手で完了にした回（doneLog あり）や、締切がその回でないもの（完了で進んだ等）は完了のまま
+    if(orig.doneLog || toLocalISO(parseItemDate(orig))!==item.fromRepKey || item.fromRepKey<toLocalISO(new Date())) return null;
+    orig.done=false;
+    delete orig.doneAt;
+  }
+  unskipOccurrenceQuiet(item.fromRep, item.fromRepKey);
+  return {id:item.fromRep, key:item.fromRepKey};
+}
+/* 移した予定の元の回（occ = {id, key}）が、いま画面に出ている（未完了で、締切がその回）か */
+function occurrenceShownAgain(occ){
+  var orig=db.items.filter(function(x){ return x.id===occ.id; })[0];
+  return !!orig && !orig.done && occ.key>=toLocalISO(parseItemDate(orig));
 }
 

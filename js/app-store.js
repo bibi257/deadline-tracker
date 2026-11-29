@@ -251,6 +251,9 @@ function normalizeItemTypes(it){
   if(fixed.memo!==undefined && typeof fixed.memo!=="string") delete fixed.memo; // 文字列でないメモ・カテゴリは、Worker（保存・メール・.ics）が読めないため補正する
   if(fixed.cat!==undefined && typeof fixed.cat!=="string") fixed.cat="その他";
   if(fixed.place!==undefined && typeof fixed.place!=="string") delete fixed.place; // 場所も文字列でなければ、Worker（保存・メール・.ics）が読めないため外す
+  // 移した予定の元の回（fromRep・fromRepKey）も、文字列でなければ外す（Worker の検査と同じ。place と同じ扱い）
+  if(fixed.fromRep!==undefined && typeof fixed.fromRep!=="string") delete fixed.fromRep;
+  if(fixed.fromRepKey!==undefined && typeof fixed.fromRepKey!=="string") delete fixed.fromRepKey;
   if(typeof fixed.place==="string" && fixed.place.length>100) fixed.place=fixed.place.slice(0,100); // 登録の画面の上限（100字）に切り詰める。Worker の検査（itemrules.js）と同じ上限
   if(fixed.rep!==undefined && typeof fixed.rep!=="string") fixed.rep="none";
   if(fixed.rep && ["weekly","biweekly","monthly","yearly"].indexOf(fixed.rep)<0) fixed.rep="none";

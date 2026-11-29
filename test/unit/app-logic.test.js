@@ -2,6 +2,7 @@
 // 画面まわりに依存しない関数だけを test/support/appFns.js で取り出して、「今」を固定した vm の中で動かす。
 // 月末・うるう年・取りやめた回・回数指定は、間違えやすい境目。Worker の .ics（buildIcs）とのずれも、ここで気づけるようにする。
 import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildIcs } from '../../worker/src/ics.js';
@@ -1143,6 +1144,15 @@ test('normalizeItemTypes: 保存（Worker）の検査に通る形にそろえる
   assert.deepEqual(plain(app.normalizeItemTypes({ id: 5, title: null, due: 'x' })), { id: 5, title: null, due: 'x', done: false });
 });
 
+test('normalizeItemTypes: 移した予定の fromRep・fromRepKey は、文字列でなければ外す（place と同じ扱い）。文字列なら残す', () => {
+  const { app } = load();
+  const base = { id: 'a', title: 'x', due: '2026-02-10T09:00:00.000Z', done: false };
+  assert.equal('fromRep' in plain(app.normalizeItemTypes({ ...base, fromRep: 5 })), false, '数値の fromRep は外す');
+  assert.equal('fromRepKey' in plain(app.normalizeItemTypes({ ...base, fromRepKey: { a: 1 } })), false, '文字列でない fromRepKey は外す');
+  assert.equal(plain(app.normalizeItemTypes({ ...base, fromRep: 'w', fromRepKey: '2026-02-17' })).fromRep, 'w', '文字列の fromRep は残す');
+  assert.equal(plain(app.normalizeItemTypes({ ...base, fromRep: 'w', fromRepKey: '2026-02-17' })).fromRepKey, '2026-02-17');
+});
+
 test('sanitizeIncomingItems は、normalizeItemTypes と同じ補正をした上で、壊れた項目を隔離する（動きは変わらない）', () => {
   const { app } = load();
   const r = app.sanitizeIncomingItems([{ id: 'a', title: 't', due: '2026-02-01T00:00:00.000Z', seq: '3', skip: ['x'], allDay: 'true' }, { id: 'b', title: '', due: '2026-02-01T00:00:00.000Z' }]);
@@ -1589,7 +1599,7 @@ test('moveToDay: 定期予定とその回は移さずトーストで知らせる
   app.moveToDay('r', '2026-02-12');
   assert.equal(rep.due, iso(2026, 2, 10, 9, 0), '定期予定は変えない');
   assert.equal(rep.seq, undefined);
-  assert.match(calls.toasts[0].msg, /定期予定は編集から日付を変えてください/);
+  assert.equal(calls.toasts[0].msg, '定期予定の回は「この回だけ別の日へ」から移せます');
   app.moveToDay('r', '2026-02-12');
   app.moveToDay('d', '2026-02-12');
   assert.equal(done.due, iso(2026, 2, 10, 9, 0), '完了済みは変えない');
@@ -1604,6 +1614,276 @@ test('moveToDay: 定期予定とその回は移さずトーストで知らせる
   app.moveToDay('nope', '2026-02-12');
   assert.equal(calls.render, renders + 1, '無い予定は描き直すだけ');
   assert.equal(db.items.length, 3);
+});
+
+/** 「この回だけ別の日へ」（取りやめ・保存・削除・取り消し・ゴミ箱から戻す）を、偽の保存・描き直し・トーストを渡した vm で読み込む */
+function loadOcc(items, trash = []) {
+  const db = { items, trash, completions: [], categories: ['仕事', 'その他'], dcDropped: [], wcExcluded: [] };
+  const calls = { save: 0, render: 0, sync: 0, sfx: [], toasts: [] };
+  const WC = { wcExcludeForDelete: (ex) => ({ excluded: ex, addedDue: undefined, prev: undefined }), wcRestoreAfterDelete: (ex) => ex };
+  const app = loadAppFunctions(['skipOccurrenceQuiet', 'unskipOccurrenceQuiet', 'skipOccurrence', 'unskipOccurrence', 'keyMD', 'moveOccurrenceInto',
+    'unskipMovedFrom', 'occurrenceShownAgain', 'rewindToOccurrence', 'deleteItem', 'undoDelete', 'undoDcDropWithTrash', 'restoreFromTrash',
+    'applyCompletion', 'logCompletion', 'applyCompletionCore', 'trimCompletions'], {
+    Date: fixedDate(parseNow('2026-02-01 09:00')), db, WC,
+    save() { calls.save++; }, render() { calls.render++; }, scheduleAutoSync() { calls.sync++; },
+    playSfx(kind) { calls.sfx.push(kind); }, techoStyle() { return false; }, notePickDone() {}, unnotePickDone() {},
+    toast(msg, label, fn) { calls.toasts.push({ msg, label, fn }); },
+  }, ['lastDeleted', 'COMPLETION_LIMIT']);
+  return { app, db, calls };
+}
+
+test('この回だけ別の日へ（取りやめ）: 取りやめた回は skip に入り、次の回なら締切を進める。音・トースト・保存は出さない（呼び手が行う）。戻すと skip から外れる', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 10, 9, 0), seq: 1 };
+  const { app, calls } = loadOcc([w]);
+  assert.equal(app.skipOccurrenceQuiet('w', '2026-02-10'), false, '最終回ではない');
+  assert.deepEqual([...w.skip], ['2026-02-10']);
+  assert.equal(w.due, iso(2026, 2, 17, 9, 0), '次の回を取りやめたので、締切を次の回へ進める');
+  assert.equal(w.seq, 3, 'skip の追加と advanceRepeating で版が2つ進む（skipOccurrence と同じ）');
+  assert.equal(calls.save + calls.render + calls.sync + calls.sfx.length + calls.toasts.length, 0);
+  app.unskipOccurrenceQuiet('w', '2026-02-10');
+  assert.deepEqual([...w.skip], []);
+  const last = { id: 'f', title: '最後', rep: 'weekly', repCount: 1, due: iso(2026, 2, 10, 9, 0) };
+  const loaded = loadOcc([last]);
+  assert.equal(loaded.app.skipOccurrenceQuiet('f', '2026-02-10'), true, '最終回だったら true');
+  assert.equal(last.done, true);
+});
+
+test('この回だけ別の日へ（保存）: 新しい予定に元の id と回の日付を付け、元の回を休みにする。元が繰り返しでなければ、何も付けない', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 10, 9, 0) };
+  const single = { id: 's', title: '単発', due: iso(2026, 2, 10, 9, 0) };
+  const { app, db } = loadOcc([w, single]);
+  const moved = { id: 'n1', title: '朝礼（ずらし）', due: iso(2026, 2, 12, 9, 0) };
+  app.moveOccurrenceInto(moved, { id: 'w', key: '2026-02-10' });
+  assert.equal(moved.fromRep, 'w');
+  assert.equal(moved.fromRepKey, '2026-02-10');
+  assert.deepEqual([...w.skip], ['2026-02-10']);
+  assert.equal(w.due, iso(2026, 2, 17, 9, 0), '次の回だったので、元は次の回へ進む');
+  const other = { id: 'n2', title: '別', due: iso(2026, 2, 12, 9, 0) };
+  app.moveOccurrenceInto(other, { id: 's', key: '2026-02-10' });
+  app.moveOccurrenceInto(other, { id: 'nope', key: '2026-02-10' });
+  app.moveOccurrenceInto(other, null);
+  assert.equal('fromRep' in other, false, '繰り返しでない・無い予定・mv が無いときは何も付けない');
+  assert.equal(single.skip, undefined);
+  assert.equal(db.items.length, 2);
+});
+
+test('この回だけ別の日へ（削除と取り消し）: 移した予定を消すと元の回の休みを戻し、トーストで知らせる。取り消しでまた休みにする', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 10, 9, 0), skip: ['2026-02-17'], seq: 1 };
+  const moved = { id: 'n1', title: '朝礼（ずらし）', due: iso(2026, 2, 12, 9, 0), fromRep: 'w', fromRepKey: '2026-02-17' };
+  const { app, db, calls } = loadOcc([w, moved]);
+  app.deleteItem(moved);
+  assert.deepEqual([...(w.skip||[])], [], '元の回（2/17）の休みを戻す');
+  assert.equal(db.items.some((x) => x.id === 'n1'), false);
+  // 締切は 2/10 のままでも、2/17 の回は展開で出るようになる（休みが唯一の抑制だった）ので、トーストに回を添える
+  assert.equal(calls.toasts[0].msg, '「朝礼（ずらし）」を削除しました（2/17 の回を戻しました）');
+  calls.toasts[0].fn(); // 「元に戻す」
+  assert.deepEqual([...(w.skip||[])], ['2026-02-17'], '取り消しで、また休みにする');
+  assert.equal(db.items.some((x) => x.id === 'n1'), true);
+  assert.equal(calls.toasts[1].msg, '「朝礼（ずらし）」を元に戻しました（2/17 の回は休みに戻しました）');
+});
+
+test('この回だけ別の日へ（カード）: 操作は繰り返しの本体と表示用の複製の両方に出し、「から移した回」の印は fromRep があるときだけ付ける', () => {
+  const src = appSourceAll();
+  assert.equal(src.split('add("この回だけ別の日へ"').length - 1, 2, '本体と複製の2か所');
+  assert.match(src, /\(it\.fromRep\?'<span class="cat fromrep"><i aria-hidden="true">↻<\/i>から移した回<\/span>':''\)/);
+});
+
+test('この回だけ別の日へ（登録画面）: 繰り返しの欄は選べなくし、自動完了は元の回から写す。重なりの判定は元の回を相手にしない。保存のトーストは休みにした回を言う', () => {
+  const src = appSourceAll();
+  assert.match(src, /document\.getElementById\("fRep"\)\.disabled=true;/, '移すときは繰り返しの欄を選べなくする');
+  assert.match(src, /document\.getElementById\("fRep"\)\.disabled=false;/, '開き直したら元に戻す');
+  assert.match(src, /document\.getElementById\("fAutoComplete"\)\.checked=!!src\.autoComplete;/);
+  assert.match(src, /findOverlaps\(\{start:start,end:end\}, dv, editingId \|\| \(occMove && occMove\.id\)\)/);
+  assert.match(src, /var mv=moveOccurrenceInto\(it, occMove\);/);
+  assert.match(src, /の回は休みにしました"\+\(mv\.ended\?"。これが最終回だったので、元の繰り返しは完了になりました":""\)/);
+  assert.match(src, /if\(motionOn\(\) && !techoStyle\(\) && !mv\) playQuestAccept\(it\);/, '休みにしたときは、クエストの帯の代わりにトーストで知らせる');
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  assert.match(html, /<p id="moveOccNote" class="note note-tight" hidden><\/p>/, '案内は警告色（dlg-note）にしない');
+});
+
+test('この回だけ別の日へ（巻き戻しの一覧）: 戻すかどうかは rewindToOccurrence が決め、戻したら締切と残り回数を変える', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 17, 9, 0), skip: [] };
+  const { app } = loadOcc([w]);
+  assert.equal(app.rewindToOccurrence(w, '2026-02-10'), false, '休みに入っていない回は戻さない');
+  w.skip = ['2026-02-10'];
+  assert.equal(app.rewindToOccurrence(w, '2026-02-10'), true);
+  assert.equal(w.due, iso(2026, 2, 10, 9, 0));
+});
+
+test('この回だけ別の日へ（削除の例外）: 元の回が休みでない・元の予定が無い・普通の予定のときは、何も戻さず、トーストも普通のまま', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 10, 9, 0), skip: [] };
+  const moved = { id: 'n1', title: '移', due: iso(2026, 2, 12, 9, 0), fromRep: 'w', fromRepKey: '2026-02-17' };
+  const orphan = { id: 'n2', title: '残り', due: iso(2026, 2, 12, 9, 0), fromRep: 'gone', fromRepKey: '2026-02-17' };
+  const plain = { id: 'p', title: '単発', due: iso(2026, 2, 13, 9, 0) };
+  const { app, calls } = loadOcc([w, moved, orphan, plain]);
+  app.deleteItem(moved);
+  assert.deepEqual([...w.skip], []);
+  assert.equal(calls.toasts[0].msg, '「移」を削除しました');
+  app.deleteItem(orphan);
+  assert.equal(calls.toasts[1].msg, '「残り」を削除しました');
+  app.deleteItem(plain);
+  assert.equal(calls.toasts[2].msg, '「単発」を削除しました');
+});
+
+test('この回だけ別の日へ（ゴミ箱から戻す）: 削除で戻した休みを、復元でまた付ける。トーストにも回を添える。削除で戻していなければ、復元でも休みを付けない', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 10, 9, 0), skip: ['2026-02-17'] };
+  const moved = { id: 'n1', title: '移', due: iso(2026, 2, 12, 9, 0), fromRep: 'w', fromRepKey: '2026-02-17' };
+  const { app, db, calls } = loadOcc([w, moved]);
+  app.deleteItem(moved);
+  assert.deepEqual([...w.skip], []);
+  assert.equal(db.trash[0].restoredOcc.id, 'w', 'ゴミ箱の項目に、戻した休みを残す');
+  assert.equal(db.trash[0].restoredOcc.key, '2026-02-17');
+  app.restoreFromTrash(db.trash[0].trashId);
+  assert.deepEqual([...(w.skip||[])], ['2026-02-17'], 'ゴミ箱から戻すと、元の回をまた休みにする');
+  assert.equal(calls.toasts[1].msg, '「移」を元に戻しました（2/17 の回は休みに戻しました）');
+  assert.equal(app.keyMD('2026-02-05'), '2/5');
+
+  // 削除で休みを戻していない（移した予定が完了していた）なら、復元でも休みを付けない
+  const w2 = { id: 'w2', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 10, 9, 0), skip: [] };
+  const done = { id: 'n2', title: '済', due: iso(2026, 2, 12, 9, 0), fromRep: 'w2', fromRepKey: '2026-02-17', done: true };
+  const second = loadOcc([w2, done]);
+  second.app.deleteItem(done);
+  assert.equal(second.db.trash[0].restoredOcc, undefined);
+  second.app.restoreFromTrash(second.db.trash[0].trashId);
+  assert.deepEqual(w2.skip, [], '戻していないので、復元でも休みを付けない');
+  assert.equal(second.calls.toasts[1].msg, '「済」を元に戻しました');
+});
+
+test('この回だけ別の日へ（次の回を移して消す）: 元の回は次の回へ進んでいたので、消すと締切も移した回へ戻り、その回がまた見える', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 10, 9, 0), seq: 1 };
+  const moved = { id: 'n1', title: '朝礼（ずらし）', due: iso(2026, 2, 12, 9, 0) };
+  const { app, db, calls } = loadOcc([w, moved]);
+  app.moveOccurrenceInto(moved, { id: 'w', key: '2026-02-10' });
+  assert.equal(w.due, iso(2026, 2, 17, 9, 0), '移したので、元は次の回へ進む');
+  app.deleteItem(moved);
+  assert.deepEqual([...(w.skip||[])], [], '休みを戻す');
+  assert.equal(w.due, iso(2026, 2, 10, 9, 0), '締切も 2/10 へ戻る（戻さないと 2/10 の回が一覧に出ない）');
+  assert.equal(calls.toasts[0].msg, '「朝礼（ずらし）」を削除しました（2/10 の回を戻しました）');
+  calls.toasts[0].fn(); // 「元に戻す」で、また休みにする
+  assert.deepEqual([...(w.skip||[])], ['2026-02-10']);
+  assert.equal(w.due, iso(2026, 2, 17, 9, 0), '取り消しでは、また次の回へ進む');
+  assert.equal(db.items.some((x) => x.id === 'n1'), true);
+});
+
+test('この回だけ別の日へ（最終回を移した後の手の完了）: 最終回を移して完了になった元の予定を未完了に戻し、手で完了にしてから移した予定を消しても、元の予定は完了のまま', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', repCount: 1, due: iso(2026, 2, 10, 9, 0), seq: 1 };
+  const moved = { id: 'n1', title: '朝礼（ずらし）', due: iso(2026, 2, 12, 9, 0) };
+  const { app, db, calls } = loadOcc([w, moved]);
+  app.moveOccurrenceInto(moved, { id: 'w', key: '2026-02-10' });
+  assert.equal(w.done, true, '最終回を移したので、元は休みで完了になる');
+  assert.equal(w.doneLog, undefined, '休みで完了になった回には、完了の記録の対応は付かない');
+  // 未完了に戻す（完了を外す。skip の 2/10 はそのまま）→ 手で完了にする
+  w.done = false;
+  delete w.doneAt;
+  app.applyCompletion(w, 'manual');
+  assert.equal(w.done, true);
+  assert.notEqual(w.doneLog, undefined, '手で完了にした最終回には、記録の対応が付く');
+  // 移した予定を消しても、手で完了にした元の予定は未完了に戻らない
+  app.deleteItem(moved);
+  assert.equal(w.done, true, '元の予定は完了のまま');
+  assert.equal(calls.toasts[0].msg, '「朝礼（ずらし）」を削除しました', '回を戻したとは言わない');
+  assert.equal(db.completions.some((c) => c.id === w.doneLog), true, '完了の記録も残る');
+});
+
+test('この回だけ別の日へ（巻き戻しの条件）: 次の回を取りやめて戻すとき、途中が完了で進んでいたり、今日より前だったり、完了済みだったりすれば、締切は戻さない', () => {
+  // 完了で進んだ（途中の 2/17 が休みでない）→ 戻さない
+  const a = { id: 'a', title: 'A', rep: 'weekly', due: iso(2026, 2, 10, 9, 0), skip: [] };
+  const aLoaded = loadOcc([a]);
+  aLoaded.app.skipOccurrenceQuiet('a', '2026-02-10'); // 2/10 を休み → 2/17
+  a.due = iso(2026, 2, 24, 9, 0); // 2/17 を完了して 2/24 へ進んだ、という状態
+  aLoaded.app.unskipOccurrenceQuiet('a', '2026-02-10');
+  assert.deepEqual([...(a.skip||[])], []);
+  assert.equal(a.due, iso(2026, 2, 24, 9, 0), '途中の 2/17 は休みでないので、締切は動かさない');
+
+  // 今日より前の回 → 戻さない（古い休みを戻して急に超過にしない）
+  const b = { id: 'b', title: 'B', rep: 'weekly', due: iso(2026, 1, 27, 9, 0), skip: [] };
+  const bLoaded = loadOcc([b]);
+  bLoaded.app.skipOccurrenceQuiet('b', '2026-01-27'); // 今日は 2/1 なので、1/27 は過去
+  bLoaded.app.unskipOccurrenceQuiet('b', '2026-01-27');
+  assert.equal(b.due, iso(2026, 2, 3, 9, 0), '過去の回は戻さない');
+
+  // 完了済み → 戻さない
+  const c = { id: 'c', title: 'C', rep: 'weekly', due: iso(2026, 2, 10, 9, 0), skip: [] };
+  const cLoaded = loadOcc([c]);
+  cLoaded.app.skipOccurrenceQuiet('c', '2026-02-10');
+  c.done = true;
+  cLoaded.app.unskipOccurrenceQuiet('c', '2026-02-10');
+  assert.equal(c.due, iso(2026, 2, 17, 9, 0), '完了済みの予定は戻さない');
+});
+
+test('この回だけ別の日へ（残り回数）: 回数指定の予定は、戻した回数ぶん残り回数も増える。戻さないときは増えない', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', repCount: 3, due: iso(2026, 2, 10, 9, 0), skip: [] };
+  const { app } = loadOcc([w]);
+  app.skipOccurrenceQuiet('w', '2026-02-10');
+  assert.equal(w.repCount, 2);
+  assert.equal(w.due, iso(2026, 2, 17, 9, 0));
+  app.unskipOccurrenceQuiet('w', '2026-02-10');
+  assert.equal(w.repCount, 3, '戻した1回ぶん増える');
+  assert.equal(w.due, iso(2026, 2, 10, 9, 0));
+});
+
+test('この回だけ別の日へ（時刻と期間）: 戻すときは、期間つきの開始日も締切と同じだけ戻す', () => {
+  // 2/10 の回（期間 2/8 9:00 〜 2/10 18:00）を休みにしたので、締切は 2/17 の回へ進んでいる
+  const w = { id: 'w', title: '出張', rep: 'weekly', due: iso(2026, 2, 17, 18, 0), start: iso(2026, 2, 15, 9, 0), skip: ['2026-02-10'] };
+  const { app } = loadOcc([w]);
+  app.unskipOccurrenceQuiet('w', '2026-02-10');
+  assert.equal(w.due, iso(2026, 2, 10, 18, 0), '締切は 2/10 の 18:00');
+  assert.equal(w.start, iso(2026, 2, 8, 9, 0), '開始日も同じ 2 日だけ前へ（期間の長さは変えない）');
+});
+
+test('この回だけ別の日へ（回が「なし」になった元の予定）: 削除で戻した回を、元の予定を繰り返しなしに変えたあとでゴミ箱から戻しても止まらず、締切は変えない', () => {
+  // 削除のときは回が休みだった（締切と同じ日）→ 繰り返しなしに変えた → 復元で休みを付け直そうとする
+  const w = { id: 'w', title: '朝礼', rep: 'none', due: iso(2026, 2, 17, 9, 0), skip: [] };
+  const moved = { id: 'n1', title: '移', due: iso(2026, 2, 12, 9, 0), fromRep: 'w', fromRepKey: '2026-02-17' };
+  const { app, db } = loadOcc([w], [{ trashId: 't1', item: moved, deletedAt: '2026-02-01T00:00:00.000Z', restoredOcc: { id: 'w', key: '2026-02-17' } }]);
+  app.restoreFromTrash('t1'); // 以前は、ここで無限ループしていた
+  assert.equal(db.items.some((x) => x.id === 'n1'), true, '移した予定は戻る');
+  assert.equal(w.due, iso(2026, 2, 17, 9, 0), '締切は変えない');
+  assert.equal(w.skip.length, 0, '繰り返しでない予定には休みを付けない');
+});
+
+test('この回だけ別の日へ（最終回を移して消す）: 最終回を移すと元は完了になるので、消したら未完了に戻し、締切の回を見せる。今日より前の回なら完了のまま', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', repCount: 1, due: iso(2026, 2, 10, 9, 0) };
+  const moved = { id: 'n1', title: '朝礼（ずらし）', due: iso(2026, 2, 12, 9, 0) };
+  const { app, db, calls } = loadOcc([w, moved]);
+  assert.equal(app.moveOccurrenceInto(moved, { id: 'w', key: '2026-02-10' }).ended, true, '最終回を移したので、元は完了');
+  assert.equal(w.done, true);
+  app.deleteItem(moved);
+  assert.equal(w.done, false, '未完了に戻る');
+  assert.equal('doneAt' in w, false, '完了の時刻も外す');
+  assert.equal(w.due, iso(2026, 2, 10, 9, 0), '締切は最終回のまま');
+  assert.deepEqual([...(w.skip || [])], []);
+  assert.equal(calls.toasts[0].msg, '「朝礼（ずらし）」を削除しました（2/10 の回を戻しました）', '戻せたのでトーストに回を添える');
+  assert.equal(db.items.some((x) => x.id === 'w'), true);
+
+  // 今日より前の最終回（2/1 より前）は、完了のまま（古い回を急に超過にしない）
+  const old = { id: 'o', title: '過去', rep: 'weekly', repCount: 1, due: iso(2026, 1, 27, 9, 0) };
+  const oldMoved = { id: 'n2', title: '移2', due: iso(2026, 2, 12, 9, 0) };
+  const second = loadOcc([old, oldMoved]);
+  second.app.moveOccurrenceInto(oldMoved, { id: 'o', key: '2026-01-27' });
+  assert.equal(old.done, true);
+  second.app.deleteItem(oldMoved);
+  assert.equal(old.done, true, '今日より前の回は、完了のまま');
+  assert.equal(second.calls.toasts[0].msg, '「移2」を削除しました', '戻していないのでトーストに回を添えない');
+});
+
+test('この回だけ別の日へ（トーストの回の表示）: 巻き戻せなかった回（途中の回が完了で進んでいた）は、トーストに「回を戻しました」を添えない', () => {
+  // 2/10 を休みにしたあと、2/17 が完了で進んで締切は 2/24 になっている → 2/10 へは戻せない
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 24, 9, 0), skip: ['2026-02-10'] };
+  const moved = { id: 'n1', title: '移', due: iso(2026, 2, 12, 9, 0), fromRep: 'w', fromRepKey: '2026-02-10' };
+  const { app, calls } = loadOcc([w, moved]);
+  app.deleteItem(moved);
+  assert.equal(w.due, iso(2026, 2, 24, 9, 0), '締切は動かさない');
+  assert.equal(calls.toasts[0].msg, '「移」を削除しました', '回は画面に出ないので添えない');
+});
+
+test('この回だけ別の日へ（トーストの回の表示）: 戻せた回は、締切がその回に戻り、未完了になったときだけ添える', () => {
+  const w = { id: 'w', title: '朝礼', rep: 'weekly', due: iso(2026, 2, 17, 9, 0), skip: ['2026-02-10'] };
+  const moved = { id: 'n1', title: '移', due: iso(2026, 2, 12, 9, 0), fromRep: 'w', fromRepKey: '2026-02-10' };
+  const { app, calls } = loadOcc([w, moved]);
+  app.deleteItem(moved);
+  assert.equal(w.due, iso(2026, 2, 10, 9, 0));
+  assert.equal(calls.toasts[0].msg, '「移」を削除しました（2/10 の回を戻しました）');
 });
 
 test('今週ビューのドラッグの約束：つかむまでは 0.4 秒・動いてよいのは 8px まで。touchmove は最初から passive:false で付ける（iOS は触れた時点で受け手の有無を決める）。繰り返しの回には data-id を付けない', () => {

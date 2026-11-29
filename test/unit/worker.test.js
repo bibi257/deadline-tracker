@@ -390,6 +390,15 @@ test('保存: 繰り返し・回数・基準日・取りやめ・完了などの
   assert.equal((await call('PUT', '/api/data', { body: data(good), headers: { 'If-Match': '0' } })).status, 201);
 });
 
+test('保存: 「この回だけ別の日へ」の印（fromRep・fromRepKey）は文字列だけ。数・配列・オブジェクトは 400（アプリが書くのは文字列）', async () => {
+  const { call } = setup();
+  const data = (extra) => ({ items: [{ id: 'n1', title: 't', due: '2026-11-01T00:00:00.000Z', cat: '仕事', ...extra }], categories: ['仕事'], catReminders: {}, updatedAt: '2026-10-23T00:00:00.000Z' });
+  for (const extra of [{ fromRep: 5 }, { fromRepKey: 20261101 }, { fromRep: ['w'] }, { fromRepKey: { day: '2026-11-01' } }]) {
+    assert.equal((await call('PUT', '/api/data', { body: data(extra), headers: { 'If-Match': '0' } })).status, 400, JSON.stringify(extra));
+  }
+  assert.equal((await call('PUT', '/api/data', { body: data({ fromRep: 'w', fromRepKey: '2026-11-01' }), headers: { 'If-Match': '0' } })).status, 201);
+});
+
 test('保存: 既存のデータの形（テスト用のフィクスチャ）は、すべて保存できる', async () => {
   const { readFileSync } = await import('node:fs');
   for (const f of ['data.json', 'data-old.json', 'data-long.json', 'data-ties.json']) {

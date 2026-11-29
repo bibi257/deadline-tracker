@@ -541,6 +541,7 @@ function cardOf(it){
       '<span class="num">'+
       escHtml(isTimeBlock(it)?(fmtDay(d)+" "+fmtTime(new Date(it.start))+"〜"+fmtTime(d)):it.start?(fmtDue(new Date(it.start),it.allDay)+" 〜 "+fmtDue(d,it.allDay)):fmtDue(d,it.allDay))+'</span></div>'+
       '<div class="meta meta-attr">'+aiTagHtml(it)+(isRepeating(it)&&!it.done?'<span class="badge rt"><i aria-hidden="true">↻</i>定期</span>':'')+
+      (it.fromRep?'<span class="cat fromrep"><i aria-hidden="true">↻</i>から移した回</span>':'')+
       '<span class="cat catg">'+swatch(itemColor(it))+catIcon(it.cat)+escHtml(it.cat||"その他")+'</span>'+
       (it.place?'<span class="cat place"><i aria-hidden="true">📍</i>'+escHtml(it.place)+'</span>':"")+
       (!aiPending&&checklistProgress(it.memo)?'<span class="chk-prog num"></span>':"")+
@@ -565,6 +566,7 @@ function cardOf(it){
       add("この回は休み","",function(){
         if(confirm(key+" の回だけ取りやめます。よろしいですか？")) animateCardOut(el, "skipping", "休み", function(){ skipOccurrence(it.id, key); });
       });
+      add("この回だけ別の日へ","",function(){ openOccurrenceMove(it); });
       add("カレンダーへ","primary",function(){ downloadICS([it], it.title); });
       var note=h('<div class="note mt-6">完了・編集は「定期予定」の一覧（一覧の下のリンク）から行ってください</div>');
       el.querySelector(".body").appendChild(note);
@@ -584,8 +586,9 @@ function cardOf(it){
         add("この回は休み","",function(){
           if(confirm(key0+" の回だけ取りやめます。よろしいですか？")) animateCardOut(el, "skipping", "休み", function(){ skipOccurrence(it.id, key0); });
         });
+        add("この回だけ別の日へ","",function(){ openOccurrenceMove(it); });
       }
-      // 繰り返しの予定は、回ごとに日を移すと一覧が崩れるので出さない（回の扱いは「この回は休み」から）
+      // 繰り返しの予定は、回ごとに日を移すと一覧が崩れるので出さない（回の扱いは「この回は休み」か「この回だけ別の日へ」から）
       if(!isRepeating(it)) add("別の日へ","",function(){ openMoveRow(el, it); });
       add("カレンダーへ","primary",function(){ downloadICS([it], it.title); });
       // 未確認のあいだは「確認する」が編集を兼ねる（ふつうの編集で保存すると、未確認のままメモが隠れて分かりにくいため）
