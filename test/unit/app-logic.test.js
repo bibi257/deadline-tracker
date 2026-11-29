@@ -1289,7 +1289,7 @@ test('opts.delay で、鳴らす時刻を遅らせられる', () => {
 test('ボタンの共通の音は、専用の音がある操作（data-sfx="own"）と、タブでは鳴らさない', () => {
   const src = appSourceAll();
   assert.match(src, /t\.closest\('\[inert\], \.tab, \[data-sfx="own"\]'\)/, '共通の音の除外に data-sfx="own" がある');
-  assert.match(src, /label==="完了にする"\|\|label==="削除"\|\|\(techoStyle\(\) && \["今日の一手にする","明日の一手にする","明日に延期","この回は休み"\]\.indexOf\(label\)>=0\)\) b\.setAttribute\("data-sfx","own"\)/, '完了・削除（と、手帳風のときの一手・延期・休み）のボタンに印が付く');
+  assert.match(src, /label==="完了にする"\|\|label==="削除"\|\|\(techoStyle\(\) && \["今日の一手にする","明日の一手にする","明日に延期","この回は休み","別の日へ"\]\.indexOf\(label\)>=0\)\) b\.setAttribute\("data-sfx","own"\)/, '完了・削除（と、手帳風のときの一手・延期・休み・別の日へ）のボタンに印が付く');
   assert.match(src, /dlgSave\.setAttribute\("data-sfx","own"\)/, '新しく登録する保存ボタンに印が付く');
 });
 
@@ -1508,4 +1508,114 @@ test('夜の静音は既定でオフ：夜（23時）でも、手帳風の音は
   const w = sfxWorld('on', { hour: 23 });
   ['seal', 'knock', 'pencil', 'tick', 'pita', 'turn', 'ton', 'crumple', 'unfold'].forEach((k) => w.ctx.playSfx(k));
   assert.ok(w.log.ctxCount > 0 && w.log.starts.length > 0, '夜でも鳴る');
+});
+
+test('shiftDateKey: 日付を前日・翌日へずらす（月と年の境目）', () => {
+  const { app } = load();
+  assert.equal(app.shiftDateKey('2026-02-12', 1), '2026-02-13');
+  assert.equal(app.shiftDateKey('2026-02-12', -1), '2026-02-11');
+  assert.equal(app.shiftDateKey('2026-01-31', 1), '2026-02-01', '月をまたぐ');
+  assert.equal(app.shiftDateKey('2026-03-01', -1), '2026-02-28', '前月へ戻る');
+  assert.equal(app.shiftDateKey('2026-12-31', 1), '2027-01-01', '年をまたぐ');
+});
+
+test('shiftToDay: 日を移しても時刻を保ち、開始〜締切の間隔も保つ（開始なし・期間つき・終日）', () => {
+  const { app } = load();
+  const single = app.shiftToDay({ due: iso(2026, 2, 10, 14, 30) }, '2026-02-12');
+  assert.equal(single.due, iso(2026, 2, 12, 14, 30));
+  assert.equal(single.start, undefined, '開始が無いときは start を作らない');
+  const timed = app.shiftToDay({ due: iso(2026, 2, 10, 14, 30), start: iso(2026, 2, 10, 13, 0) }, '2026-02-12');
+  assert.equal(timed.due, iso(2026, 2, 12, 14, 30));
+  assert.equal(timed.start, iso(2026, 2, 12, 13, 0), '同じ日の時間帯は、そのまま日だけ移る');
+  const span = app.shiftToDay({ due: iso(2026, 2, 10, 14, 30), start: iso(2026, 2, 8, 10, 0) }, '2026-02-20');
+  assert.equal(span.due, iso(2026, 2, 20, 14, 30));
+  assert.equal(span.start, iso(2026, 2, 18, 10, 0), '期間の長さ（2日と4時間半）を保つ');
+  const allDay = app.shiftToDay({ due: iso(2026, 2, 10, 23, 59), allDay: true }, '2026-03-01');
+  assert.equal(allDay.due, iso(2026, 3, 1, 23, 59), '終日は締切の 23:59 のまま');
+});
+
+/** moveToDay を、偽の保存・描き直し・音・トーストを渡した vm で読み込む。呼び出しは calls に残す */
+function loadMove(items, { techo = false } = {}) {
+  const db = { items, trash: [], completions: [], categories: ['仕事', 'その他'] };
+  const calls = { save: 0, render: 0, sync: 0, sfx: [], toasts: [] };
+  const app = loadAppFunctions(['moveToDay', 'fmtDay'], {
+    Date: fixedDate(parseNow('2026-02-01 09:00')), db,
+    save() { calls.save++; }, render() { calls.render++; }, scheduleAutoSync() { calls.sync++; },
+    playSfx(kind) { calls.sfx.push(kind); }, techoStyle() { return techo; },
+    toast(msg, label, fn) { calls.toasts.push({ msg, label, fn }); },
+  }, ['DOW']);
+  return { app, db, calls };
+}
+
+test('moveToDay: 単発の予定を別の日へ移す。時刻と間隔を保ち、今日の一手は外し、版を進める。元に戻すと元の値へ戻る', () => {
+  const it = { id: 'a', title: '会議', due: iso(2026, 2, 10, 14, 30), start: iso(2026, 2, 10, 13, 0), pick: '2026-02-01', seq: 3 };
+  const { app, db, calls } = loadMove([it], { techo: true });
+  app.moveToDay('a', '2026-02-12');
+  const cur = db.items[0];
+  assert.equal(cur.due, iso(2026, 2, 12, 14, 30));
+  assert.equal(cur.start, iso(2026, 2, 12, 13, 0));
+  assert.equal(cur.pick, undefined, '今日の一手は外す');
+  assert.equal(cur.seq, 4, '版を進める');
+  assert.equal(calls.save, 1);
+  assert.equal(calls.render, 1);
+  assert.equal(calls.sync, 1);
+  assert.deepEqual(calls.sfx, ['pita'], '手帳風なら「ぴたっ」');
+  assert.equal(calls.toasts[0].msg, '2/12（木）へ移しました');
+  assert.equal(calls.toasts[0].label, '元に戻す');
+  calls.toasts[0].fn();
+  assert.equal(cur.due, iso(2026, 2, 10, 14, 30));
+  assert.equal(cur.start, iso(2026, 2, 10, 13, 0));
+  assert.equal(cur.pick, '2026-02-01', '元に戻すと今日の一手も戻る');
+  assert.equal(cur.seq, 5);
+});
+
+test('moveToDay: 開始の無い予定は start を作らず、元に戻すと締切だけが戻る。手帳風でなければ音は鳴らさない', () => {
+  const it = { id: 'b', title: '提出', due: iso(2026, 2, 10, 9, 0) };
+  const { app, db, calls } = loadMove([it]);
+  app.moveToDay('b', '2026-02-11');
+  assert.equal(db.items[0].due, iso(2026, 2, 11, 9, 0));
+  assert.equal('start' in db.items[0], false);
+  assert.deepEqual(calls.sfx, []);
+  calls.toasts[0].fn();
+  assert.equal(db.items[0].due, iso(2026, 2, 10, 9, 0));
+  assert.equal('start' in db.items[0], false);
+});
+
+test('moveToDay: 定期予定とその回は移さずトーストで知らせる。完了済みも移さない。同じ日・不正な日付・無い id は何もしない', () => {
+  const rep = { id: 'r', title: '朝礼', due: iso(2026, 2, 10, 9, 0), rep: 'weekly', repCount: 0 };
+  const done = { id: 'd', title: '済んだ', due: iso(2026, 2, 10, 9, 0), done: true };
+  const single = { id: 's', title: '単発', due: iso(2026, 2, 10, 9, 0) };
+  const { app, db, calls } = loadMove([rep, done, single]);
+  app.moveToDay('r', '2026-02-12');
+  assert.equal(rep.due, iso(2026, 2, 10, 9, 0), '定期予定は変えない');
+  assert.equal(rep.seq, undefined);
+  assert.match(calls.toasts[0].msg, /定期予定は編集から日付を変えてください/);
+  app.moveToDay('r', '2026-02-12');
+  app.moveToDay('d', '2026-02-12');
+  assert.equal(done.due, iso(2026, 2, 10, 9, 0), '完了済みは変えない');
+  assert.equal(calls.toasts[calls.toasts.length - 1].msg, '完了した予定は移せません');
+  const saves = calls.save;
+  app.moveToDay('s', '2026-02-10');
+  app.moveToDay('s', 'not-a-date');
+  app.moveToDay('s', '');
+  assert.equal(calls.save, saves, '同じ日・不正な日付では保存しない');
+  assert.equal(single.due, iso(2026, 2, 10, 9, 0));
+  const renders = calls.render;
+  app.moveToDay('nope', '2026-02-12');
+  assert.equal(calls.render, renders + 1, '無い予定は描き直すだけ');
+  assert.equal(db.items.length, 3);
+});
+
+test('今週ビューのドラッグの約束：つかむまでは 0.4 秒・動いてよいのは 8px まで。touchmove は最初から passive:false で付ける（iOS は触れた時点で受け手の有無を決める）。繰り返しの回には data-id を付けない', () => {
+  const src = appSourceAll();
+  assert.match(src, /var WEEK_HOLD_MS=400, WEEK_SLOP=8;/);
+  assert.match(src, /addEventListener\("touchmove",\s*weekTouch,\s*\{passive:false\}\)/);
+  assert.match(src, /\(isRepeating\(i\)\?"":' data-id="'\+escHtml\(i\.id\)\+'"'\)/, '繰り返しの回は data-id を付けない');
+  assert.ok(src.includes('!e.altKey || (e.key!=="ArrowUp" && e.key!=="ArrowDown")'), 'キーボードは Alt+↑／Alt+↓ だけ');
+});
+
+test('月表示のドラッグは広い画面（960px 以上）だけ付ける。「別の日へ」は繰り返しの予定に出さない', () => {
+  const src = appSourceAll();
+  assert.match(src, /matchMedia\("\(min-width: 960px\)"\)/);
+  assert.match(src, /if\(!isRepeating\(it\)\) add\("別の日へ"/);
 });

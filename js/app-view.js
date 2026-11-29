@@ -504,6 +504,20 @@ function aiInfoHtml(it){
     row("根拠",it.ev)+row("補足",it.aiNote)+row("送り主",it.sender)+row("サーバー",it.srv)+
     '<p class="ai-hint">内容を確かめて「確認する」を押してください。違っていたら、題名や期日を直してから確認できます</p></div>';
 }
+/* 「別の日へ」：カードの中に日付の入力を出す（対応する端末では、すぐ日付の選択を開く）。選んだ日へ moveToDay で移す */
+function openMoveRow(el, it){
+  var acts=el.querySelector(".acts"), row=el.querySelector(".move-row");
+  if(!row){
+    row=h('<label class="move-row">移す日 <input type="date" class="move-date"></label>');
+    var inp0=row.querySelector("input");
+    inp0.value=toLocalISO(parseItemDate(it));
+    inp0.onchange=function(){ moveToDay(it.id, inp0.value); };
+    acts.parentNode.insertBefore(row, acts);
+  }
+  var inp=row.querySelector("input");
+  inp.focus();
+  if(inp.showPicker){ try{ inp.showPicker(); }catch(e){ /* 開けない端末では、入力欄をそのまま使う */ } }
+}
 function cardOf(it){
   var cs=cardStateOf(it), st=cs.cls, r=remainText(it), d=parseItemDate(it);
   var pct=progressOf(it, new Date());
@@ -543,7 +557,7 @@ function cardOf(it){
     '</div></article>');
   wireChecklist(el, it);
   var acts=el.querySelector(".acts");
-  function add(label,cls,fn){ var b=h('<button class="act '+(cls||"")+'">'+label+'</button>'); if(label==="完了にする"||label==="削除"||(techoStyle() && ["今日の一手にする","明日の一手にする","明日に延期","この回は休み"].indexOf(label)>=0)) b.setAttribute("data-sfx","own"); /* 専用の音がある（共通の音は鳴らさない） */ b.onclick=fn; acts.appendChild(b); }
+  function add(label,cls,fn){ var b=h('<button class="act '+(cls||"")+'">'+label+'</button>'); if(label==="完了にする"||label==="削除"||(techoStyle() && ["今日の一手にする","明日の一手にする","明日に延期","この回は休み","別の日へ"].indexOf(label)>=0)) b.setAttribute("data-sfx","own"); /* 専用の音がある（共通の音は鳴らさない） */ b.onclick=fn; acts.appendChild(b); }
   if(!it.done){
     if(isCopy){
       // 2回目以降の表示専用コピー：この回の取りやめと、.ics書き出しのみ許可
@@ -571,6 +585,8 @@ function cardOf(it){
           if(confirm(key0+" の回だけ取りやめます。よろしいですか？")) animateCardOut(el, "skipping", "休み", function(){ skipOccurrence(it.id, key0); });
         });
       }
+      // 繰り返しの予定は、回ごとに日を移すと一覧が崩れるので出さない（回の扱いは「この回は休み」から）
+      if(!isRepeating(it)) add("別の日へ","",function(){ openMoveRow(el, it); });
       add("カレンダーへ","primary",function(){ downloadICS([it], it.title); });
       // 未確認のあいだは「確認する」が編集を兼ねる（ふつうの編集で保存すると、未確認のままメモが隠れて分かりにくいため）
       if(!aiPending) add("編集","",function(){ openDialog(it); });

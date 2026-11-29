@@ -139,6 +139,35 @@ function postpone(it){
   });
   scheduleAutoSync();
 }
+/* 予定を別の日へ移す（カードの「別の日へ」・今週ビューのドラッグ・広い画面の月表示のドラッグ・Alt+↑↓から呼ぶ）。
+   時刻と、開始〜締切の間隔は保つ（shiftToDay）。繰り返しの予定とその回は移さない。完了済みも移さない */
+function moveToDay(id, dateKey){
+  var it=db.items.find(function(x){ return x.id===id; });
+  if(!it){ render(); return; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey||"")) return;
+  var yr=+dateKey.slice(0,4); if(yr<2000 || yr>2100) return; // 日付の欄を打っている途中の値（年の打ちかけ）で、遠い過去・未来へ飛ばさない
+  if(isRepeating(it) || it.isExpanded){ toast("定期予定は編集から日付を変えてください"); return; }
+  if(it.done){ toast("完了した予定は移せません"); return; }
+  if(toLocalISO(parseItemDate(it))===dateKey) return; // 同じ日へ落としたときは何もしない
+  var before={due:it.due, start:it.start, pick:it.pick};
+  var r=shiftToDay(it, dateKey);
+  delete it.pick; // 今日の一手の印は、日を移したら外す（延期と同じ）
+  it.due=r.due;
+  if(r.start) it.start=r.start; else delete it.start;
+  it.seq=(it.seq||0)+1;
+  save(); render();
+  if(techoStyle()) playSfx("pita"); // 手帳風：付箋を貼り直す「ぴたっ」（延期と同じ）
+  toast(fmtDay(parseItemDate(it))+"へ移しました", "元に戻す", function(){
+    var cur=db.items.find(function(x){ return x.id===id; });
+    if(!cur) return; // 元に戻す前に削除・同期で消えていたら、何もしない
+    cur.due=before.due;
+    if(before.start) cur.start=before.start; else delete cur.start;
+    if(before.pick) cur.pick=before.pick;
+    cur.seq=(cur.seq||0)+1;
+    save(); render(); scheduleAutoSync();
+  });
+  scheduleAutoSync();
+}
 /* ゴミ箱から個別に復元する。同じidが既に一覧にある場合(自動pull等で復活済み)は
    上書きせず、その旨を知らせるだけにする */
 function restoreFromTrash(trashId){
