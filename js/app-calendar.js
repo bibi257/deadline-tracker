@@ -49,7 +49,6 @@ function renderWeek(){
         var isDue=(toLocalISO(parseItemDate(i))===key);
         var mark=isRepeating(i)?"🔁":(isDue?"・":"↳");
         var when=i.allDay?"終日":isTimeBlock(i)?fmtTime(new Date(i.start))+"〜"+fmtTime(parseItemDate(i)):(isDue?fmtTime(parseItemDate(i)):"期間中");
-        var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'">'+
         // 繰り返しの回は表示用の複製なので、data-id を付けず、つかんで動かせないようにする（移すのは元の予定だけ）
         var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'"'+(isRepeating(i)?"":' data-id="'+escHtml(i.id)+'"')+'>'+
           '<span class="wmark">'+mark+'</span>'+
