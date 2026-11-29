@@ -141,8 +141,9 @@ var _lastTabView=null, _lastPageView=null;
 function render(){
   resetColorCache();
   var now=new Date();
-  document.getElementById("todayLabel").textContent =
-    now.getFullYear()+"年"+(now.getMonth()+1)+"月"+now.getDate()+"日（"+DOW[now.getDay()]+"）";
+  /* 数字だけを .num で包む（入るのは日付の数字と固定の文字だけ） */
+  document.getElementById("todayLabel").innerHTML =
+    now.getFullYear()+'年 <span class="num">'+(now.getMonth()+1)+'</span>月<span class="num">'+now.getDate()+"</span>日（"+DOW[now.getDay()]+"）";
   var over=activeItems().filter(function(i){ return parseItemDate(i)<now; });
   var hc=headerCount(activeItems(), now, view);
   document.getElementById("cntNum").textContent=hc.num;
@@ -634,15 +635,18 @@ function memoChecklistHtml(memo, locked){
   if(hidden) out+='<button type="button" class="memo-more">ほか '+hidden+'件</button><div class="memo-rest" hidden>'+more+'</div>';
   return out+'</div>';
 }
-/* カードのチェック欄を動くようにし、進み具合（☑ 3/7）を出す。押したらメモを書き換えて保存・同期する（描き直しはせず、その場で表示を直す） */
+/* カードのチェック欄を動くようにし、進み具合（点の並びと 3／7）を出す。押したらメモを書き換えて保存・同期する（描き直しはせず、その場で表示を直す） */
 function wireChecklist(el, it){
   var prog=el.querySelector(".chk-prog");
   if(!prog) return;
   function showProgress(memo){
     var p=checklistProgress(memo); if(!p) return;
-    var all=p.done===p.total;
+    var all=p.done===p.total, dots="";
+    // 点の並び（済んだ数だけ塗る）。10 件を超えるときは点を出さず、数字だけ
+    if(p.total<=10) for(var i=0;i<p.total;i++) dots+='<b'+(i<p.done?' class="on"':'')+'></b>';
     prog.className="chk-prog num"+(all?" all":"");
-    prog.textContent="☑ "+p.done+"/"+p.total+(all?" 済":"");
+    prog.setAttribute("aria-label","チェックリスト "+p.done+"／"+p.total);
+    prog.innerHTML=(dots?'<i aria-hidden="true">'+dots+'</i>':'')+'<span class="num">'+p.done+"／"+p.total+'</span>'+(all?" 済":"");
   }
   showProgress(it.memo);
   var more=el.querySelector(".memo-more");
@@ -682,12 +686,12 @@ function applyTheme(t){
 }
 /* 選んだテーマを、この端末に保存して反映する。保存できなくても、その回は切り替わる */
 function setTheme(t){ saveTheme(t); applyTheme(t); }
-/* 旧設定（自動／ライト／ダーク）を一度だけ引き継ぐ：ライト→抹茶、ダーク→墨、自動はまだ選んでいない扱い */
+/* 旧設定（自動／ライト／ダーク）を一度だけ引き継ぐ：ライト→柿、ダーク→墨、自動はまだ選んでいない扱い */
 function migrateLegacyTheme(){
   var old=db.settings && db.settings.theme;
   if(old===undefined) return;
   if(!readSavedTheme()){
-    if(old==="light") saveTheme("matcha");
+    if(old==="light") saveTheme("kaki");
     else if(old==="dark") saveTheme("dark");
   }
   delete db.settings.theme; saveRaw();
@@ -713,4 +717,6 @@ function toast(msg, actionLabel, actionFn){
   clearTimeout(toastTimer);
   toastTimer=setTimeout(function(){ toastEl.classList.remove("on"); }, actionLabel?5000:2600);
 }
+// 帯の × で閉じる（表示中の自動で消える時間も止める）
+document.getElementById("toastClose").onclick=function(){ toastEl.classList.remove("on"); clearTimeout(toastTimer); };
 

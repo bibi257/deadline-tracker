@@ -53,7 +53,8 @@ test('アプリ名: 基盤の名前（localStorage のキー・Worker 名など�
 
 test('登録ボタンと manifest の shortcuts は「予定を登録」。CACHE_NAME の接頭辞は基盤の名前のまま', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-  assert.match(html, /＋ 予定を登録/);
+  assert.match(html, /<span class="fab-plus"[^>]*>＋<\/span>/);
+  assert.match(html, /<span class="fab-text">予定を登録<\/span>/);
   assert.doesNotMatch(html, /締切を登録/);
   const manifest = JSON.parse(readFileSync(new URL('../../manifest.webmanifest', import.meta.url), 'utf8'));
   assert.equal(manifest.shortcuts[0].name, '予定を登録');

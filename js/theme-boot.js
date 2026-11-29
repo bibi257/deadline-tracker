@@ -2,16 +2,16 @@
    CSP（script-src 'self'）で <head> に直接スクリプトを書けないため、小さな別ファイルにしている。
    選んだテーマはこの端末のブラウザ（localStorage）にだけ保存する。同期しない。 */
 (function(root){
-  var THEMES=["matcha","stone","dark"];
-  var THEME_NAMES={matcha:"抹茶",stone:"石",dark:"墨"};
+  var THEMES=["kaki","dark"];
+  var THEME_NAMES={kaki:"柿",dark:"墨"};
   var KEY="deadline-tracker-theme";
 
   function prefersDark(){
     try{ return !!(root.matchMedia && root.matchMedia("(prefers-color-scheme: dark)").matches); }catch(e){ return false; }
   }
-  /* 保存された値と端末の設定から、使うテーマを決める。まだ選んでいない（または3つ以外の値）なら、端末がダークなら墨、それ以外は抹茶 */
+  /* 保存された値と端末の設定から、使うテーマを決める。まだ選んでいない（または2つ以外の値。以前のテーマ名も含む）なら、端末がダークなら墨、それ以外は柿 */
   function resolveTheme(saved,dark){
-    return THEMES.indexOf(saved)>=0 ? saved : (dark ? "dark" : "matcha");
+    return THEMES.indexOf(saved)>=0 ? saved : (dark ? "dark" : "kaki");
   }
   function readSavedTheme(){
     try{

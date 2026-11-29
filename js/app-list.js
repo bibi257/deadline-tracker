@@ -261,12 +261,38 @@ function picksSection(){
   var list=picksFor(db.items, tk), done=pickDoneList(), tm=picksFor(db.items, tomorrowKey()).length;
   var n=list.length+done.length;
   var slim=!n && !tm;
-  var el=h('<section class="picks'+(slim?" slim":"")+'" aria-label="今日の一手"><div class="pk-head"><b>今日の一手</b>'+
-    '<span class="num pk-n">'+n+'/'+PICK_MAX+'</span>'+
-    (slim?'<span class="pk-hint">カードの「…」から一手を選ぶ</span>':'')+'</div></section>');
-  if(slim) return el;
+  var first=list[0];
+  var el=h('<div class="pk-wrap"><h2 class="group-label pk-title-row"><span class="star pk-star" aria-hidden="true"></span>今日の一手<small class="num pk-n">'+n+'/'+PICK_MAX+'</small></h2></div>');
+  var sec=h('<section class="picks'+(slim?" slim":"")+(first?" has-rec":"")+'" aria-label="今日の一手"></section>');
+  el.appendChild(sec);
+  if(slim){ sec.appendChild(h('<p class="pk-hint">カードの「…」から一手を選ぶ</p>')); return el; }
+  if(first){
+    // 主役：先頭の一手を大きく出す（おすすめ・締切・残り日数・チェックの中身・完了の大きいボタン）
+    var late=parseItemDate(first)<new Date(), r=remainText(first);
+    var cat=first.cat||"その他";
+    var rec=h('<div class="rec"><div class="rec-label">おすすめ<span class="rec-why num">'+escHtml(fmtDue(parseItemDate(first), first.allDay))+' 締切</span></div>'+
+      '<div class="rec-main"><div class="rec-body"><h3 class="rec-title"><button type="button" class="rec-go">'+escHtml(first.title)+'</button></h3>'+
+      '<div class="meta rec-meta"><span class="cat">'+catIcon(cat)+escHtml(cat)+'</span>'+(first.place?'<span class="cat place">📍'+escHtml(first.place)+'</span>':'')+'</div></div>'+
+      '<div class="rec-left'+(late?" late":"")+'"><small>'+(late?"超過":"締切まで")+'</small><span class="num">'+escHtml(r.n)+'<span class="unit">'+escHtml(r.u)+'</span></span></div></div></div>');
+    var cp=checklistProgress(first.memo);
+    if(cp){
+      var rows=parseChecklist(first.memo).filter(function(x){ return x.check; });
+      rec.appendChild(h('<div class="rec-check">チェックリスト <span class="num">'+cp.done+'<span class="unit">／'+cp.total+'</span></span>'+
+        '<ul>'+rows.slice(0,CHECK_SHOW).map(function(x){ return '<li'+(x.checked?' class="done"':'')+'><span class="box" aria-hidden="true"></span>'+escHtml(x.text)+'</li>'; }).join('')+'</ul></div>'));
+    }
+    rec.appendChild(h('<button type="button" class="rec-do" data-sfx="own">完了にする</button>'));
+    var sub=h('<div class="rec-sub"><button type="button" class="rec-text"'+(techoStyle()?' data-sfx="own"':'')+'>明日の一手にする</button><button type="button" class="rec-text">一手から外す</button></div>');
+    rec.appendChild(sub);
+    rec.querySelector(".rec-go").onclick=function(){ goToCard(first.id); };
+    rec.querySelector(".rec-do").onclick=function(){ complete(first, null); };
+    var subs=sub.querySelectorAll("button");
+    subs[0].onclick=function(){ setPick(first.id, tomorrowKey()); };
+    subs[1].onclick=function(){ clearPick(first.id); };
+    sec.appendChild(rec);
+  }
+  // 2件目以降（押せない行の並び）
   var ol=h('<ol class="pk-list"></ol>');
-  list.forEach(function(i){
+  list.slice(first?1:0).forEach(function(i){
     var li=h('<li class="pk-row"><button type="button" class="pk-go"><span class="pk-mark" aria-hidden="true">◎</span>'+
       '<span class="pk-title">'+escHtml(i.title)+'</span><span class="pk-when num">'+escHtml(fmtDue(parseItemDate(i), i.allDay))+'</span></button></li>');
     li.querySelector("button").onclick=function(){ goToCard(i.id); };
@@ -279,8 +305,8 @@ function picksSection(){
   for(var k=n;k<PICK_MAX;k++){
     ol.appendChild(h('<li class="pk-row blank">'+(k===0?'<span class="pk-hint">カードの「…」から一手を選ぶ</span>':'')+'</li>'));
   }
-  el.appendChild(ol);
-  if(tm) el.appendChild(h('<p class="pk-tm">明日：'+tm+'件</p>'));
+  sec.appendChild(ol);
+  if(tm) sec.appendChild(h('<p class="pk-tm">明日：'+tm+'件</p>'));
   return el;
 }
 /* 一覧の中のそのカードまでスクロールして、一瞬強調する。絞り込みで隠れていれば絞り込みを外す */
@@ -319,7 +345,7 @@ function todaySummary(){
     c.onclick=fn; cells.appendChild(c);
   }
   function go(v){ return function(){ view=v; window.scrollTo(0,0); render(); }; }
-  cell(t.due.length,"締切","今日が締切","hot",go("week"));
+  cell(t.due.length,"締切","今日が締切","today",go("week"));
   cell(t.routines.length,"定期","今日の定期予定（定期予定の一覧へ）","rt",go("rep"));
   cell(t.starts.length,"開始","今日から開始","",go("week"));
   cell(t.stale.length,"滞留","7日以上の滞留（超過の一覧へ）","hot",go("over"));
@@ -384,7 +410,7 @@ function renderListBody(){
     if(g[0]==="期限切れ"){
       arr.sort(function(a,b){ return overdueDays(b)-overdueDays(a); });
       var stale=arr.filter(isStale).length;
-      var lbl=h('<div class="group-label">'+escHtml(title)+(stale?'（うち '+stale+'件が7日以上）':'')+'<button type="button" class="group-link">超過の一覧 ›</button></div>');
+      var lbl=h('<div class="group-label is-late">'+escHtml(title)+(stale?'（うち '+stale+'件が7日以上）':'')+'<button type="button" class="group-link">超過の一覧 ›</button></div>');
       lbl.querySelector("button").onclick=function(){ view="over"; window.scrollTo(0,0); render(); };
       body.appendChild(lbl);
     } else {
