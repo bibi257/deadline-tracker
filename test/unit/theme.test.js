@@ -236,12 +236,12 @@ test('styles.css: 通知の帯（.toast）は画面の上に出る。top を持�
   assert.doesNotMatch(toast, /(?:^|[;{\s])bottom:/);
 });
 
-test('styles.css: 主ボタンの面（--color-accent）は、主ボタン・登録・今日の一手の印（上の線）だけに使う', () => {
+test('styles.css: 主ボタンの面（--color-accent）は、主ボタン・登録・今日の一手の完了ボタンだけに使う', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => /var\(--color-accent\)/.test(m[2]))
     .map((m) => m[1].trim());
   assert.ok(blocks.length > 0);
-  for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do|\.picks\.has-rec::before)(?![\w-])/, sel);
+  for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do)(?![\w-])/, sel);
 });
 
 test('styles.css: スマホ幅（720px 以下）のタブの選択は、薄いオレンジの面と濃いオレンジの文字', () => {
@@ -296,4 +296,79 @@ test('styles.css: 注意の印（超過ではないもの）は赤を使わず�
     assert.ok(hits.length > 0, `${sel} の定義がある`);
     for (const [, body] of hits) assert.doesNotMatch(body, /var\(--color-danger\)/, sel);
   }
+});
+
+/* ---- 書体（memo-style）：手書き風の書体は、自分が書いた言葉だけに使う ---- */
+test('styles.css: 手書き風の書体（--font-family-hand）を、数字・日付・時刻の部品に使わない', () => {
+  const hand = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((m) => m[2].includes('var(--font-family-hand)'))
+    .map((m) => m[1].trim());
+  assert.ok(hand.length > 0, '手書き風の書体を使う規則がある');
+  const NUMERIC = /\.num|\.left \.n|\.day \.d|\.count|input\[type=date\]|input\[type=time\]|\.dv-ev/;
+  assert.deepEqual(hand.filter((s) => NUMERIC.test(s)), []);
+});
+
+test('styles.css: 部品の CSS に書体名の直書き（font-family:"…"）を書かない（書体は変数経由）', () => {
+  assert.doesNotMatch(components, /font-family:\s*["']/);
+});
+
+/* ---- メモ用紙（memo-style）：飾りの配分 ---- */
+test('飾りの配分: 用紙の飾り（テープ・隅のテープ・ストライプ・パンチ穴・丸シール）は決めた場所だけに付く', () => {
+  const html = read('index.html');
+  const dlgStart = html.indexOf('<dialog id="dlg"');
+  const dlgEnd = html.indexOf('</dialog>', dlgStart);
+  assert.ok(dlgStart >= 0 && dlgEnd > dlgStart, '#dlg がある');
+  // index.html：パンチ穴・ストライプ・丸シール・隅のテープは #dlg の中だけ。上のテープも #dlg（ほかは js で付ける）
+  for (const cls of ['paper-tape', 'paper-corner', 'paper-stripe', 'paper-holes', 'paper-seal']) {
+    const at = [...html.matchAll(new RegExp(`${cls}\\b`, 'g'))].map((m) => m.index);
+    assert.ok(at.length > 0, `${cls} が #dlg にある`);
+    for (const i of at) assert.ok(i > dlgStart && i < dlgEnd, `${cls} は #dlg の中だけ`);
+  }
+  // js：用紙の飾り（paper-）を付けてよい場所。上のテープは、ここに書いた場所だけ（1画面に1枚まで）。それ以外の js では使わない
+  const PAPER_JS = { 'js/app-webclass.js': ['wc-dlg'], 'js/app-list.js': ['has-rec paper-tape'], 'js/app-calendar.js': ['cal-main', 'paper-deco'], 'js/app-sync.js': ['ov-dlg'] };
+  for (const f of ['app-calc.js', 'webclass-import.js', 'app-store.js', 'app-ics.js', 'app-view.js', 'app-items.js', 'app-list.js', 'app-calendar.js', 'app-sync.js', 'app-settings.js', 'app-webclass.js', 'app-dialog.js', 'app-fx.js', 'app-select.js', 'app.js']) {
+    const path = `js/${f}`;
+    let src = '';
+    try { src = read(path); } catch { continue; }
+    if (!src.includes('paper-')) continue;
+    assert.ok(path in PAPER_JS, `${path} に paper- の飾りを足すなら、ここで場所を決める`);
+    for (const place of PAPER_JS[path]) assert.ok(src.includes(place), `${path} は ${place} に付ける`);
+  }
+  // 規則：カード（.card）には用紙の飾りを付けない
+  assert.doesNotMatch(compBlock('.card'), /paper/);
+});
+
+test('影: --shadow-paper は dialog の規則だけ（用紙の影）', () => {
+  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((m) => m[2].includes('var(--shadow-paper)'))
+    .map((m) => m[1].trim());
+  assert.deepEqual(blocks, ['dialog']);
+});
+
+test('影: --shadow-popover は自作プルダウンの一覧（.msel-list）だけ', () => {
+  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((m) => m[2].includes('var(--shadow-popover)'))
+    .map((m) => m[1].trim());
+  assert.deepEqual(blocks, ['.msel-list']);
+});
+
+test('配色の比（用紙）: 2つのテーマで、本文の字は用紙・2つの帯の上で 4.5 以上、点線の下線は 3 以上', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const check = (fg, bg, min, what) => assert.ok(ratio(v[fg], v[bg]) >= min, `${t}: ${what} ${fg} on ${bg} = ${ratio(v[fg], v[bg]).toFixed(2)}`);
+    for (const bg of ['--color-paper', '--color-strip-date-bg', '--color-strip-field-bg']) {
+      check('--color-text-primary', bg, 4.5, '本文');
+      check('--color-text-secondary', bg, 4.5, '注記');
+      check('--color-rule-dotted', bg, 3, '点線の下線');
+    }
+  }
+});
+
+test('index.html: Google Fonts は Zen Maru Gothic と Klee One を読み、IBM Plex を読まない（display=swap）', () => {
+  const html = read('index.html');
+  const link = html.match(/<link href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]*)"/);
+  assert.ok(link, 'Google Fonts の読み込みがある');
+  assert.match(link[1], /Zen\+Maru\+Gothic/);
+  assert.match(link[1], /Klee\+One/);
+  assert.match(link[1], /display=swap/);
+  assert.doesNotMatch(html, /IBM\+Plex/);
 });
