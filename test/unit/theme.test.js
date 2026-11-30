@@ -312,6 +312,36 @@ test('styles.css: 部品の CSS に書体名の直書き（font-family:"…"）�
   assert.doesNotMatch(components, /font-family:\s*["']/);
 });
 
+test('書体: 登録画面の回数（#repCountRow）と繰り返し（#fRep）の自作プルダウンは、値も一覧も本文の書体（数字・アプリの言葉は手書きにしない）', () => {
+  const rule = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1].includes('#repCountRow .msel-val'));
+  assert.ok(rule, '回数の値の規則がある');
+  const sels = rule[1].split(',').map((s) => s.trim());
+  for (const want of ['#repCountRow .msel-val', '#repCountRow .msel-opt', '.msel:has(#fRep) .msel-val', '.msel:has(#fRep) .msel-opt']) {
+    assert.ok(sels.includes(want), `${want} が本文の書体の規則にある`);
+  }
+  assert.match(rule[2], /font-family:var\(--font-family-body\)/);
+  assert.ok(!/font-family:var\(--font-family-hand\)/.test(rule[2]));
+});
+
+test('用紙の位置: dialog.paper は fixed（計算後の position）。.paper の規則は position を持たず、dialog 以外の .paper だけ relative', () => {
+  // 部品の CSS の規則から、dialog.paper に当たる position のうち最も強いものを取る（同じ強さなら後の規則が勝つ）
+  const RANK = { '*': 0, dialog: 1, '.paper': 10, 'dialog.paper': 11 };
+  let best = null;
+  for (const m of components.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const pos = /(?:^|;)\s*position:\s*([a-z-]+)/.exec(m[2]);
+    if (!pos) continue;
+    for (const s of m[1].split(',').map((x) => x.trim())) {
+      if (!(s in RANK)) continue;
+      if (!best || RANK[s] >= best.rank) best = { rank: RANK[s], value: pos[1], sel: s };
+    }
+  }
+  assert.ok(best, 'dialog.paper に当たる position の規則がある');
+  assert.equal(best.sel, 'dialog.paper');
+  assert.equal(best.value, 'fixed', `dialog.paper の position は fixed（今は ${best.value}）`);
+  assert.doesNotMatch(compBlock('.paper'), /position:/);
+  assert.match(compBlock('.paper:not(dialog)'), /position:relative/);
+});
+
 /* ---- メモ用紙（memo-style）：飾りの配分 ---- */
 test('飾りの配分: 用紙の飾り（テープ・隅のテープ・ストライプ・パンチ穴・丸シール）は決めた場所だけに付く', () => {
   const html = read('index.html');

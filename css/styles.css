@@ -536,9 +536,13 @@ dialog::backdrop{background:var(--color-overlay)}
    色と影は変数（テーマで変わる）。用紙の地は、パンチ穴・ストライプ・地の色の3つの層を1つの background にまとめる
    （層は部品ごとの変数で持つので、どの組み合わせでも同じ形で載る） */
 .paper{
-  position:relative;border-radius:var(--radius-paper);
+  border-radius:var(--radius-paper);
   background:var(--paper-holes,none),var(--paper-stripe,none),var(--color-paper)
 }
+/* 位置の基準。dialog（登録・WebClass・同期の確認）は、モーダルの既定の fixed のまま（画面に対して出す）。
+   relative にすると、ページの先頭を基準に置かれ、下へスクロールしたあとに画面の外へ出る */
+.paper:not(dialog){position:relative}
+dialog.paper{position:fixed}
 /* 上の中央のテープ（用紙の内側に収める。外へ出す負の位置は使わない） */
 .paper-tape::before{
   content:"";position:absolute;top:0;left:50%;width:88px;height:22px;
@@ -598,8 +602,10 @@ dialog::backdrop{background:var(--color-overlay)}
 }
 .msel-btn:disabled{color:var(--color-text-tertiary);cursor:default}
 .msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-hand)}
-/* 数字（時刻・回数）を含む値は、手書き風にしない（設定・WebClass は本文の書体） */
-.sec .msel-val,.wc-dlg .msel-val,.sec .msel-opt,.wc-dlg .msel-opt{font-family:var(--font-family-body)}
+/* 数字（時刻・回数）を含む値は、手書き風にしない（設定・WebClass は本文の書体）。
+   登録画面の回数（15回）と繰り返し（毎週など）は、アプリが用意した言葉・数字なので本文の書体（自分が書いた言葉ではない） */
+.sec .msel-val,.wc-dlg .msel-val,.sec .msel-opt,.wc-dlg .msel-opt,
+#repCountRow .msel-val,#repCountRow .msel-opt,.msel:has(#fRep) .msel-val,.msel:has(#fRep) .msel-opt{font-family:var(--font-family-body)}
 .msel-caret{flex:none;width:10px;height:6px;background:var(--color-text-tertiary);clip-path:polygon(0 0,100% 0,50% 100%)}
 .msel-btn[aria-expanded="true"] .msel-caret{transform:rotate(180deg)}
 /* 登録画面の値：枠をなくし、点線の下線の中に。値は手書き風（自分が書いた言葉） */
