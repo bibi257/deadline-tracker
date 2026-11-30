@@ -312,11 +312,11 @@ function renderSettings(){
   checkVersionDisplay(s0, myStamp);
 
   // 当日リマインド時刻
-  var s1=h('<div class="sec"><h3>当日リマインドの時刻</h3><p>締切当日の通知を鳴らす時刻です（.ics に入ります）。</p></div>');
+  var s1=h('<div class="sec"><h3 id="setDayHourLabel">当日リマインドの時刻</h3><p>締切当日の通知を鳴らす時刻です（.ics に入ります）。</p></div>');
   var sel=h('<select class="w-max160"></select>');
   for(var hh=5;hh<=22;hh++){ var o=document.createElement("option"); o.value=hh; o.textContent=hh+":00"; if(hh===db.settings.dayHour) o.selected=true; sel.appendChild(o); }
   sel.onchange=function(){ db.settings.dayHour=parseInt(sel.value,10); saveRaw(); toast("当日リマインドを "+sel.value+":00 にしました"); }; // 設定は同期対象外なのでupdatedAtは進めない
-  s1.appendChild(sel); put("notify",s1);
+  s1.appendChild(sel); enhanceSelect(sel,{labelledby:"setDayHourLabel"}); put("notify",s1);
 
   // テンプレート
   var sT=h('<div class="sec"><h3>テンプレート</h3>'+
