@@ -146,6 +146,7 @@ test('styles.css: どのテーマも、文字・状態色・バッジ・ボタ�
       check(`--color-${f}`, '--color-background-surface', 4.5, 'カード');
     }
     check('--color-border-strong', '--color-background-surface', 3, '入力欄の枠');
+    check('--color-border-strong', '--color-background-muted', 3, '沈み面の上の枠');
     check('--color-focus', '--color-background-body', 3, 'フォーカス');
     check('--color-on-accent', '--color-accent', 4.5, '主ボタン');
     check('--color-on-danger', '--color-danger', 4.5, '赤い地');

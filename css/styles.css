@@ -90,7 +90,7 @@ html[data-theme="dark"]{
   --color-on-mark:#EDEBE8; /* --color-text-primary と同じ */
   --color-border:#37322D; /* oklch(32% 0.011 70) */
   --color-border-subtle:#292420; /* --color-background-muted と同じ */
-  --color-border-strong:#6D6863; /* oklch(52% 0.01 70)：調整（見本 38%） */
+  --color-border-strong:#75716B; /* oklch(55% 0.01 70)：沈み面の上でも 3 以上になるよう見本（52%）より明るく調整 */
   --color-accent:#E9A679; /* oklch(78% 0.10 55)：主ボタンの面だけ */
   --color-accent-soft:#412C1E; /* oklch(31.5% 0.04 55)：選択中の面 */
   --color-accent-ink:#F3C2A3; /* oklch(85% 0.07 55)：選択中の文字・今日の印 */
