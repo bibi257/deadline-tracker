@@ -14,6 +14,7 @@ const CORE_FILES = [
   "./js/app-store.js",
   "./js/app-ics.js",
   "./js/app-view.js",
+  "./js/app-select.js",
   "./js/app-items.js",
   "./js/app-list.js",
   "./js/app-calendar.js",

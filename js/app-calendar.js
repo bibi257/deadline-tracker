@@ -390,11 +390,11 @@ function renderCal(){
   var ai=aiFilter();
   main.appendChild(filterRow());
   // 広い画面（960px以上）では、月の表と選んだ日の予定を左右に並べる（styles.css）
-  var layout=h('<div class="cal-layout"><div class="cal-main"></div><div class="cal-side"></div></div>');
+  var layout=h('<div class="cal-layout"><div class="cal-main paper paper-tape"></div><div class="cal-side"></div></div>');
   var cm=layout.querySelector(".cal-main"), side=layout.querySelector(".cal-side");
   main.appendChild(layout);
   var y=calRef.getFullYear(), m=calRef.getMonth();
-  var head=h('<div class="cal-head"><h2><span class="cal-y">'+y+'年 </span><span class="num">'+(m+1)+'<span class="unit">月</span></span></h2><div class="row"></div></div>');
+  var head=h('<div class="cal-head"><h2><span class="cal-y">'+y+'年 </span><span class="num">'+(m+1)+'<span class="unit">月</span></span><span class="star paper-deco" aria-hidden="true"></span></h2><div class="row"></div></div>');
   var prev=h('<button class="nav">‹</button>'), today=h('<button class="nav nav-wide">今月</button>'), next=h('<button class="nav">›</button>');
   prev.onclick=function(){ calRef=new Date(y,m-1,1); selDay=null; render(); };
   next.onclick=function(){ calRef=new Date(y,m+1,1); selDay=null; render(); };

@@ -6,14 +6,20 @@
      2つのブロックに同じ名前をすべてそろえて書く（抜けると前のテーマの値が残る）
    ・名前は --種類-役割-段階。部品は意味の変数だけを参照する
    ・1色1役割：オレンジの面は主ボタンだけ、薄いオレンジの面＋濃いオレンジの文字は選択と今日、
-     赤は超過と、同期・通知の失敗、手帳風の朱印、取り返しのつかない操作だけ（注意の印は太字の文字で示す）。
-     装飾は線・四芒星・点だけ。影は今日の一手だけ
+     赤は超過と、同期・通知の失敗、手帳風の朱印、登録画面の丸シール（淡い朱）、取り返しのつかない操作だけ（注意の印は太字の文字で示す）。
+     装飾は線・四芒星・点と、用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）。用紙の飾りは決めた面だけに付け、カードには付けない。
+     影は今日の一手・ダイアログ・プルダウンの一覧だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
+     角は 6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・設定の節・空の表示）
+     書体は、画面の文字は Zen Maru Gothic、自分が書いた言葉（予定の題名・メモ・入力中の値）は Klee One。数字は Zen Maru Gothic
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）
    ===================================================================== */
 :root{
   /* 文字の形 */
-  --font-family-body:"IBM Plex Sans JP","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
+  --font-family-body:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
   --font-family-num:var(--font-family-body);
+  /* 自分が書いた言葉だけ（予定の題名・メモ・入力中の値）。数字・日付・時刻には使わない */
+  --font-family-hand:"Klee One","Zen Maru Gothic","Hiragino Maru Gothic ProN",system-ui,sans-serif;
+  --font-weight-hand:600; /* Klee One の太字（題名）。大きさは変えない */
   /* 文字の大きさ（11px 未満は使わない。場当たりの数値を書かず、ここから選ぶ） */
   --font-size-xs:11px; --font-size-s:12px; --font-size-m:13px; --font-size-l:14px; --font-size-xl:15px;
   --font-size-2xl:17px; --font-size-3xl:21px; --font-size-4xl:26px; --font-size-5xl:30px; --font-size-6xl:34px; --font-size-display:46px;
@@ -28,6 +34,8 @@
   --z-header:20; --z-sheet:50; --z-toast:70;
   --target-min:44px; --layout-list-max:680px;
   --radius-large:12px; /* 見本の --r-l（登録・設定の枠・今日の一手・通知の帯） */
+  --radius-paper:14px; /* 用紙（ダイアログ・今日の一手・カレンダー・設定の節・空の表示） */
+  --radius-popover:12px; /* 自作プルダウンの一覧 */
   /* 四芒星（見本の star の path を、マスクの画像にしたもの。< > # は %3C %3E %23 にしてある） */
   --star-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5c.9 6.6 3.9 9.6 10.5 10.5-6.6.9-9.6 3.9-10.5 10.5-.9-6.6-3.9-9.6-10.5-10.5C8.1 11.1 11.1 8.1 12 1.5z'/%3E%3C/svg%3E");
   /* 色見本の縁（どのテーマでも同じ） */
@@ -74,6 +82,20 @@
   --color-band-focus:#8A5435; /* 帯の中のフォーカス枠（白い帯の上で 3 以上。--color-accent-ink と同じ） */
   --color-band-danger:#A21A1B; /* 帯の中の赤（オフラインの星）。--color-status-overdue-text と同じ */
   --shadow-rec:0 1px 2px rgba(30,36,48,.06), 0 8px 24px -6px rgba(30,36,48,.16);
+  /* メモ用紙（見本の値を写したもの。配色の比は §5 のテストで見張る） */
+  --color-paper:#FFFDF9; /* 用紙の地（見本の --paper） */
+  --color-tape:rgba(240,196,166,.40); /* 上のテープ（見本の --tape） */
+  --color-tape-alt:rgba(238,218,176,.48); /* 隅のテープ（見本の --tape-2） */
+  --color-stripe:rgba(242,205,180,.45); --color-stripe-2:rgba(245,227,201,.40); /* 下端のストライプ（2色の交互） */
+  --color-hole:#F4F6F8; /* パンチ穴：地（背景）と同じ色 */
+  --color-hole-edge:rgba(150,110,80,.10); /* パンチ穴の縁（ごく淡く） */
+  --color-deco:#F2CDB4; --color-deco-2:#F5E3C9; /* ✦（淡い柿）と点（淡いクリーム寄り） */
+  --color-seal-bg:#EDB3A8; --color-seal-text:#8E3A2F; /* 丸シール（淡い朱）。判子ではなく飾り */
+  --color-strip-date-bg:#FDF3EC; /* 日時の帯（柿 soft） */
+  --color-strip-field-bg:#FCF7EC; /* 区分・繰り返しの帯（クリーム） */
+  --color-rule-dotted:#958A80; /* 点線の下線：入力欄の境目なので 3 以上（WCAG 1.4.11） */
+  --shadow-paper:0 1px 3px rgba(120,80,50,.05), 0 18px 40px -8px rgba(120,80,50,.11);
+  --shadow-popover:0 2px 6px rgba(120,80,50,.06), 0 14px 32px -6px rgba(120,80,50,.16);
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
 html[data-theme="dark"]{
@@ -108,6 +130,20 @@ html[data-theme="dark"]{
   --color-band-focus:#8A5435; /* 帯の中のフォーカス枠（柿と同じ。白系の帯の上で 3 以上） */
   --color-band-danger:#A21A1B; /* 帯の中の赤（柿と同じ） */
   --shadow-rec:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -8px rgba(0,0,0,.6);
+  /* メモ用紙：墨は「夜のメモ」（飾りはそのまま、色だけ暗く淡く） */
+  --color-paper:#201C18; /* 用紙＝今の面 */
+  --color-tape:rgba(253,168,86,.16);
+  --color-tape-alt:rgba(236,222,190,.09);
+  --color-stripe:rgba(253,168,86,.08); --color-stripe-2:rgba(236,222,190,.05);
+  --color-hole:#191511; /* 地（背景）と同じ */
+  --color-hole-edge:rgba(255,255,255,.06);
+  --color-deco:#5A4A3A; --color-deco-2:#4A3D31;
+  --color-seal-bg:#3A2220; --color-seal-text:#E88A80;
+  --color-strip-date-bg:#2A2018;
+  --color-strip-field-bg:#22211D;
+  --color-rule-dotted:#6F757B; /* 用紙・2つの帯の上で 3 以上 */
+  --shadow-paper:0 0 0 1px rgba(255,255,255,.05), 0 12px 32px -8px rgba(0,0,0,.6);
+  --shadow-popover:0 0 0 1px rgba(255,255,255,.06), 0 10px 24px -6px rgba(0,0,0,.55);
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -132,10 +168,12 @@ button{cursor:pointer}
 header{
   position:sticky;top:0;z-index:var(--z-header);background:var(--color-background-body);
   padding-top:env(safe-area-inset-top);
-  border-bottom:1px solid var(--color-border);
+  border-bottom:1.5px dotted var(--color-rule-dotted);
 }
 .head-in{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--spacing-3);padding:var(--spacing-4) 0 10px}
 .brand{font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-3xl);letter-spacing:.04em;margin:0;line-height:1.2}
+/* 「期日帳」の右肩に淡い ✦（見本のヘッダーの飾り） */
+.brand::after{content:"✦";margin-left:var(--spacing-1);font-size:var(--font-size-xs);vertical-align:top;color:var(--color-deco)}
 .today{font-family:var(--font-family-num);font-size:var(--font-size-m);color:var(--color-text-secondary);letter-spacing:0;margin-top:var(--spacing-1)}
 .today .num{font-size:var(--font-size-xl);color:var(--color-text-primary)}
 .count{text-align:right;line-height:1;flex-shrink:0;white-space:nowrap}
@@ -169,14 +207,14 @@ header{
 /* 絞り込みの列のチップは枠を消し、選んだものだけ面で示す */
 .filters .chip{border-color:transparent;background:none;min-height:40px}
 /* 選んだチップ：薄いオレンジの面と濃いオレンジの文字（1色1役割） */
-.chip[aria-pressed="true"]{background:var(--color-accent-soft);border-color:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
+.chip[aria-pressed="true"]{background:var(--color-accent-soft);border-color:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold);border-radius:var(--radius-full)}
 
 /* ---- 一覧の見出し（見本の .sec-head：文字の後ろに線）。期限切れの見出しは赤 ---- */
 .group-label{
   display:flex;align-items:center;gap:var(--spacing-2);margin:28px 0 var(--spacing-3);
   font-family:var(--font-family-body);font-size:var(--font-size-l);font-weight:var(--font-weight-bold);letter-spacing:0;color:var(--color-text-primary)
 }
-.group-label::after{content:"";flex:1;height:1px;background:var(--color-border)}
+.group-label::after{content:"";flex:1;height:0;border-top:1.5px dotted var(--color-rule-dotted)}
 .group-label.is-late{color:var(--color-danger)}
 
 /* ---- 台帳の一枚（カード） ---- */
@@ -206,7 +244,7 @@ header{
 .left .n.long{font-size:var(--font-size-3xl)}
 .left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-s);font-weight:var(--font-weight-medium);line-height:1.4;color:var(--color-text-secondary);white-space:nowrap}
 .card.done .left .n{color:var(--color-text-tertiary)}
-.title{font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);margin:0 0 var(--spacing-1);line-height:1.45;word-break:break-word}
+.title{font-family:var(--font-family-hand);font-size:var(--font-size-xl);font-weight:var(--font-weight-hand);margin:0 0 var(--spacing-1);line-height:1.45;word-break:break-word}
 .card.done .title{text-decoration:line-through;text-decoration-color:var(--color-text-tertiary);color:var(--color-text-secondary)}
 .meta{font-size:var(--font-size-s);color:var(--color-text-secondary);display:flex;flex-wrap:wrap;gap:2px var(--spacing-3);align-items:center}
 .cat{font-size:var(--font-size-xs);color:var(--color-text-primary);font-weight:var(--font-weight-medium);letter-spacing:.04em}
@@ -229,7 +267,7 @@ header{
 .badge.rt{border-color:var(--color-routine)}
 .badge.rt i{color:var(--color-text-secondary)}
 .badge.ok{border-color:var(--color-border);color:var(--color-text-tertiary)}
-.memo{font-size:var(--font-size-m);color:var(--color-text-secondary);margin:6px 0 0;white-space:pre-wrap;padding:var(--spacing-2);border:1px solid var(--color-border-subtle);border-radius:var(--radius-inner);background:var(--color-background-muted)}
+.memo{font-family:var(--font-family-hand);font-size:var(--font-size-m);color:var(--color-text-secondary);margin:6px 0 0;white-space:pre-wrap;padding:var(--spacing-2);border:1px solid var(--color-border-subtle);border-radius:var(--radius-inner);background:var(--color-background-muted)}
 /* AI が Discord から足した未確認の項目（docs/DISCORD-IMPORT.md のフェーズ5） */
 .badge.ai-unverified{border-color:var(--color-info);border-style:dashed}
 .badge.ai-unverified i{color:var(--color-info)}
@@ -261,7 +299,7 @@ header{
 
 /* ---- クイック入力 ---- */
 .quick{display:flex;gap:0;margin:var(--spacing-4) 0 0;border:1px solid var(--color-border-strong);border-radius:var(--radius-element);background:var(--color-background-surface)}
-.quick input{flex:1;min-width:0;border:0!important;background:transparent!important;padding:11px var(--spacing-3);font-size:var(--font-size-xl);border-radius:0!important}
+.quick input{flex:1;min-width:0;border:0!important;background:transparent!important;padding:11px var(--spacing-3);font-family:var(--font-family-hand);font-size:var(--font-size-xl);border-radius:0!important}
 .quick input:focus{outline:none;box-shadow:none}
 .quick:focus-within{outline:2px solid var(--color-focus);outline-offset:1px}
 /* 「追加」は塗らない（面は欄と同じ、左に 1px の線） */
@@ -280,7 +318,7 @@ header{
 .quick-help code{font-size:var(--font-size-s);background:var(--color-background-surface);border:1px solid var(--color-border-subtle);padding:0 var(--spacing-1);border-radius:var(--radius-element)}
 
 /* ---- 今日のサマリー（台帳の集計行） ---- */
-.sum{margin:14px 0 0;border-top:1px solid var(--color-text-primary);border-bottom:1px solid var(--color-border)}
+.sum{margin:14px 0 0;border-top:1px solid var(--color-text-primary);border-bottom:1.5px dotted var(--color-rule-dotted)}
 .sum-head{display:flex;align-items:baseline;justify-content:space-between;width:100%;border:0;background:none;padding:var(--spacing-2) 0;text-align:left}
 .sum-head b{font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-l);letter-spacing:.06em;color:var(--color-text-primary)}
 .sum-head span{font-size:var(--font-size-s);color:var(--color-text-tertiary)}
@@ -292,7 +330,7 @@ header{
 .sum-cell small{display:block;font-size:var(--font-size-xs);color:var(--color-text-tertiary);letter-spacing:.02em;line-height:1.35}
 .sum-cell.hot .num{color:var(--color-danger)}
 .sum-cell.today .num{color:var(--color-accent-ink)}
-.sum-list{grid-column:1/-1;font-size:var(--font-size-m);color:var(--color-text-secondary);margin:var(--spacing-2) 0 0;padding:6px 0 0;list-style:none;border-top:1px dashed var(--color-border)}
+.sum-list{grid-column:1/-1;font-size:var(--font-size-m);color:var(--color-text-secondary);margin:var(--spacing-2) 0 0;padding:6px 0 0;list-style:none;border-top:1.5px dotted var(--color-rule-dotted)}
 .sum-list li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:420px){
   .sum-body{grid-template-columns:repeat(2,1fr);row-gap:var(--spacing-2)}
@@ -310,7 +348,7 @@ header{
 .nav{border:1px solid var(--color-border);background:none;border-radius:var(--radius-element);width:36px;height:36px;font-size:var(--font-size-l);color:var(--color-text-secondary)}
 .nav:hover{border-color:var(--color-text-tertiary)}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;border:0}
-.dow{text-align:center;font-size:var(--font-size-xs);padding:0 0 6px;margin-bottom:var(--spacing-1);color:var(--color-text-tertiary);border:0;border-bottom:1px solid var(--color-border);font-weight:var(--font-weight-medium)}
+.dow{text-align:center;font-size:var(--font-size-xs);padding:0 0 6px;margin-bottom:var(--spacing-1);color:var(--color-text-tertiary);border:0;border-bottom:1.5px dotted var(--color-rule-dotted);font-weight:var(--font-weight-medium)}
 .day{position:relative;background:none;min-height:50px;padding:6px 0 var(--spacing-1);border:0;border-radius:var(--radius-element);text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--spacing-1)}
 .day:hover{background:var(--color-background-body)}
 .day.out{background:transparent;color:var(--color-text-tertiary)}
@@ -343,7 +381,7 @@ header{
 .week{margin-top:14px;border-top:1px solid var(--color-text-primary);
   /* 見出しの3つの欄の幅（日付・曜日と›・今日／明日）。全行で同じ位置から始める */
   --wk-date:3.9rem;--wk-dow:3.6rem;--wk-tag:3.2rem;--wk-head:calc(var(--wk-date) + var(--wk-dow) + var(--wk-tag) + var(--spacing-2))}
-.wday{display:grid;grid-template-columns:var(--wk-head) 1fr;gap:10px;padding:9px 0 9px 9px;border-bottom:1px solid var(--color-border)}
+.wday{display:grid;grid-template-columns:var(--wk-head) 1fr;gap:10px;padding:9px 0 9px 9px;border-bottom:1.5px dotted var(--color-rule-dotted)}
 .wday-head{display:grid;grid-template-columns:var(--wk-date) var(--wk-dow) var(--wk-tag);column-gap:var(--spacing-1);align-items:baseline;align-content:start;white-space:nowrap}
 .wday-head .w-full{grid-column:1/-1}
 .wcol-dow{display:inline-flex;align-items:baseline;gap:3px}
@@ -370,7 +408,7 @@ header{
 .witem{display:flex;align-items:baseline;gap:7px;padding:3px var(--spacing-1);border-radius:var(--radius-element);cursor:pointer;min-width:0}
 .witem:hover{background:var(--color-background-surface)}
 .wmark{flex-shrink:0;font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
-.wtitle{font-size:var(--font-size-l);font-weight:var(--font-weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.wtitle{font-family:var(--font-family-hand);font-size:var(--font-size-l);font-weight:var(--font-weight-hand);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .wcat{font-size:var(--font-size-xs);color:var(--color-text-tertiary);flex-shrink:0}
 .wcat::before{content:"#"}
 .wplace{font-size:var(--font-size-xs);color:var(--color-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 40%;min-width:0}
@@ -412,8 +450,10 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .dv-now::before{content:"";position:absolute;left:-4px;top:-4px;width:7px;height:7px;background:var(--color-accent-ink)}
 
 /* ---- 空・お知らせ ---- */
-.empty{border:1px dashed var(--color-border);border-radius:var(--radius-element);padding:26px 18px;text-align:center;color:var(--color-text-secondary);font-size:var(--font-size-l)}
+/* 空の表示：破線の枠はやめて用紙に（影なし）。隅に小さいテープ（.paper-corner と同じ形） */
+.empty{position:relative;background:var(--color-paper);border-radius:var(--radius-paper);padding:26px 18px;text-align:center;color:var(--color-text-secondary);font-size:var(--font-size-l)}
 .empty b{display:block;color:var(--color-text-primary);font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-xl);margin-bottom:var(--spacing-1)}
+.empty b::before{content:"✦";color:var(--color-deco);margin-right:var(--spacing-1)}
 .notice{background:var(--color-mark);color:var(--color-on-mark);font-size:var(--font-size-m);padding:var(--spacing-2) var(--spacing-3);border-radius:var(--radius-element);margin:var(--spacing-3) 0}
 
 /* ---- 登録ボタン ---- */
@@ -421,14 +461,14 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
   position:fixed;left:50%;transform:translateX(-50%);
   bottom:calc(16px + env(safe-area-inset-bottom));z-index:30;
   border:0;background:var(--color-accent);color:var(--color-on-accent);
-  border-radius:var(--radius-container);padding:var(--spacing-3) var(--spacing-6);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);letter-spacing:.06em;
+  border-radius:var(--radius-full);padding:var(--spacing-3) var(--spacing-6);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);letter-spacing:.06em;
   box-shadow:0 0 0 4px var(--color-background-body)
 }
 .fab-plus{margin-right:var(--spacing-1)}
 .fab:active{transform:translateX(-50%) translateY(1px)}
 
 /* ---- 設定 ---- */
-.sec{background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);box-shadow:none;padding:14px;margin:14px 0}
+.sec{background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-paper);box-shadow:none;padding:14px;margin:14px 0}
 .sec h3{margin:0 0 var(--spacing-1);font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-xl);letter-spacing:.04em}
 :where(.sec) p{margin:0 0 10px;font-size:var(--font-size-m);color:var(--color-text-secondary)}
 /* 設定画面：先頭の目次と、グループの見出し（節の h3 より一段大きい） */
@@ -436,7 +476,8 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .set-toc button{border:1px solid var(--color-border);background:var(--color-background-surface);color:var(--color-text-secondary);border-radius:var(--radius-element);padding:7px 11px;font-size:var(--font-size-m)}
 .set-toc button:hover{color:var(--color-text-primary);border-color:var(--color-text-tertiary)}
 .set-group{display:flex;align-items:center;gap:var(--spacing-2);margin:26px 0 0;padding:0 0 var(--spacing-1);font-family:var(--font-family-body);font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);letter-spacing:0}
-.set-group::after{content:"";flex:1;height:1px;background:var(--color-border)}
+.set-group::before{content:"✦";color:var(--color-deco);font-size:var(--font-size-m)}
+.set-group::after{content:"";flex:1;height:0;border-top:1.5px dotted var(--color-rule-dotted)}
 .set-group + .sec{margin-top:10px}
 .sync-warn{display:flex;align-items:center;flex-wrap:wrap;gap:6px var(--spacing-2)}
 .sync-warn .badge{border-color:var(--color-danger);color:var(--color-danger)}
@@ -467,7 +508,7 @@ textarea{resize:vertical;min-height:64px}
 /* ---- ダイアログ ---- */
 dialog{
   border:1px solid var(--color-border);border-radius:var(--radius-large);background:var(--color-background-surface);color:var(--color-text-primary);
-  padding:0;width:min(520px,calc(100% - 24px));box-shadow:none
+  padding:0;width:min(520px,calc(100% - 24px));box-shadow:var(--shadow-paper)
 }
 dialog::backdrop{background:var(--color-overlay)}
 .dlg-in{padding:18px 18px var(--spacing-4)}
@@ -475,8 +516,9 @@ dialog::backdrop{background:var(--color-overlay)}
 .chk{display:flex;gap:var(--spacing-2);align-items:flex-start;font-size:var(--font-size-m);margin:0 0 var(--spacing-3)}
 .chk input{width:auto;margin-top:2px;flex-shrink:0}
 .chk small{display:block;font-size:var(--font-size-s);color:var(--color-text-tertiary);margin-top:1px}
-.dlg-more{margin:0 0 14px;border-top:1px dashed var(--color-border);padding-top:var(--spacing-2)}
+.dlg-more{margin:0 0 14px;border-top:1.5px dotted var(--color-rule-dotted);padding-top:var(--spacing-2)}
 .dlg-more>summary{cursor:pointer;font-size:var(--font-size-m);color:var(--color-text-secondary);padding:6px 0;margin-bottom:6px;list-style-position:inside}
+.dlg-more>summary::before{content:"✦";color:var(--color-deco);margin-right:var(--spacing-1)}
 .dlg-more[open]>summary{color:var(--color-text-primary)}
 .dlg-in h2{margin:0 0 14px;font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-2xl);letter-spacing:.04em;padding-bottom:var(--spacing-2);border-bottom:1px solid var(--color-border)}
 .ov-h{font-weight:var(--font-weight-bold);margin:10px 0 var(--spacing-1)}
@@ -489,6 +531,106 @@ dialog::backdrop{background:var(--color-overlay)}
 @media (max-width:520px){
   dialog{margin:auto 0 0;width:100%;max-width:100%;max-height:92vh;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
+
+/* ---- メモ用紙（見本の .sheet）。飾り（テープ・パンチ穴・ストライプ・丸シール）は登録・編集ダイアログ（#dlg）だけ ----
+   色と影は変数（テーマで変わる）。用紙の地は、パンチ穴・ストライプ・地の色の3つの層を1つの background にまとめる
+   （層は部品ごとの変数で持つので、どの組み合わせでも同じ形で載る） */
+.paper{
+  border-radius:var(--radius-paper);
+  background:var(--paper-holes,none),var(--paper-stripe,none),var(--color-paper)
+}
+/* 位置の基準。dialog（登録・WebClass・同期の確認）は、モーダルの既定の fixed のまま（画面に対して出す）。
+   relative にすると、ページの先頭を基準に置かれ、下へスクロールしたあとに画面の外へ出る */
+.paper:not(dialog){position:relative}
+dialog.paper{position:fixed}
+/* 上の中央のテープ（用紙の内側に収める。外へ出す負の位置は使わない） */
+.paper-tape::before{
+  content:"";position:absolute;top:0;left:50%;width:88px;height:22px;
+  transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
+  clip-path:polygon(2% 0,98% 0,100% 20%,98.5% 45%,100% 70%,98% 100%,2% 100%,0 78%,1.5% 50%,0 25%)
+}
+/* 右下の隅の小さいテープ */
+.paper-corner::after,.empty::after{
+  content:"";position:absolute;right:20px;bottom:8px;width:64px;height:20px;
+  transform:rotate(7deg);background:var(--color-tape-alt);pointer-events:none;
+  clip-path:polygon(3% 0,97% 0,100% 30%,98% 60%,100% 100%,3% 100%,0 70%,2% 40%)
+}
+/* 下端のストライプ（背景の層） */
+.paper-stripe{--paper-stripe:repeating-linear-gradient(135deg,var(--color-stripe) 0 5px,var(--color-stripe-2) 5px 10px) 0 100%/100% 10px no-repeat}
+/* 左端のパンチ穴（背景の層。地と同じ色の丸を、縦に 28px おき） */
+.paper-holes{--paper-holes:radial-gradient(circle at 12px 14px,var(--color-hole) 3.5px,var(--color-hole-edge) 4px,transparent 4.5px) 0 0/100% 28px repeat-y}
+/* 丸シールの印（「期」）と ✦・点 */
+.paper-seal{
+  display:inline-grid;place-items:center;flex:none;width:34px;height:34px;margin-left:auto;border-radius:50%;
+  background:var(--color-seal-bg);color:var(--color-seal-text);font-size:var(--font-size-l);font-weight:var(--font-weight-bold);line-height:1;
+  box-shadow:0 0 0 2px var(--color-paper);transform:rotate(-8deg)
+}
+.paper-deco{color:var(--color-deco)}
+.paper-dot{display:inline-block;flex:none;width:5px;height:5px;border-radius:50%;background:var(--color-deco-2)}
+/* 見出しの行（見出しの横に ✦ と点と印）。見出しの下の線は、見本どおりなし */
+.dlg-head{display:flex;align-items:center;gap:var(--spacing-2);margin:0 0 var(--spacing-4)}
+.dlg-head h2{margin:0;padding:0;border:0;letter-spacing:.06em}
+/* 用紙の中の余白（上はテープの分、下は隅のテープの分。パンチ穴があるときは左を広げる） */
+.paper-form{padding:var(--spacing-6) var(--spacing-5) var(--spacing-8)}
+.paper-holes .paper-form{padding-left:var(--spacing-8)}
+/* 項目：入力欄の枠をなくし、下にだけ点線。選んでいる間は実線で示す（色だけに頼らない） */
+.paper-form .field{border-bottom:1.5px dotted var(--color-rule-dotted);padding-bottom:var(--spacing-1);margin-bottom:var(--spacing-4)}
+.paper-form .field:focus-within{border-bottom-style:solid;border-bottom-color:var(--color-focus)}
+.paper-form .field input,.paper-form .field select,.paper-form .field textarea{border:0;border-radius:0;background:transparent;padding:var(--spacing-1) 0;width:100%}
+/* 自分が書いた言葉（入力中の値・メモ）は手書き風。日付と時刻は Zen Maru Gothic のまま */
+.paper-form input[type=text],.paper-form textarea{font-family:var(--font-family-hand);font-weight:var(--font-weight-regular);line-height:1.6}
+/* 日時・区分の帯（角 10px の面。帯の中の項目は上と同じ点線） */
+.paper-strip{margin:0 calc(-1 * var(--spacing-2)) var(--spacing-4);padding:var(--spacing-3) var(--spacing-3) var(--spacing-2);border-radius:var(--radius-container)}
+.paper-strip.is-date{background:var(--color-strip-date-bg)}
+.paper-strip.is-field{background:var(--color-strip-field-bg)}
+.paper-strip .field{margin-bottom:var(--spacing-3)}
+/* 狭い画面（下からのシート）：角は上の2つだけ */
+@media (max-width:520px){
+  .paper{border-radius:var(--radius-paper) var(--radius-paper) 0 0}
+}
+
+/* ---- 自作のプルダウン（選ぶだけのコンボボックス）。元の select は隠して値の置き場（js/app-select.js）----
+   枠のボタン（設定・WebClass）と、点線の下線のボタン（登録画面の .paper-form の中）。一覧は絶対配置で、並びは動かさない */
+.msel{position:relative;min-width:0}
+.msel:has(.w-max160){max-width:160px}
+/* 項目の見出しの書き方（.field span）を、自作の部品の中の span には効かせない（値の大きさ・字間・色を親から受け継ぐ） */
+.msel span{margin:0;letter-spacing:0;font-size:inherit;color:inherit}
+.msel-btn{
+  display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-2);width:100%;min-width:0;min-height:var(--target-min);
+  padding:var(--spacing-2) var(--spacing-3);border:1px solid var(--color-border-strong);border-radius:var(--radius-element);
+  background:var(--color-background-surface);color:var(--color-text-primary);font-size:var(--font-size-l);text-align:left;cursor:pointer
+}
+.msel-btn:disabled{color:var(--color-text-tertiary);cursor:default}
+.msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-hand)}
+/* 数字（時刻・回数）を含む値は、手書き風にしない（設定・WebClass は本文の書体）。
+   登録画面の回数（15回）と繰り返し（毎週など）は、アプリが用意した言葉・数字なので本文の書体（自分が書いた言葉ではない） */
+.sec .msel-val,.wc-dlg .msel-val,.sec .msel-opt,.wc-dlg .msel-opt,
+#repCountRow .msel-val,#repCountRow .msel-opt,.msel:has(#fRep) .msel-val,.msel:has(#fRep) .msel-opt{font-family:var(--font-family-body)}
+.msel-caret{flex:none;width:10px;height:6px;background:var(--color-text-tertiary);clip-path:polygon(0 0,100% 0,50% 100%)}
+.msel-btn[aria-expanded="true"] .msel-caret{transform:rotate(180deg)}
+/* 登録画面の値：枠をなくし、点線の下線の中に。値は手書き風（自分が書いた言葉） */
+.paper-form .msel-btn{border:0;border-radius:0;background:transparent;padding:var(--spacing-1) 0;min-height:0;font-family:var(--font-family-hand);font-size:var(--font-size-xl);line-height:1.6}
+.paper-form .msel-btn:disabled{color:var(--color-text-tertiary)}
+/* 開いた一覧：白い紙の面、角 12px、柔らかい影（影はここと dialog だけ） */
+.msel-list{
+  position:absolute;z-index:5;top:100%;left:0;min-width:100%;max-height:280px;overflow-y:auto;
+  margin:var(--spacing-1) 0 0;padding:6px;list-style:none;
+  background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-popover);box-shadow:var(--shadow-popover)
+}
+.msel.is-up .msel-list{top:auto;bottom:100%;margin:0 0 var(--spacing-1)}
+.msel-opt{
+  position:relative;display:flex;align-items:center;min-height:var(--target-min);
+  padding:var(--spacing-2) var(--spacing-3) var(--spacing-2) var(--spacing-8);border-radius:var(--radius-element);
+  color:var(--color-text-secondary);font-family:var(--font-family-hand);font-size:var(--font-size-xl);line-height:1.75;white-space:nowrap;cursor:pointer
+}
+.msel-opt.is-active{background:var(--color-accent-soft)}
+/* 選んでいる項目：✦ と濃いオレンジの太字（1色1役割）。✦ は選んでいるときだけ見せる */
+.msel-opt .star{position:absolute;left:var(--spacing-3);top:50%;transform:translateY(-50%);color:var(--color-accent-ink);visibility:hidden}
+.msel-opt[aria-selected="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
+.msel-opt[aria-selected="true"] .star{visibility:visible}
+.msel-opt[aria-disabled="true"]{color:var(--color-text-tertiary)}
+/* WebClass の並び順の見出し */
+.wc-sort-row{display:flex;align-items:center;gap:var(--spacing-2);font-size:var(--font-size-m);color:var(--color-text-secondary)}
 
 /* ---- トースト ---- */
 /* 通知：画面の上部に出る白い帯（見本の .band）。「元に戻す」も帯の中に出す */
@@ -942,13 +1084,13 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .pk-hint{font-size:var(--font-size-s);color:var(--color-text-tertiary)}
 .picks{margin:0;background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);padding:var(--spacing-3) var(--spacing-4)}
 .picks.slim{border-style:dashed;background:transparent}
-.picks.has-rec{position:relative;border-color:transparent;box-shadow:var(--shadow-rec);padding:18px 18px var(--spacing-4);overflow:hidden}
-.picks.has-rec::before{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;background:var(--color-accent)}
+/* 主役の欄：用紙の角（14px）と影。上の線は、テープ（.paper-tape::before）に置き換えた */
+.picks.has-rec{position:relative;border-color:transparent;border-radius:var(--radius-paper);box-shadow:var(--shadow-rec);padding:var(--spacing-6) 18px var(--spacing-4);overflow:hidden}
 .rec-label{display:flex;align-items:center;gap:6px;font-size:var(--font-size-m);font-weight:var(--font-weight-bold);color:var(--color-accent-ink)}
 .rec-why{margin-left:auto;font-size:var(--font-size-s);font-weight:var(--font-weight-medium);color:var(--color-text-secondary)}
 .rec-main{display:flex;gap:var(--spacing-4);align-items:flex-end;margin-top:10px}
 .rec-body{flex:1;min-width:0}
-.rec-title{margin:0;font-size:var(--font-size-3xl);font-weight:var(--font-weight-bold);line-height:1.4;overflow-wrap:anywhere}
+.rec-title{margin:0;font-family:var(--font-family-hand);font-size:var(--font-size-3xl);font-weight:var(--font-weight-hand);line-height:1.4;overflow-wrap:anywhere}
 .rec-go{border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;max-width:100%}
 .rec-go:hover{text-decoration:underline;text-underline-offset:3px}
 .rec-meta{margin-top:4px}
@@ -970,7 +1112,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .rec-do:active{translate:0 1px}
 .rec-sub{display:flex;justify-content:center;gap:var(--spacing-5);margin-top:10px}
 .rec-text{border:0;background:none;color:var(--color-text-secondary);font-size:var(--font-size-m);padding:var(--spacing-2) 6px;border-radius:var(--radius-element);min-height:var(--target-min)}
-.picks.has-rec .pk-list{margin-top:var(--spacing-3);border-top:1px solid var(--color-border)}
+.picks.has-rec .pk-list{margin-top:var(--spacing-3);border-top:1.5px dotted var(--color-rule-dotted)}
 .pk-list{list-style:none;margin:0;padding:0}
 .pk-row{display:flex;align-items:center;gap:var(--spacing-2);min-height:34px;border-bottom:1px solid var(--color-border);font-size:var(--font-size-m)}
 .pk-row.blank{color:var(--color-text-tertiary)}
@@ -997,7 +1139,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .chk-in:checked+.chk-box::after{content:"✓";font-weight:var(--font-weight-bold)}
 .chk-in:checked~.chk-text{color:var(--color-text-tertiary)}
 .chk-in:focus-visible+.chk-box{outline:2px solid var(--color-text-primary);outline-offset:2px}
-.chk-text{min-width:0;overflow-wrap:anywhere}
+.chk-text{font-family:var(--font-family-hand);min-width:0;overflow-wrap:anywhere}
 .locked .chk-row{cursor:default;opacity:.55}
 .memo-more{border:0;background:none;padding:var(--spacing-1) 0;font-size:var(--font-size-s);color:var(--color-text-tertiary);text-decoration:underline;text-underline-offset:3px}
 .memo-more:hover{color:var(--color-text-primary)}
@@ -1034,9 +1176,10 @@ main[inert],.fab[inert]{opacity:.55}
 .ico-row .act{border:1px solid var(--color-border);padding:2px var(--spacing-2)}
 /* WebClass の CSV の取り込み（プレビュー） */
 .wc-dlg{width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 24px)}
-.wc-dlg .dlg-in{display:flex;flex-direction:column;max-height:calc(100dvh - 26px)}
+.wc-dlg .dlg-in{display:flex;flex-direction:column;max-height:calc(100dvh - 26px);padding-top:var(--spacing-6)}
 .wc-tools{display:flex;flex-direction:column;gap:var(--spacing-2);margin-bottom:var(--spacing-2)}
-.wc-q{width:100%}
+/* 絞り込みの入力欄だけ、点線の下線（ほかの入力欄は箱のまま） */
+.wc-q{width:100%;border:0;border-bottom:1.5px dotted var(--color-rule-dotted);border-radius:0;background:transparent;padding:var(--spacing-1) 0}
 .wc-bulk{align-items:center}
 .wc-bulk .act{border:1px solid var(--color-border)}
 .wc-ex{display:inline-flex;align-items:center;gap:var(--spacing-1);font-size:var(--font-size-m);color:var(--color-text-secondary);margin-left:auto}

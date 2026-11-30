@@ -23,7 +23,7 @@
 <meta name="build-stamp" content="dev">
 <!-- アプリの版番号（設定の「バージョン」に「2026-11-04 12:00 v4.0」のように出る）。大きな変更のときに手で上げる。決め方は docs/VERSIONS.md。
      package.json の version（4.0.0）と major.minor をそろえる（テストで確かめる） -->
-<meta name="app-version" content="5.4">
+<meta name="app-version" content="5.5">
 <title>期日帳</title>
 <meta name="description" content="予定と締切を1つのカレンダーで管理し、カレンダー通知とチャット通知に渡すツール">
 <link rel="manifest" href="manifest.webmanifest">
@@ -36,7 +36,7 @@
 <link rel="icon" href="assets/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="js/theme-boot.js"></script>
 <link rel="stylesheet" href="css/styles.css?v=dev">
 </head>
@@ -75,15 +75,21 @@
 <button class="fab" id="fabAdd" aria-label="予定を登録"><span class="fab-plus" aria-hidden="true">＋</span><span class="fab-text">予定を登録</span></button>
 <div class="toast" id="toast" role="status"><div class="toast-in"><span class="star" aria-hidden="true"></span><span id="toastMsg"></span><button id="toastAction" hidden></button><button type="button" class="toast-x" id="toastClose" aria-label="通知を閉じる">×</button></div></div>
 
-<dialog id="dlg">
-  <form method="dialog" class="dlg-in" id="dlgForm">
-    <h2 id="dlgTitle">予定を登録</h2>
+<dialog id="dlg" class="paper paper-tape paper-corner paper-stripe paper-holes">
+  <form method="dialog" class="dlg-in paper-form" id="dlgForm">
+    <div class="dlg-head">
+      <h2 id="dlgTitle">予定を登録</h2>
+      <span class="star paper-deco" aria-hidden="true"></span>
+      <span class="paper-dot paper-deco" aria-hidden="true"></span>
+      <span class="paper-seal" aria-hidden="true">期</span>
+    </div>
     <p id="moveOccNote" class="note note-tight" hidden></p>
-    <label class="field" id="tplRow" hidden><span>テンプレートから入力</span>
+    <div class="field" id="tplRow" hidden><span id="fTplLabel">テンプレートから入力</span>
       <select id="fTpl"></select>
-    </label>
+    </div>
     <label class="field"><span>タイトル</span><input type="text" id="fTitle" required maxlength="80" placeholder="例：月次報告書の提出"></label>
     <label class="field"><span>場所（任意）</span><input type="text" id="fPlace" maxlength="100" placeholder="例：第2会議室・オンライン"></label>
+    <div class="paper-strip is-date">
     <div class="two" id="startRow" hidden>
       <label class="field"><span>開始日</span><input type="date" id="fStart"></label>
       <label class="field startTimeCell"><span>開始時刻</span><input type="time" id="fStartTime" value="09:00"></label>
@@ -97,20 +103,23 @@
     <p id="dayOffNote" class="dlg-note" hidden></p>
     <p id="overlapNote" class="dlg-note" hidden></p>
     <label class="chk"><input type="checkbox" id="fAllDay">終日（時刻を決めない）</label>
+    </div>
+    <div class="paper-strip is-field">
     <div class="two">
-      <label class="field"><span>カテゴリ</span><select id="fCat"></select></label>
-      <label class="field"><span>繰り返し</span><select id="fRep">
+      <div class="field"><span id="fCatLabel">カテゴリ</span><select id="fCat"></select></div>
+      <div class="field"><span id="fRepLabel">繰り返し</span><select id="fRep">
         <option value="none">なし</option><option value="weekly">毎週</option>
         <option value="biweekly">隔週</option><option value="monthly">毎月</option><option value="yearly">毎年</option>
-      </select></label>
+      </select></div>
     </div>
-    <label class="field" id="repCountRow" hidden><span>繰り返す回数（初回を含む）</span>
+    <div class="field" id="repCountRow" hidden><span id="fRepCountLabel">繰り返す回数（初回を含む）</span>
       <select id="fRepCount">
         <option value="4">4回</option><option value="8">8回</option>
         <option value="12">12回</option><option value="15" selected>15回</option>
         <option value="30">30回</option><option value="0">終わりを決めない</option>
       </select>
-    </label>
+    </div>
+    </div>
     <label class="field"><span>メモ</span><textarea id="fMemo" maxlength="500" placeholder="提出先・必要書類など。「- [ ] 手順」と書くと、カードでチェックできます"></textarea></label>
     <details class="dlg-more" id="dlgMore">
       <summary>詳しい設定</summary>
@@ -131,6 +140,7 @@
 <script src="js/app-store.js?v=dev"></script>
 <script src="js/app-ics.js?v=dev"></script>
 <script src="js/app-view.js?v=dev"></script>
+<script src="js/app-select.js?v=dev"></script>
 <script src="js/app-items.js?v=dev"></script>
 <script src="js/app-list.js?v=dev"></script>
 <script src="js/app-calendar.js?v=dev"></script>

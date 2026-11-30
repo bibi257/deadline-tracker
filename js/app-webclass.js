@@ -53,17 +53,18 @@ function openWebclassPreview(parsed){
   var rows=WC.wcPlan(parsed.entries, db.items, db.wcExcluded, now).filter(function(r){ return r.state!=="registered"; });
   var sel=rows.map(function(r){ return r.selected; });
   var state={filter:"all", q:"", showEx:false, sort:"csv"};
-  var dlg=h('<dialog class="wc-dlg"><div class="dlg-in">'+
-    '<h2>WebClass の CSV から取り込む</h2>'+
+  var dlg=h('<dialog class="wc-dlg paper paper-tape"><div class="dlg-in">'+
+    '<h2><span class="star paper-deco" aria-hidden="true"></span>WebClass の CSV から取り込む</h2>'+
     '<p class="wc-sum note"></p>'+
-    '<div class="wc-tools"><div class="row wc-filters"></div><label>並び順 <select class="wc-sort">'+
-    '<option value="csv">CSVの順（既定）</option><option value="dueAsc">締切が近い順</option><option value="dueDesc">締切が遠い順</option><option value="title">教材名順</option><option value="course">コース名順</option></select></label>'+
+    '<div class="wc-tools"><div class="row wc-filters"></div><div class="wc-sort-row"><span class="wc-sort-l" id="wcSortLabel">並び順</span><select class="wc-sort">'+
+    '<option value="csv">CSVの順（既定）</option><option value="dueAsc">締切が近い順</option><option value="dueDesc">締切が遠い順</option><option value="title">教材名順</option><option value="course">コース名順</option></select></div>'+
     '<input type="search" class="wc-q" placeholder="教材名・コース名で絞り込む" aria-label="教材名・コース名で絞り込む">'+
     '<div class="row wc-bulk"><button type="button" class="act" data-bulk="1">表示中を全部選ぶ</button><button type="button" class="act" data-bulk="0">表示中を全部外す</button>'+
     '<label class="wc-ex"><input type="checkbox"> 除外した項目も表示</label></div></div>'+
     '<div class="wc-list" role="list"></div>'+
     '<div class="dlg-acts"><button type="button" class="btn" data-act="cancel">やめる</button><button type="button" class="btn fill" data-act="go">取り込む</button></div>'+
     '</div></dialog>');
+  enhanceSelect(dlg.querySelector(".wc-sort"),{labelledby:"wcSortLabel"});
   var list=dlg.querySelector(".wc-list"), sum=dlg.querySelector(".wc-sum"), goBtn=dlg.querySelector('[data-act="go"]');
   WC_FILTERS.forEach(function(f){
     var c=h('<button type="button" class="chip">'+f[1]+'</button>');

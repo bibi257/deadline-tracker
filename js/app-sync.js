@@ -353,8 +353,8 @@ function askOverwriteDialog(losses){
     var body=losses ? (list("上書きすると消える予定",losses.gone)+list("上書きすると、この端末の内容に置き換わる予定",losses.older)) : "";
     if(losses && !losses.gone.length && !losses.older.length) body='<p class="ov-h">失われる予定は見つかりませんでした（並びや設定の違いのみ）。</p>';
     if(!losses) body='<p class="ov-h">失われる内容を調べられませんでした。</p>';
-    var el=h('<dialog class="ov-dlg"><form method="dialog" class="dlg-in">'+
-      '<h2>他の端末の更新があります</h2>'+
+    var el=h('<dialog class="ov-dlg paper"><form method="dialog" class="dlg-in">'+
+      '<h2><span class="star paper-deco" aria-hidden="true"></span>他の端末の更新があります</h2>'+
       '<p>保存先に、この端末がまだ読み込んでいない新しい内容があります。上書きする前の内容は、世代バックアップに保存します。</p>'+
       body+
       '<div class="dlg-acts"><button class="btn" value="overwrite" type="submit">この端末の内容で上書きする</button>'+
@@ -672,7 +672,7 @@ var _refreshing=null, _srvState="fresh", _deferRefresh=false, _lastRefreshAt=0;
 var SRV_WAIT_MS=4000;
 function editingBusy(){
   var a=document.activeElement;
-  return !!(document.querySelector("dialog[open]")) || !!(a && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  return !!(document.querySelector("dialog[open]")) || !!(a && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || !!document.querySelector('.msel-btn[aria-expanded="true"]');
 }
 function srvBarText(state){
   if(state==="loading") return "保存先の最新の内容を読み込んでいます…";

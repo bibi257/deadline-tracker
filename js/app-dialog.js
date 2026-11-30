@@ -4,6 +4,10 @@
 
 /* ========== 登録・編集 ========== */
 var dlg=document.getElementById("dlg"), dlgForm=document.getElementById("dlgForm");
+// 登録画面の4つのプルダウンを、自作のもの（選ぶだけのコンボボックス）に置き換える。値は元の select にあるので、下の処理は今までどおり
+[["fTpl","fTplLabel"],["fCat","fCatLabel"],["fRep","fRepLabel"],["fRepCount","fRepCountLabel"]].forEach(function(p){
+  enhanceSelect(document.getElementById(p[0]),{labelledby:p[1]});
+});
 dlg.addEventListener("close",function(){
   // キャンセル等で閉じた場合、隔離修復中の状態が残っているとバグの元になるためリセットする
   // (保存成功時は既にnullにしている。ここで消えるのは「修復せず閉じた」場合のみ)
