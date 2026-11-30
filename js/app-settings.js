@@ -578,11 +578,9 @@ function renderSettings(){
   var cs=conflictStats();
   if(cs.total) lsEl.after(h('<p class="note">他の端末の更新とぶつかった回数：'+cs.total+'回（うち上書き '+cs.overwrote+'回、失われた可能性のある予定 '+cs.lost+'件）</p>'));
   if(_lastAutoSyncError) lsEl.after(h('<p class="c-red">最後の自動同期は失敗しました：'+escHtml(_lastAutoSyncError.reason)+'</p>'));
-  // この端末の締切が0件なら、先にすることは読み込み（別の端末で初めて設定したときの上書き事故を防ぐ）
-  var emptyHere=!db.items.length;
-  var bSync=h('<button class="btn'+(emptyHere?'':' fill')+'">Cloudflareに同期する</button>');
+  var bSync=h('<button class="btn">Cloudflareに同期する</button>');
   bSync.onclick=function(){ syncToCloud(g,s5); };
-  var bPull=h('<button class="btn'+(emptyHere?' fill':'')+'">Cloudflareから読み込む</button>');
+  var bPull=h('<button class="btn">Cloudflareから読み込む</button>');
   bPull.onclick=function(){ pullFromCloud(g,s5); };
   s5.querySelector(".row").append(bSync,bPull);
   put("sync",s5);

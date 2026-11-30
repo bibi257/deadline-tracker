@@ -1,6 +1,6 @@
 {
   "name": "deadline-tracker",
-  "version": "5.4.1",
+  "version": "5.4.2",
   "description": "締切トラッカー（個人用の締切管理 Web アプリと、データ保管用の Cloudflare Worker）",
   "private": true,
   "type": "module",

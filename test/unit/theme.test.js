@@ -281,11 +281,11 @@ test('styles.css: 今日のマスは混み具合の地を付けない（柿で�
   assert.doesNotMatch(components, /\.day\.is-today[^{}]*\.load\d[^{}]*\{[^}]*background/);
 });
 
-test('styles.css: チップの列は折り返し、横に流さず、縦のスクロールを妨げない（touch-action は pan-y）', () => {
+test('styles.css: チップの列は1行に並び、横にスクロールする（touch-action は pan-x）', () => {
   const f = compBlock('.filters');
-  assert.match(f, /flex-wrap:\s*wrap/);
-  assert.match(f, /touch-action:\s*pan-y/);
-  assert.doesNotMatch(f, /overflow-x|pan-x/);
+  assert.match(f, /flex-wrap:\s*nowrap/);
+  assert.match(f, /touch-action:\s*pan-x/);
+  assert.match(f, /overflow-x:\s*auto/);
 });
 
 test('styles.css: 注意の印（超過ではないもの）は赤を使わず、太字の文字で示す', () => {

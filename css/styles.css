@@ -159,7 +159,7 @@ header{
 
 /* ---- 絞り込み（カテゴリ） ---- */
 /* 折り返すので横にははみ出さない（縦のスクロールは妨げない。pan-x は使わない） */
-.filters{display:flex;flex-wrap:wrap;gap:6px;touch-action:pan-y;margin:0 -16px;padding:14px var(--spacing-4) 2px}
+.filters{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 -16px;padding:14px var(--spacing-4) 2px}
 .filters::-webkit-scrollbar{display:none}
 .chip{
   flex:0 0 auto;border:1px solid var(--color-border);background:var(--color-background-surface);color:var(--color-text-secondary);
