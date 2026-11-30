@@ -24,35 +24,36 @@ function boot({ saved, dark = false, lsThrows = false, mmThrows = false } = {}) 
   return { win, attrs, store };
 }
 
-test('テーマ: まだ選んでいない端末は、端末がダークなら墨、それ以外は抹茶', () => {
+test('テーマ: まだ選んでいない端末は、端末がダークなら墨、それ以外は柿', () => {
   assert.equal(boot({ dark: true }).attrs['data-theme'], 'dark');
-  assert.equal(boot({ dark: false }).attrs['data-theme'], 'matcha');
+  assert.equal(boot({ dark: false }).attrs['data-theme'], 'kaki');
 });
 
 test('テーマ: 選んだテーマは保存され、次回は端末の設定より優先する', () => {
-  const b = boot({ dark: true });
-  assert.equal(b.win.saveTheme('stone'), true);
-  assert.equal(b.store['deadline-tracker-theme'], 'stone');
-  assert.equal(boot({ saved: 'stone', dark: true }).attrs['data-theme'], 'stone');
-  assert.equal(boot({ saved: 'matcha', dark: true }).attrs['data-theme'], 'matcha');
+  const b = boot({ dark: false });
+  assert.equal(b.win.saveTheme('dark'), true);
+  assert.equal(b.store['deadline-tracker-theme'], 'dark');
+  assert.equal(boot({ saved: 'dark', dark: false }).attrs['data-theme'], 'dark');
+  assert.equal(boot({ saved: 'kaki', dark: true }).attrs['data-theme'], 'kaki');
 });
 
-test('テーマ: 旧設定の値や知らない値が保存されていても既定で開く。3つ以外は保存しない', () => {
-  for (const v of ['light', 'auto', '', 'x']) {
-    assert.equal(boot({ saved: v, dark: false }).attrs['data-theme'], 'matcha', v);
+test('テーマ: 旧設定の値や知らない値（抹茶・石を含む）が保存されていても既定で開く。2つ以外は保存しない', () => {
+  for (const v of ['light', 'auto', '', 'x', 'matcha', 'stone']) {
+    assert.equal(boot({ saved: v, dark: false }).attrs['data-theme'], 'kaki', v);
     assert.equal(boot({ saved: v, dark: true }).attrs['data-theme'], 'dark', v);
   }
   const b = boot();
   assert.equal(b.win.saveTheme('light'), false);
+  assert.equal(b.win.saveTheme('matcha'), false);
   assert.deepEqual(b.store, {});
 });
 
 test('テーマ: localStorage や matchMedia が使えない環境でも、例外を出さずに既定で開く', () => {
   assert.equal(boot({ lsThrows: true, dark: true }).attrs['data-theme'], 'dark');
-  assert.equal(boot({ lsThrows: true }).attrs['data-theme'], 'matcha');
-  assert.equal(boot({ mmThrows: true }).attrs['data-theme'], 'matcha');
+  assert.equal(boot({ lsThrows: true }).attrs['data-theme'], 'kaki');
+  assert.equal(boot({ mmThrows: true }).attrs['data-theme'], 'kaki');
   const b = boot({ lsThrows: true });
-  assert.equal(b.win.saveTheme('stone'), false);
+  assert.equal(b.win.saveTheme('kaki'), false);
   assert.equal(b.win.readSavedTheme(), null);
 });
 
@@ -71,35 +72,27 @@ function block(selector) {
 }
 const declared = (b) => Object.fromEntries([...b.matchAll(/(--[a-z0-9-]+):([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 const THEME_BLOCKS = {
-  matcha: declared(block(':root, html[data-theme="matcha"]')),
-  stone: declared(block('html[data-theme="stone"]')),
+  kaki: declared(block(':root, html[data-theme="kaki"]')),
   dark: declared(block('html[data-theme="dark"]')),
 };
+
+test('styles.css: 旧テーマ（抹茶・石）の名前を、画面の属性にも css にも残さない', () => {
+  assert.doesNotMatch(head, /data-theme="(?:matcha|stone)"/);
+  assert.doesNotMatch(BOOT, /matcha|stone/);
+});
 
 test('styles.css: 部品の CSS に、色コードと px の文字サイズを書かない', () => {
   assert.deepEqual(components.match(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g) || [], []);
   assert.deepEqual(components.match(/font-size:\s*[\d.]+px/g) || [], []);
 });
 
-test('styles.css: 残り日数タイルは単位を折らず、3桁数字と超過印を欄に合わせる', () => {
+test('styles.css: 残り日数タイルは、カードの左端いっぱいの列で、単位を折らず、3桁の数字を欄に収める', () => {
   assert.match(components, /\.left \.u\{[^}]*white-space:\s*nowrap/);
-  assert.match(components, /\.left \.n\.long\{font-size:var\(--font-size-4xl\)\}/);
-  const mobileBlocks = [...components.matchAll(/@media \(max-width:420px\)\{[^]*?\n\}/g)];
-  assert.ok(mobileBlocks.length);
-  const mobile = mobileBlocks.map((m) => m[0]).join('\n');
-  assert.match(mobile, /\.left \.n\.long\{font-size:var\(--font-size-3xl\)\}/);
-  const enemy = [...components.matchAll(/body\[data-view="over"\] \.card\.over:not\(\.done\) \.left::before\{([^}]*)\}/g)]
-    .map((m) => m[1]).find((body) => /letter-spacing:/.test(body));
-  assert.ok(enemy);
-  assert.ok(parseFloat(/letter-spacing:([\d.]+)em/.exec(enemy)[1]) <= 0.06);
-  const baseEnemyIndex = components.indexOf('body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ ENEMY"');
-  const mobileEnemyIndex = components.indexOf('body[data-view="over"] .card.over:not(.done) .left::before{content:"ENEMY"');
-  const mobileMediaIndex = components.indexOf('@media (max-width:420px){', baseEnemyIndex);
-  const mobileBlockEnd = components.indexOf('\n}', mobileMediaIndex);
-  const overMobileBlock = components.slice(mobileMediaIndex, mobileBlockEnd + 2);
-  assert.ok(baseEnemyIndex >= 0 && mobileMediaIndex > baseEnemyIndex);
-  assert.ok(mobileEnemyIndex > mobileMediaIndex && mobileEnemyIndex < mobileBlockEnd);
-  assert.ok(overMobileBlock.includes('html.techo body[data-view="over"] .card.over:not(.done) .left::before{content:"⚠ 超過"}'));
+  assert.match(components, /\.left \.n\.long\{font-size:var\(--font-size-3xl\)\}/);
+  const mobile = [...components.matchAll(/@media \(max-width:420px\)\{[^]*?\n\}/g)].map((m) => m[0]).join('\n');
+  assert.match(mobile, /\.left \.n\.long\{font-size:var\(--font-size-2xl\)\}/);
+  assert.doesNotMatch(components, /ENEMY/);
+  assert.doesNotMatch(components, /⚠/);
 });
 
 test('styles.css: カード・週・日表示・注記に太い左線を戻さず、期限切れの停止指定をタイルに適用する', () => {
@@ -119,8 +112,8 @@ test('styles.css: カード・週・日表示・注記に太い左線を戻さ�
   assert.match(components, /@media \(prefers-reduced-motion:reduce\)\{[^}]*\.card\.over:not\(\.done\) \.left/);
 });
 
-test('styles.css: 3つのテーマのブロックが、同じ名前の色・影の変数をすべて定義している', () => {
-  const names = Object.keys(THEME_BLOCKS.matcha);
+test('styles.css: 2つのテーマのブロックが、同じ名前の色・影の変数をすべて定義している', () => {
+  const names = Object.keys(THEME_BLOCKS.kaki);
   assert.ok(names.length > 30, '変数の数');
   for (const [t, vars] of Object.entries(THEME_BLOCKS)) {
     assert.deepEqual(names.filter((n) => !(n in vars)), [], `${t} に無い変数`);
@@ -171,6 +164,19 @@ test('styles.css: どのテーマも、文字・状態色・バッジ・ボタ�
   }
 });
 
+test('styles.css: 2つのテーマで、選択・今日・通知の帯の文字が WCAG AA を満たす', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const check = (fg, bg, min, what) => assert.ok(ratio(v[fg], v[bg]) >= min, `${t}: ${what} ${fg} on ${bg} = ${ratio(v[fg], v[bg]).toFixed(2)}`);
+    check('--color-accent-ink', '--color-background-body', 4.5, '今日の印');
+    check('--color-accent-ink', '--color-background-surface', 4.5, '今日の印');
+    check('--color-accent-ink', '--color-accent-soft', 4.5, '選んだ文字');
+    check('--color-text-tertiary', '--color-accent-soft', 4.5, '選んだチップの件数');
+    check('--color-band-text', '--color-band-bg', 4.5, '通知の帯');
+    check('--color-band-sub', '--color-band-bg', 4.5, '通知の帯の補足');
+    check('--color-band-mark', '--color-band-bg', 3, '通知の帯の印');
+  }
+});
+
 test('styles.css: ボタンのホバーの動きは、ホバーできる端末（hover:hover と pointer:fine）の中だけにあり、transform を使わない', () => {
   const at = css.indexOf('@media (hover:hover) and (pointer:fine){');
   assert.ok(at >= 0, 'ホバーの端末だけのメディアがある');
@@ -190,38 +196,103 @@ const compBlock = (selector) => {
   return m[1];
 };
 
-test('styles.css: 日数タイルは幅と最小の高さを変数でそろえ、420px 以下では小さくする', () => {
+test('styles.css: 日数タイルは、カードの左端いっぱいの列（幅は変数）。枠・印紙風の装飾・--tile-ink を持たない', () => {
   const card = compBlock('.card');
   assert.match(card, /grid-template-columns:\s*var\(--tile-w\) 1fr/);
-  assert.match(card, /--tile-w:70px/);
-  assert.match(card, /--tile-h:88px/);
-  assert.match(components, /\.card\{--tile-w:60px;--tile-h:82px;/);
-  assert.doesNotMatch(components, /54px 1fr/);
-  assert.match(components, /\.left\{padding:6px 5px\}/);
-});
-
-test('styles.css: 日数タイルの箱は固定の幅・最小の高さ・角丸・内側の枠と破線を持つ', () => {
+  assert.match(card, /--tile-w:64px/);
+  assert.match(card, /padding:0/);
+  assert.match(card, /overflow:hidden/);
+  assert.doesNotMatch(card, /box-shadow/);
   const tile = compBlock('.left');
   assert.match(tile, /width:var\(--tile-w\)/);
-  assert.match(tile, /min-height:var\(--tile-h\)/);
-  assert.match(tile, /border-radius:var\(--radius-container\)/);
-  assert.match(tile, /box-shadow:inset 0 0 0 1px color-mix\(in srgb,var\(--tile-ink\) 40%,transparent\)/);
-  assert.match(tile, /outline:1px dashed color-mix\(in srgb,var\(--tile-ink\) 45%,transparent\)/);
-  assert.match(tile, /outline-offset:-4px/);
+  assert.match(tile, /align-self:stretch/);
+  assert.match(tile, /background:var\(--color-background-muted\)/);
+  assert.match(tile, /border-right:1px solid var\(--color-border\)/);
+  assert.doesNotMatch(tile, /outline|inset/);
+  assert.doesNotMatch(components, /--tile-w:(?:60|70)px|--tile-ink/);
+  assert.doesNotMatch(card + tile, /outline:1px dashed/);
   assert.match(components, /\.left \.u\{[^}]*line-height:1\.4/);
 });
 
-test('styles.css: 日数タイルの状態ごとに --tile-ink（枠の色）が決まり、完了は墨色の枠になる', () => {
-  const ink = (sel) => {
-    const re = new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]*)\\}`);
-    const m = re.exec(components);
-    assert.ok(m, `${sel} の定義がある`);
-    return m[1];
-  };
-  assert.match(ink('.card.over .left,.card.today .left'), /--tile-ink:var\(--color-status-overdue-text\)/);
-  assert.match(ink('.card.soon .left'), /--tile-ink:var\(--color-status-today-text\)/);
-  assert.match(ink('.card.near .left'), /--tile-ink:var\(--color-status-soon-text\)/);
-  assert.match(ink('.card.routine:not(.over):not(.today) .left'),/--tile-ink:var\(--color-routine\)/);
-  assert.match(ink('.card.done .left'), /--tile-ink:var\(--color-text-tertiary\)/);
-  assert.match(components, /(?:^|\n)\.left\{\s*--tile-ink:var\(--color-status-later-text\)/);
+test('styles.css: 日数タイルの色は超過だけ。今日・3日以内・7日以内・定期は地と数字を変えない', () => {
+  assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
+  assert.match(components, /\.card\.over \.left \.n\{[^}]*color:var\(--color-status-overdue-text\)/);
+  assert.doesNotMatch(components, /\.card\.today \.left[^{]*\{[^}]*overdue/);
+  assert.doesNotMatch(components, /\.card\.soon \.left[^{]*\{/);
+  assert.doesNotMatch(components, /\.card\.near \.left[^{]*\{/);
+});
+
+test('styles.css: 影（--shadow-rec）は今日の一手の主役の欄（.picks.has-rec）だけに付く', () => {
+  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((m) => m[2].includes('var(--shadow-rec)'))
+    .map((m) => m[1].trim());
+  assert.deepEqual(blocks, ['.picks.has-rec']);
+});
+
+test('styles.css: 通知の帯（.toast）は画面の上に出る。top を持ち、下の位置（bottom）を持たない', () => {
+  const toast = compBlock('.toast');
+  assert.match(toast, /(?:^|[;{\s])top:0/);
+  assert.doesNotMatch(toast, /(?:^|[;{\s])bottom:/);
+});
+
+test('styles.css: 主ボタンの面（--color-accent）は、主ボタン・登録・今日の一手の印（上の線）だけに使う', () => {
+  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((m) => /var\(--color-accent\)/.test(m[2]))
+    .map((m) => m[1].trim());
+  assert.ok(blocks.length > 0);
+  for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do|\.picks\.has-rec::before)(?![\w-])/, sel);
+});
+
+test('styles.css: スマホ幅（720px 以下）のタブの選択は、薄いオレンジの面と濃いオレンジの文字', () => {
+  const mobile = [...components.matchAll(/@media \(max-width:720px\)\{[^]*?\n\}/g)].map((m) => m[0]).join('\n');
+  const sel = /\.tab\[aria-selected="true"\]\{([^}]*)\}/.exec(mobile);
+  assert.ok(sel, '720px 以下に選んだタブの規則がある');
+  assert.match(sel[1], /background:var\(--color-accent-soft\)/);
+  assert.match(sel[1], /color:var\(--color-accent-ink\)/);
+});
+
+test('styles.css: 選んだチップは薄いオレンジの面と濃いオレンジの文字（1色1役割）', () => {
+  const chip = compBlock('.chip[aria-pressed="true"]');
+  assert.match(chip, /background:var\(--color-accent-soft\)/);
+  assert.match(chip, /color:var\(--color-accent-ink\)/);
+});
+
+test('styles.css: 隠れている通知の帯は visibility:hidden でボタンにも触れない。切り替えは visibility も滑らかに', () => {
+  const toast = compBlock('.toast');
+  assert.match(toast, /visibility:\s*hidden/);
+  assert.match(toast, /transition:[^;]*visibility/);
+  assert.match(compBlock('.toast.on'), /visibility:\s*visible/);
+});
+
+test('styles.css: 白い帯（通知・読み込み中）の中のフォーカス枠と、オフラインの星の赤は、帯の上で届く色', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    assert.ok(ratio(v['--color-band-focus'], v['--color-band-bg']) >= 3, `${t}: 帯のフォーカス枠`);
+    assert.ok(ratio(v['--color-band-danger'], v['--color-band-bg']) >= 4.5, `${t}: 帯の赤`);
+  }
+  assert.match(compBlock('.toast'), /--color-focus:\s*var\(--color-band-focus\)/);
+  assert.match(compBlock('.srvbar'), /--color-focus:\s*var\(--color-band-focus\)/);
+  assert.match(compBlock('.srvbar.srv-off::before'), /background:\s*var\(--color-band-danger\)/);
+});
+
+test('styles.css: 今日のマスは混み具合の地を付けない（柿では薄いオレンジの文字が地の上で AA を割るため）', () => {
+  assert.match(compBlock('.day.is-today:not(.sel)'), /background:\s*var\(--color-background-surface\)/);
+  assert.ok(components.indexOf('.day.is-today:not(.sel){') > components.indexOf('.day.load3,'), '混み具合の地より後に書く');
+  assert.doesNotMatch(components, /\.day\.is-today[^{}]*\.load\d[^{}]*\{[^}]*background/);
+});
+
+test('styles.css: チップの列は折り返し、横に流さず、縦のスクロールを妨げない（touch-action は pan-y）', () => {
+  const f = compBlock('.filters');
+  assert.match(f, /flex-wrap:\s*wrap/);
+  assert.match(f, /touch-action:\s*pan-y/);
+  assert.doesNotMatch(f, /overflow-x|pan-x/);
+});
+
+test('styles.css: 注意の印（超過ではないもの）は赤を使わず、太字の文字で示す', () => {
+  const warn = ['.lg-warn', '.wk.warn', '.ai-conf.low', '.lv-streak.warn', '.lv-streak.warn .lv-cells i.today', '.lv-todo', '.hs-btn:hover'];
+  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2]]);
+  for (const sel of warn) {
+    const hits = blocks.filter(([s]) => s === sel);
+    assert.ok(hits.length > 0, `${sel} の定義がある`);
+    for (const [, body] of hits) assert.doesNotMatch(body, /var\(--color-danger\)/, sel);
+  }
 });

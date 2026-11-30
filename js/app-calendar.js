@@ -394,7 +394,7 @@ function renderCal(){
   var cm=layout.querySelector(".cal-main"), side=layout.querySelector(".cal-side");
   main.appendChild(layout);
   var y=calRef.getFullYear(), m=calRef.getMonth();
-  var head=h('<div class="cal-head"><h2><span class="num">'+y+"."+pad(m+1)+'</span></h2><div class="row"></div></div>');
+  var head=h('<div class="cal-head"><h2><span class="cal-y">'+y+'年 </span><span class="num">'+(m+1)+'<span class="unit">月</span></span></h2><div class="row"></div></div>');
   var prev=h('<button class="nav">‹</button>'), today=h('<button class="nav nav-wide">今月</button>'), next=h('<button class="nav">›</button>');
   prev.onclick=function(){ calRef=new Date(y,m-1,1); selDay=null; render(); };
   next.onclick=function(){ calRef=new Date(y,m+1,1); selDay=null; render(); };
@@ -449,12 +449,15 @@ function renderCal(){
     if(wideCal) wireCalDay(day, key);
     // 帯：定期予定は、全体で隠しているときと、その予定だけ隠す設定のときは出さない
     var hit=hitsOn(key).filter(function(i){ return !isRepeating(i) || (showRoutine && !i.calHide); });
+    // 点の入れ物は、点が無い日も作る（マスの高さをそろえるため）
+    var dots=h('<span class="dots" aria-hidden="true"></span>');
+    day.appendChild(dots);
     hit.slice(0,3).forEach(function(i){
       var isDue=(toLocalISO(new Date(i.due))===key);
       // 定期予定は緑、それ以外は緊急度の色。期間の途中は薄い帯にする
       var cls=i.done?"done":(isRepeating(i)?"routine":statusOf(i));
       var style=(mode==="cat"&&!i.done)?' data-st="background:'+itemColor(i)+'"':'';
-      day.appendChild(h('<span class="dot '+cls+(isDue?"":" span")+'"'+style+' title="'+escHtml(i.title+"（"+(i.cat||"その他")+"）")+'"></span>'));
+      dots.appendChild(h('<span class="dot '+cls+(isDue?"":" span")+'"'+style+' title="'+escHtml(i.title+"（"+(i.cat||"その他")+"）")+'"></span>'));
     });
     (function(key){ day.onclick=function(){ selDay=(selDay===key?null:key); render(); }; })(key);
     grid.appendChild(day);
@@ -483,7 +486,7 @@ function renderCal(){
   if(selDay){
     var sel=hitsOn(selDay).sort(sortByDue);
     var dd=new Date(selDay+"T00:00:00");
-    var selHead=h('<div class="sel-title sel-title-row">'+(dd.getMonth()+1)+"月"+dd.getDate()+"日（"+DOW[dd.getDay()]+"）の予定"+
+    var selHead=h('<div class="sel-title sel-title-row dayplan-h">'+(dd.getMonth()+1)+"月"+dd.getDate()+"日（"+DOW[dd.getDay()]+"）の予定"+
       '<button class="act">時間軸で見る</button></div>');
     selHead.querySelector("button").onclick=function(){ openDayView(selDay); };
     side.appendChild(selHead);
