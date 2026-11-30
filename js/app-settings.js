@@ -261,7 +261,6 @@ function quickMail(){
 }
 function quickActionsPanel(){
   var st=quickState(CF, !!store.get("cf-key"), _cfAuthStopped);
-  var emptyHere=!db.items.length; // 締切が0件なら、先にすることは読み込み（別の端末で初めて設定したときの上書き事故を防ぐ）
   var el=h('<section class="quick-panel" id="quickPanel" aria-label="よく使うもの"><h2 class="set-group">よく使うもの</h2>'+
     '<div class="quick-grid"></div><p class="quick-line"></p><p id="quickStatus" class="quick-msg" role="status"></p></section>');
   var grid=el.querySelector(".quick-grid");
@@ -272,8 +271,8 @@ function quickActionsPanel(){
     grid.appendChild(b);
   }
   if(st.show){
-    add("Cloudflareに同期", !emptyHere, !st.cloud, quickSync);
-    add("Cloudflareから読み込む", emptyHere, !st.cloud, quickPull);
+    add("Cloudflareに同期", false, !st.cloud, quickSync);
+    add("Cloudflareから読み込む", false, !st.cloud, quickPull);
     add("Discordへ送る", false, !st.cloud, quickDiscord);
     add("メールを送る", false, !st.cloud, quickMail);
   }

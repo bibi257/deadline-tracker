@@ -51,61 +51,61 @@
   --color-text-primary:#1B2025; /* oklch(24% 0.012 250) */
   --color-text-secondary:#53595F; /* oklch(46% 0.012 250) */
   --color-text-tertiary:#65696F; /* oklch(52% 0.01 250)：調整（見本 62%） */
-  --color-on-accent:#2A140A; /* oklch(22% 0.04 45) */
+  --color-on-accent:#291507; /* oklch(22% 0.04 55) */
   --color-on-danger:#FFFFFF;
   --color-on-mark:#1B2025; /* --color-text-primary と同じ */
   --color-border:#DBDEE2; /* oklch(90% 0.006 250) */
   --color-border-subtle:#E5E8EB; /* oklch(93% 0.005 250) */
   --color-border-strong:#82878C; /* oklch(62% 0.01 250)：調整（見本 83%） */
-  --color-accent:#F88500; /* oklch(73% 0.18 58)：主ボタンの面だけ */
-  --color-accent-soft:#FFE8CD; /* oklch(94.5% 0.045 70)：選択中の面 */
-  --color-accent-ink:#A44000; /* oklch(50% 0.15 48)：選択中の文字・今日の印 */
-  --color-focus:#A44000; /* --color-accent-ink と同じ */
-  --color-mark:#FFE8CD; /* --color-accent-soft と同じ */
+  --color-accent:#E9A679; /* oklch(78% 0.10 55)：主ボタンの面だけ */
+  --color-accent-soft:#FBEDE4; /* oklch(95.5% 0.02 55)：選択中の面 */
+  --color-accent-ink:#8A5435; /* oklch(50% 0.085 50)：選択中の文字・今日の印 */
+  --color-focus:#8A5435; /* --color-accent-ink と同じ */
+  --color-mark:#FBEDE4; /* --color-accent-soft と同じ */
   --color-danger:#BA1E20; /* oklch(51% 0.19 27)：調整（見本 53%）。超過・同期と通知の失敗など（方針は冒頭） */
   --color-warning:#53595F; --color-info:#53595F; --color-routine:#53595F; /* 1色1役割のため色を持たせない（--color-text-secondary と同じ） */
   --color-status-overdue-text:#A21A1B; /* oklch(46% 0.17 27)：調整 */
   --color-status-overdue-bg:#FFEDEB; /* oklch(96% 0.02 25) */
-  --color-status-today-text:#A44000; --color-status-today-bg:#FFE8CD; /* 今日の印（--color-accent-ink・--color-accent-soft と同じ） */
+  --color-status-today-text:#8A5435; --color-status-today-bg:#FBEDE4; /* 今日の印（--color-accent-ink・--color-accent-soft と同じ） */
   --color-status-soon-text:#1B2025; --color-status-soon-bg:#ECEFF2; /* 3日以内（--color-text-primary・--color-background-muted と同じ） */
   --color-status-later-text:#53595F; --color-status-later-bg:#ECEFF2; /* それより先（--color-text-secondary・--color-background-muted と同じ） */
   --color-heat-0:#ECEFF2; --color-heat-1:#A4D888; --color-heat-2:#7EC356; --color-heat-3:#4D9900; --color-heat-4:#346A00; --color-heat-edge:rgba(36,40,48,.08);
-  --color-band-bg:#FFFFFF; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#A44000;
-  --color-band-focus:#A44000; /* 帯の中のフォーカス枠（白い帯の上で 3 以上。--color-accent-ink と同じ） */
+  --color-band-bg:#FFFFFF; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#8A5435;
+  --color-band-focus:#8A5435; /* 帯の中のフォーカス枠（白い帯の上で 3 以上。--color-accent-ink と同じ） */
   --color-band-danger:#A21A1B; /* 帯の中の赤（オフラインの星）。--color-status-overdue-text と同じ */
   --shadow-rec:0 1px 2px rgba(30,36,48,.06), 0 8px 24px -6px rgba(30,36,48,.16);
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
 html[data-theme="dark"]{
   color-scheme:dark;
-  --color-background-body:#101316; /* oklch(18.5% 0.008 250) */
-  --color-background-surface:#171B1F; /* oklch(22% 0.009 250) */
-  --color-background-muted:#1F2328; /* oklch(25.5% 0.01 250) */
+  --color-background-body:#191511; /* oklch(20% 0.01 70) */
+  --color-background-surface:#201C18; /* oklch(23% 0.01 70) */
+  --color-background-muted:#292420; /* oklch(26.5% 0.011 70) */
   --color-overlay:rgba(0,0,0,.6); --color-overlay-light:rgba(0,0,0,.35);
-  --color-text-primary:#E9EBEE; /* oklch(94% 0.005 250) */
-  --color-text-secondary:#ADB1B6; /* oklch(76% 0.008 250) */
-  --color-text-tertiary:#94999E; /* oklch(68% 0.01 250)：調整（見本 60%、WCAG のため 66% から引き上げ） */
-  --color-on-accent:#2A140A; /* oklch(22% 0.04 45) */
-  --color-on-danger:#101316; /* --color-background-body と同じ */
-  --color-on-mark:#E9EBEE; /* --color-text-primary と同じ */
-  --color-border:#2D3135; /* oklch(31% 0.01 250) */
-  --color-border-subtle:#1F2328; /* oklch(25.5% 0.01 250) */
-  --color-border-strong:#6F757B; /* oklch(56% 0.012 250)：調整（見本 38%） */
-  --color-accent:#F88500; /* oklch(73% 0.18 58)：主ボタンの面だけ */
-  --color-accent-soft:#492A10; /* oklch(32% 0.06 58)：選択中の面 */
-  --color-accent-ink:#FDA856; /* oklch(80% 0.14 62)：選択中の文字・今日の印 */
-  --color-focus:#FDA856; /* --color-accent-ink と同じ */
-  --color-mark:#492A10; /* --color-accent-soft と同じ */
+  --color-text-primary:#EDEBE8; /* oklch(94% 0.005 70) */
+  --color-text-secondary:#B4B0AC; /* oklch(76% 0.008 70) */
+  --color-text-tertiary:#9C9792; /* oklch(68% 0.01 70)：調整（見本 60%、WCAG のため 66% から引き上げ） */
+  --color-on-accent:#291507; /* oklch(22% 0.04 55) */
+  --color-on-danger:#191511; /* --color-background-body と同じ */
+  --color-on-mark:#EDEBE8; /* --color-text-primary と同じ */
+  --color-border:#37322D; /* oklch(32% 0.011 70) */
+  --color-border-subtle:#292420; /* --color-background-muted と同じ */
+  --color-border-strong:#75716B; /* oklch(55% 0.01 70)：沈み面の上でも 3 以上になるよう見本（52%）より明るく調整 */
+  --color-accent:#E9A679; /* oklch(78% 0.10 55)：主ボタンの面だけ */
+  --color-accent-soft:#412C1E; /* oklch(31.5% 0.04 55)：選択中の面 */
+  --color-accent-ink:#F3C2A3; /* oklch(85% 0.07 55)：選択中の文字・今日の印 */
+  --color-focus:#F3C2A3; /* --color-accent-ink と同じ */
+  --color-mark:#412C1E; /* --color-accent-soft と同じ */
   --color-danger:#F47B74; /* oklch(72% 0.15 25)。超過・同期と通知の失敗など（方針は冒頭） */
-  --color-warning:#ADB1B6; --color-info:#ADB1B6; --color-routine:#ADB1B6; /* --color-text-secondary と同じ */
+  --color-warning:#B4B0AC; --color-info:#B4B0AC; --color-routine:#B4B0AC; /* --color-text-secondary と同じ */
   --color-status-overdue-text:#FF958D; /* oklch(78% 0.13 25) */
   --color-status-overdue-bg:#381E1C; /* oklch(27% 0.04 25) */
-  --color-status-today-text:#FDA856; --color-status-today-bg:#492A10; /* 今日の印（--color-accent-ink・--color-accent-soft と同じ） */
-  --color-status-soon-text:#E9EBEE; --color-status-soon-bg:#1F2328; /* 3日以内（--color-text-primary・--color-background-muted と同じ） */
-  --color-status-later-text:#ADB1B6; --color-status-later-bg:#1F2328; /* それより先（--color-text-secondary・--color-background-muted と同じ） */
-  --color-heat-0:#25252A; --color-heat-1:#183A00; --color-heat-2:#306600; --color-heat-3:#4D9900; --color-heat-4:#80D43A; --color-heat-edge:rgba(255,255,255,.06);
-  --color-band-bg:#F4F5F7; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#A44000; /* 白系の帯（文字・印は柿と同じ） */
-  --color-band-focus:#A44000; /* 帯の中のフォーカス枠（柿と同じ。白系の帯の上で 3 以上） */
+  --color-status-today-text:#F3C2A3; --color-status-today-bg:#412C1E; /* 今日の印（--color-accent-ink・--color-accent-soft と同じ） */
+  --color-status-soon-text:#EDEBE8; --color-status-soon-bg:#292420; /* 3日以内（--color-text-primary・--color-background-muted と同じ） */
+  --color-status-later-text:#B4B0AC; --color-status-later-bg:#292420; /* それより先（--color-text-secondary・--color-background-muted と同じ） */
+  --color-heat-0:#292420; --color-heat-1:#183A00; --color-heat-2:#306600; --color-heat-3:#4D9900; --color-heat-4:#80D43A; --color-heat-edge:rgba(255,255,255,.06);
+  --color-band-bg:#F4F5F7; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#8A5435; /* 白系の帯（文字・印は柿と同じ） */
+  --color-band-focus:#8A5435; /* 帯の中のフォーカス枠（柿と同じ。白系の帯の上で 3 以上） */
   --color-band-danger:#A21A1B; /* 帯の中の赤（柿と同じ） */
   --shadow-rec:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -8px rgba(0,0,0,.6);
 }
