@@ -272,7 +272,8 @@ header{
 /* 完了：色あせた付箋。地は不透明（透明にすると固定の背景の装飾が透けて、カードの上に出て見える） */
 .card.done{border:1px dashed var(--color-border);background:var(--color-sticky-done);box-shadow:none}
 .card.done::before{opacity:.5}
-.card.over{border-color:color-mix(in srgb,var(--color-danger) 35%,var(--color-border))}
+/* 超過は赤みの枠が出るので、右下の折れ（角の欠け）は付けない（枠の線が欠けた角の上に残って見えるため） */
+.card.over{border-color:color-mix(in srgb,var(--color-danger) 35%,var(--color-border));background-image:none}
 .left{
   width:var(--tile-w);min-height:var(--tile-h);align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
