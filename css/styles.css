@@ -7,10 +7,11 @@
    ・名前は --種類-役割-段階。部品は意味の変数だけを参照する
    ・1色1役割：オレンジの面は主ボタンだけ、薄いオレンジの面＋濃いオレンジの文字は選択と今日、
      赤は超過と、同期・通知の失敗、手帳風の朱印、登録画面の丸シール（淡い朱）、取り返しのつかない操作だけ（注意の印は太字の文字で示す）。
-     装飾は線・四芒星・点と、用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）。用紙の飾りは決めた面だけに付け、カードには付けない。
-     影は今日の一手・ダイアログ・プルダウンの一覧だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
+     装飾は線・四芒星・点と、用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）。用紙の飾りは決めた面だけに付け、カードには付けない（予定カードは付箋：淡い地・柔らかい影・小さいテープを .card と .card::before で持つ）。
+     影は今日の一手・ダイアログ・プルダウンの一覧・予定カード（付箋）だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
+     背景の図形は body::before・body::after（ごく淡い円・点・✦ の固定の層。内容の後ろ・操作は通す）
      角は 6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・設定の節・空の表示）
-     書体は、画面の文字は Zen Maru Gothic、自分が書いた言葉（予定の題名・メモ・入力中の値）は Klee One。数字は Zen Maru Gothic
+     書体は、画面の文字は Zen Maru Gothic、自分が書いた言葉（予定の題名・メモ・入力中の値）は IBM Plex Sans JP。数字・日付・時刻は Zen Maru Gothic
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）
    ===================================================================== */
 :root{
@@ -18,8 +19,8 @@
   --font-family-body:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
   --font-family-num:var(--font-family-body);
   /* 自分が書いた言葉だけ（予定の題名・メモ・入力中の値）。数字・日付・時刻には使わない */
-  --font-family-hand:"Klee One","Zen Maru Gothic","Hiragino Maru Gothic ProN",system-ui,sans-serif;
-  --font-weight-hand:600; /* Klee One の太字（題名）。大きさは変えない */
+  --font-family-hand:"IBM Plex Sans JP","Zen Maru Gothic","Hiragino Maru Gothic ProN",system-ui,sans-serif;
+  --font-weight-hand:600; /* IBM Plex Sans JP の太字（題名）。大きさは変えない */
   /* 文字の大きさ（11px 未満は使わない。場当たりの数値を書かず、ここから選ぶ） */
   --font-size-xs:11px; --font-size-s:12px; --font-size-m:13px; --font-size-l:14px; --font-size-xl:15px;
   --font-size-2xl:17px; --font-size-3xl:21px; --font-size-4xl:26px; --font-size-5xl:30px; --font-size-6xl:34px; --font-size-display:46px;
@@ -96,6 +97,9 @@
   --color-rule-dotted:#958A80; /* 点線の下線：入力欄の境目なので 3 以上（WCAG 1.4.11） */
   --shadow-paper:0 1px 3px rgba(120,80,50,.05), 0 18px 40px -8px rgba(120,80,50,.11);
   --shadow-popover:0 2px 6px rgba(120,80,50,.06), 0 14px 32px -6px rgba(120,80,50,.16);
+  /* 予定カード（付箋）：地は用紙より少し色のある淡い温かい色。影は背景から少し浮く程度 */
+  --color-sticky:#FFF4DE;
+  --shadow-sticky:0 1px 2px rgba(120,80,50,.08), 0 6px 14px -6px rgba(120,80,50,.22);
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
 html[data-theme="dark"]{
@@ -144,6 +148,9 @@ html[data-theme="dark"]{
   --color-rule-dotted:#6F757B; /* 用紙・2つの帯の上で 3 以上 */
   --shadow-paper:0 0 0 1px rgba(255,255,255,.05), 0 12px 32px -8px rgba(0,0,0,.6);
   --shadow-popover:0 0 0 1px rgba(255,255,255,.06), 0 10px 24px -6px rgba(0,0,0,.55);
+  /* 予定カード（付箋）：墨では面より少し明るい温かい色 */
+  --color-sticky:#2E2820;
+  --shadow-sticky:0 1px 2px rgba(0,0,0,.45), 0 6px 14px -6px rgba(0,0,0,.6);
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -154,7 +161,22 @@ body{
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
   -webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1;
 }
-.num{font-family:var(--font-family-num);font-variant-numeric:tabular-nums;font-weight:var(--font-weight-bold);letter-spacing:-.01em}
+/* 背景の図形（ごく淡い。地より少しだけ濃い・明るい程度）。内容の後ろに固定し、操作は通す。
+   円は右上と左下、点の並びは左の中ほど、✦ は右の下寄り。画面の端と余白で見える */
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(circle at 94% 9%,var(--color-deco-2) 0 58px,transparent 59px) no-repeat,
+    radial-gradient(circle at 2% 88%,var(--color-deco-2) 0 40px,transparent 41px) no-repeat,
+    radial-gradient(circle,var(--color-deco) 0 2.5px,transparent 3px) 6% 40%/6px 6px no-repeat,
+    radial-gradient(circle,var(--color-deco) 0 2.5px,transparent 3px) 8.5% 43%/6px 6px no-repeat,
+    radial-gradient(circle,var(--color-deco) 0 2.5px,transparent 3px) 11% 46%/6px 6px no-repeat
+}
+body::after{
+  content:"✦";position:fixed;right:9%;bottom:22%;z-index:-1;pointer-events:none;
+  font-size:var(--font-size-6xl);line-height:1;color:var(--color-deco)
+}
+.num{font-family:var(--font-family-num);font-weight:var(--font-weight-bold);letter-spacing:-.01em}
 /* 数字を大きく、単位を小さく（数字の直後に .unit を置く） */
 .unit{font-size:.52em;font-weight:var(--font-weight-medium);margin-left:1px;letter-spacing:0}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -222,11 +244,18 @@ header{
 .card{
   position:relative;display:grid;grid-template-columns:var(--tile-w) 1fr;gap:0;
   --tile-w:64px;--tile-h:72px;
-  background:var(--color-background-surface);border:1px solid var(--color-border);
+  background:var(--color-sticky);border:1px solid var(--color-border);box-shadow:var(--shadow-sticky);
   border-radius:var(--radius-container);padding:0;overflow:hidden;margin-bottom:var(--spacing-2)
 }
-.card .body{padding:11px var(--spacing-3) var(--spacing-3) 14px;min-width:0}
-.card.done{border-style:dashed;background:transparent}
+/* 付箋の上の中央のテープ（用紙のテープと同じ色。カードの中に収め、題名より上に置く） */
+.card::before{
+  content:"";position:absolute;top:4px;left:50%;width:44px;height:12px;z-index:1;
+  transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
+  clip-path:polygon(3% 0,97% 0,100% 30%,98% 60%,100% 100%,3% 100%,0 70%,2% 40%)
+}
+.card .body{padding:17px var(--spacing-3) var(--spacing-3) 14px;min-width:0}
+.card.done{border-style:dashed;background:transparent;box-shadow:none}
+.card.done::before{opacity:.5}
 .card.over{border-color:color-mix(in srgb,var(--color-danger) 35%,var(--color-border))}
 .left{
   width:var(--tile-w);min-height:var(--tile-h);align-self:stretch;
@@ -601,15 +630,12 @@ dialog.paper{position:fixed}
   background:var(--color-background-surface);color:var(--color-text-primary);font-size:var(--font-size-l);text-align:left;cursor:pointer
 }
 .msel-btn:disabled{color:var(--color-text-tertiary);cursor:default}
-.msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-hand)}
-/* 数字（時刻・回数）を含む値は、手書き風にしない（設定・WebClass は本文の書体）。
-   登録画面の回数（15回）と繰り返し（毎週など）は、アプリが用意した言葉・数字なので本文の書体（自分が書いた言葉ではない） */
-.sec .msel-val,.wc-dlg .msel-val,.sec .msel-opt,.wc-dlg .msel-opt,
-#repCountRow .msel-val,#repCountRow .msel-opt,.msel:has(#fRep) .msel-val,.msel:has(#fRep) .msel-opt{font-family:var(--font-family-body)}
+/* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、手書き風にしない） */
+.msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-body)}
 .msel-caret{flex:none;width:10px;height:6px;background:var(--color-text-tertiary);clip-path:polygon(0 0,100% 0,50% 100%)}
 .msel-btn[aria-expanded="true"] .msel-caret{transform:rotate(180deg)}
-/* 登録画面の値：枠をなくし、点線の下線の中に。値は手書き風（自分が書いた言葉） */
-.paper-form .msel-btn{border:0;border-radius:0;background:transparent;padding:var(--spacing-1) 0;min-height:0;font-family:var(--font-family-hand);font-size:var(--font-size-xl);line-height:1.6}
+/* 登録画面の値：枠をなくし、点線の下線の中に。値は本文の書体（回数・繰り返しなど、アプリが用意した言葉と数字） */
+.paper-form .msel-btn{border:0;border-radius:0;background:transparent;padding:var(--spacing-1) 0;min-height:0;font-family:var(--font-family-body);font-size:var(--font-size-xl);line-height:1.6}
 .paper-form .msel-btn:disabled{color:var(--color-text-tertiary)}
 /* 開いた一覧：白い紙の面、角 12px、柔らかい影（影はここと dialog だけ） */
 .msel-list{
@@ -621,7 +647,7 @@ dialog.paper{position:fixed}
 .msel-opt{
   position:relative;display:flex;align-items:center;min-height:var(--target-min);
   padding:var(--spacing-2) var(--spacing-3) var(--spacing-2) var(--spacing-8);border-radius:var(--radius-element);
-  color:var(--color-text-secondary);font-family:var(--font-family-hand);font-size:var(--font-size-xl);line-height:1.75;white-space:nowrap;cursor:pointer
+  color:var(--color-text-secondary);font-family:var(--font-family-body);font-size:var(--font-size-xl);line-height:1.75;white-space:nowrap;cursor:pointer
 }
 .msel-opt.is-active{background:var(--color-accent-soft)}
 /* 選んでいる項目：✦ と濃いオレンジの太字（1色1役割）。✦ は選んでいるときだけ見せる */
@@ -997,7 +1023,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .cb-top{margin-top:3px}
 .sel-title-row{display:flex;justify-content:space-between;align-items:center}
 .cat-row-wrap{flex-wrap:wrap}
-.rem-row{flex-basis:100%;display:flex;flex-wrap:wrap;gap:var(--spacing-1);align-items:center;font-size:var(--font-size-s);color:var(--color-text-tertiary)}
+.rem-row{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:var(--spacing-1);align-items:center;font-size:var(--font-size-s);color:var(--color-text-tertiary)}
 .rem-row .chip{padding:1px 9px;font-size:var(--font-size-s)}
 .act:disabled{opacity:.3}
 .act-lg{padding:var(--spacing-2) 14px}
@@ -1171,7 +1197,7 @@ main[inert],.fab[inert]{opacity:.55}
 /* カテゴリーのアイコン：文字の高さに合わせた小さな画像（行の高さを変えない） */
 .cat-ico{display:inline-block;width:1.15em;height:1.15em;margin-right:var(--spacing-1);vertical-align:-.2em;border-radius:var(--radius-inner);object-fit:cover;flex-shrink:0}
 .witem .cat-ico{align-self:center;margin-right:0}
-.ico-row{flex-basis:100%;display:flex;align-items:center;gap:var(--spacing-2);font-size:var(--font-size-m);color:var(--color-text-secondary)}
+.ico-row{flex:0 0 100%;display:flex;align-items:center;gap:var(--spacing-2);font-size:var(--font-size-m);color:var(--color-text-secondary)}
 .ico-row .cat-ico{width:24px;height:24px;margin-right:0}
 .ico-row .act{border:1px solid var(--color-border);padding:2px var(--spacing-2)}
 /* WebClass の CSV の取り込み（プレビュー） */
