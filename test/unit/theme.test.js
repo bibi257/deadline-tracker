@@ -203,7 +203,9 @@ test('styles.css: 日数タイルは、カードの左端いっぱいの列（�
   assert.match(card, /--tile-w:64px/);
   assert.match(card, /padding:0/);
   assert.match(card, /overflow:hidden/);
-  assert.doesNotMatch(card, /box-shadow/);
+  // 予定カードは付箋：淡い温かい地と、柔らかい影（--shadow-sticky）。今日の一手の影（--shadow-rec）は使わない
+  assert.match(card, /background:var\(--color-sticky\)/);
+  assert.match(card, /box-shadow:var\(--shadow-sticky\)/);
   const tile = compBlock('.left');
   assert.match(tile, /width:var\(--tile-w\)/);
   assert.match(tile, /align-self:stretch/);
@@ -375,6 +377,43 @@ test('影: --shadow-paper は dialog の規則だけ（用紙の影）', () => {
   assert.deepEqual(blocks, ['dialog']);
 });
 
+test('影: --shadow-sticky は予定カード（.card）だけ。完了済みの .card.done は影を消す', () => {
+  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((m) => m[2].includes('var(--shadow-sticky)'))
+    .map((m) => m[1].trim());
+  assert.deepEqual(blocks, ['.card']);
+  assert.match(compBlock('.card.done'), /box-shadow:none/);
+});
+
+test('付箋: 予定カードのテープは用紙の飾りの部品ではなく、テープの色（--color-tape）を .card::before で持つ', () => {
+  const tape = compBlock('.card::before');
+  assert.match(tape, /background:var\(--color-tape\)/);
+  assert.match(tape, /position:absolute/);
+  assert.match(tape, /pointer-events:none/);
+  assert.doesNotMatch(tape, /paper/);
+  // テープは題名より上に収まる（本文の上の余白が、テープの下端より大きい）
+  const top = Number(/top:(\d+)px/.exec(tape)[1]);
+  const height = Number(/height:(\d+)px/.exec(tape)[1]);
+  const pad = Number(/\.card \.body\{padding:(\d+)px/.exec(components)[1]);
+  assert.ok(top + height <= pad, 'テープの下端が本文の上の余白の中に収まる');
+});
+
+test('付箋: 地と予定カードの文字は、2つのテーマで WCAG AA を満たす（本文・副次の文字・単位）', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary']) {
+      assert.ok(ratio(v[fg], v['--color-sticky']) >= 4.5, `${t}: ${fg} on --color-sticky = ${ratio(v[fg], v['--color-sticky']).toFixed(2)}`);
+    }
+  }
+});
+
+test('背景の図形: body::before は内容の後ろの固定の層で、操作を通す（色は変数。画像ファイルを使わない）', () => {
+  const before = compBlock('body::before');
+  assert.match(before, /position:fixed/);
+  assert.match(before, /z-index:-1/);
+  assert.match(before, /pointer-events:none/);
+  assert.doesNotMatch(components, /url\((?!["']?data:image\/svg\+xml)/);
+});
+
 test('影: --shadow-popover は自作プルダウンの一覧（.msel-list）だけ', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-popover)'))
@@ -393,12 +432,13 @@ test('配色の比（用紙）: 2つのテーマで、本文の字は用紙・2�
   }
 });
 
-test('index.html: Google Fonts は Zen Maru Gothic と Klee One を読み、IBM Plex を読まない（display=swap）', () => {
+test('index.html: Google Fonts は Zen Maru Gothic と IBM Plex Sans JP を読み、Klee One を読まない（display=swap）', () => {
   const html = read('index.html');
   const link = html.match(/<link href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]*)"/);
   assert.ok(link, 'Google Fonts の読み込みがある');
   assert.match(link[1], /Zen\+Maru\+Gothic/);
-  assert.match(link[1], /Klee\+One/);
+  assert.match(link[1], /IBM\+Plex\+Sans\+JP/);
   assert.match(link[1], /display=swap/);
-  assert.doesNotMatch(html, /IBM\+Plex/);
+  assert.doesNotMatch(html, /Klee/);
+  assert.doesNotMatch(CSS, /Klee/);
 });
