@@ -314,15 +314,25 @@ test('styles.css: 部品の CSS に書体名の直書き（font-family:"…"）�
   assert.doesNotMatch(components, /font-family:\s*["']/);
 });
 
-test('書体: 登録画面の回数（#repCountRow）と繰り返し（#fRep）の自作プルダウンは、値も一覧も本文の書体（数字・アプリの言葉は手書きにしない）', () => {
-  const rule = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1].includes('#repCountRow .msel-val'));
-  assert.ok(rule, '回数の値の規則がある');
-  const sels = rule[1].split(',').map((s) => s.trim());
-  for (const want of ['#repCountRow .msel-val', '#repCountRow .msel-opt', '.msel:has(#fRep) .msel-val', '.msel:has(#fRep) .msel-opt']) {
-    assert.ok(sels.includes(want), `${want} が本文の書体の規則にある`);
+test('書体: 自作プルダウンの値と一覧は、どの場所でも本文の書体（数字・アプリの言葉は手書きにしない）', () => {
+  assert.match(compBlock('.msel-val'), /font-family:\s*var\(--font-family-body\)/);
+  assert.match(compBlock('.msel-opt'), /font-family:\s*var\(--font-family-body\)/);
+  const hand = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((m) => /\.msel/.test(m[1]) && m[2].includes('var(--font-family-hand)'));
+  assert.deepEqual(hand.map((m) => m[1].trim()), []);
+});
+
+test('部品: .rem-row と .ico-row は横幅いっぱいに積まれる（flex:0 0 100%）', () => {
+  for (const sel of ['.rem-row', '.ico-row']) {
+    assert.match(compBlock(sel), /flex:\s*0 0 100%/, sel);
   }
-  assert.match(rule[2], /font-family:var\(--font-family-body\)/);
-  assert.ok(!/font-family:var\(--font-family-hand\)/.test(rule[2]));
+});
+
+test('数字: .num は tabular-nums を使わず、本文と同じ書体で描く', () => {
+  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)];
+  const hits = blocks.filter((m) => /(^|[\s,])\.num(?![\w-])/.test(m[1]) && /font-variant-numeric/.test(m[2]));
+  assert.deepEqual(hits.map((m) => m[1].trim()), []);
+  assert.match(compBlock('.num'), /font-family:\s*var\(--font-family-num\)/);
 });
 
 test('用紙の位置: dialog.paper は fixed（計算後の position）。.paper の規則は position を持たず、dialog 以外の .paper だけ relative', () => {

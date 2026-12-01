@@ -630,14 +630,11 @@ dialog.paper{position:fixed}
   background:var(--color-background-surface);color:var(--color-text-primary);font-size:var(--font-size-l);text-align:left;cursor:pointer
 }
 .msel-btn:disabled{color:var(--color-text-tertiary);cursor:default}
+/* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、手書き風にしない） */
 .msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-body)}
-/* 数字（時刻・回数）を含む値は、手書き風にしない（設定・WebClass は本文の書体）。
-   登録画面の回数（15回）と繰り返し（毎週など）は、アプリが用意した言葉・数字なので本文の書体（自分が書いた言葉ではない） */
-.sec .msel-val,.wc-dlg .msel-val,.sec .msel-opt,.wc-dlg .msel-opt,
-#repCountRow .msel-val,#repCountRow .msel-opt,.msel:has(#fRep) .msel-val,.msel:has(#fRep) .msel-opt{font-family:var(--font-family-body)}
 .msel-caret{flex:none;width:10px;height:6px;background:var(--color-text-tertiary);clip-path:polygon(0 0,100% 0,50% 100%)}
 .msel-btn[aria-expanded="true"] .msel-caret{transform:rotate(180deg)}
-/* 登録画面の値：枠をなくし、点線の下線の中に。値は手書き風（自分が書いた言葉） */
+/* 登録画面の値：枠をなくし、点線の下線の中に。値は本文の書体（回数・繰り返しなど、アプリが用意した言葉と数字） */
 .paper-form .msel-btn{border:0;border-radius:0;background:transparent;padding:var(--spacing-1) 0;min-height:0;font-family:var(--font-family-body);font-size:var(--font-size-xl);line-height:1.6}
 .paper-form .msel-btn:disabled{color:var(--color-text-tertiary)}
 /* 開いた一覧：白い紙の面、角 12px、柔らかい影（影はここと dialog だけ） */
