@@ -416,6 +416,40 @@ test('付箋: 地と予定カードの文字は、2つのテーマで WCAG AA �
   }
 });
 
+test('付箋: 地・日数の列・完了の地の上の文字は、2つのテーマで WCAG AA を満たす', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    for (const bg of ['--color-sticky-tile', '--color-sticky-done']) {
+      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
+        assert.ok(ratio(v[fg], v[bg]) >= 4.5, `${t}: ${fg} on ${bg} = ${ratio(v[fg], v[bg]).toFixed(2)}`);
+      }
+    }
+  }
+});
+
+test('付箋: 予定カードは角の小さい四角・枠なし・右下の折れ・わずかな傾き（rotate。transform の動きと重ねない）', () => {
+  const card = compBlock('.card');
+  assert.match(card, /border-radius:var\(--radius-sticky\)/);
+  assert.match(card, /border:1px solid transparent/);
+  assert.match(card, /background-image:linear-gradient\(135deg,var\(--color-sticky-fold\) 50%,var\(--color-background-body\) 50%\)/);
+  assert.match(card, /background-origin:border-box/);
+  const tilts = [...components.matchAll(/\.card:not\(\.done\):nth-child\([^)]*\)\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.ok(tilts.length >= 2, '傾きが2通り以上ある');
+  for (const d of tilts) {
+    assert.doesNotMatch(d, /transform/);
+    const deg = Math.abs(Number(/rotate:(-?[\d.]+)deg/.exec(d)[1]));
+    assert.ok(deg > 0 && deg <= 1, `傾きは 1 度以内（${deg}）`);
+  }
+});
+
+test('背景の装飾が貫通しない: 予定カード（完了を含む）と日数の列は透明にしない', () => {
+  // body::before・::after の装飾は内容の後ろの固定の層。カードが透明だと、スクロールしたときにカードの上に透けて見える
+  const done = compBlock('.card.done');
+  assert.match(done, /background:var\(--color-sticky-done\)/);
+  assert.doesNotMatch(done, /background(?:-color)?:\s*(?:transparent|none)/);
+  assert.doesNotMatch(compBlock('.card'), /background(?:-color)?:\s*(?:transparent|none)/);
+  for (const v of Object.values(THEME_BLOCKS)) assert.match(v['--color-sticky-done'], /^#[0-9A-Fa-f]{6}$/, '完了の地は不透明の色');
+});
+
 test('背景の図形: body::before は内容の後ろの固定の層で、操作を通す（色は変数。画像ファイルを使わない）', () => {
   const before = compBlock('body::before');
   assert.match(before, /position:fixed/);
