@@ -513,8 +513,9 @@ test('ページの地の和紙: 地の色を焼き込む画像のスクリプト
 });
 
 test('ページの地の和紙: 和紙のいちばん暗い点・いちばん明るい点の上でも、ページの文字は2つのテーマで WCAG AA を満たす', () => {
-  // 点の色は scripts/prep-washi.py が書き出すときに表示し、docs/ASSETS.md の表に写したもの。
-  // 文字の色だけを変えたときにも、和紙の上で読みにくくならないかをここで見張る
+  // 点の色は scripts/prep-washi.py が書き出すときに docs/ASSETS.md の表に書いたもの。
+  // 文字の色だけを変えたときにも、和紙の上で読みにくくならないかをここで見張る。
+  // 文字の色の一覧と 4.5 は、prep-washi.py の TEXT_COLORS・MIN_RATIO と同じ（片方を変えたら、もう片方も変える）
   const doc = read('docs/ASSETS.md');
   const names = { kaki: '柿', dark: '墨' };
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {

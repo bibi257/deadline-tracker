@@ -15,8 +15,8 @@
   5. 和紙のいちばん暗い点・いちばん明るい点の上で、ページの文字が 4.5 以上かを確かめる。
      両テーマとも通ったときだけ assets/texture/washi-kaki.webp・washi-dark.webp を書き換える（通らなければ何も書かない）
 確認用のフォルダを渡すと、2×2 に並べた画像（継ぎ目の確認用）も書き出す。
-書き出したら、表示された「いちばん暗い点・いちばん明るい点」を docs/ASSETS.md の表に写す
-（test/unit/theme.test.js がその値で、文字の色を変えたときの配色比を見張る）。
+書き出すと、docs/ASSETS.md の「和紙の背景」の表（地・いちばん暗い点・いちばん明るい点・いちばん低い配色比）も書き換える
+（test/unit/theme.test.js がその表を読んで、文字の色を変えたときの配色比を見張る）。
 """
 import io
 import os
@@ -40,8 +40,17 @@ FIBER = {
 QUALITY = 90  # WebP の品質。これより下げると繊維がならされて消える
 LIMIT_BYTES = 40000  # 1枚の大きさの上限（test/unit/theme.test.js と同じ。バイト）
 CLIP = 2.2  # 濃淡の外れ値（黒い粒・濃い繊維の塊）を、標準偏差のこの倍までに抑える（文字の下で濃い点にならないように）
+# 和紙の上で見張る文字の色と基準（test/unit/theme.test.js の「和紙のいちばん暗い点・いちばん明るい点の上でも」のテストと同じ）
 MIN_RATIO = 4.5  # WCAG AA
-TEXT_COLORS = ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger', '--color-accent-ink']
+TEXT_COLORS = {
+    '--color-text-primary': '本文',
+    '--color-text-secondary': '副次の文字',
+    '--color-text-tertiary': '3番目の文字',
+    '--color-danger': '赤',
+    '--color-accent-ink': '今日の印',
+}
+THEME_LABEL = {'kaki': '柿', 'dark': '墨'}  # docs/ASSETS.md の表の行の名前
+DOC = os.path.join(ROOT, 'docs', 'ASSETS.md')
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
 
@@ -122,7 +131,7 @@ def edge_report(t, name):
 def srgb_lum(c):
     c = np.asarray(c, np.float64) / 255
     c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-    return c @ [0.2126, 0.7152, 0.0722]
+    return c @ LUMA.astype(np.float64)
 
 
 def contrast(a, b):
@@ -131,12 +140,20 @@ def contrast(a, b):
 
 
 def theme_vars(theme):
-    """css/styles.css のテーマのブロックから、色の変数を読む"""
+    """css/styles.css のテーマのブロックから、変数を読む（test/unit/theme.test.js と同じく、コメントを除いて値全体を読む）"""
     css = open(os.path.join(ROOT, 'css', 'styles.css'), encoding='utf-8').read()
     head = ':root, html[data-theme="kaki"]{' if theme == 'kaki' else 'html[data-theme="dark"]{'
     block = css[css.index(head):]
-    block = block[:block.index('\n}')]
-    return dict(re.findall(r'(--color-[a-z0-9-]+):(#[0-9A-Fa-f]{6})', block))
+    block = re.sub(r'/\*.*?\*/', '', block[:block.index('\n}')], flags=re.S)
+    found = {}
+    for name, value in re.findall(r'(--[a-z0-9-]+)\s*:\s*([^;]+);', block):
+        if name in found:
+            sys.exit(f'{theme}: css/styles.css のテーマのブロックに {name} が2回あります')
+        found[name] = value.strip()
+    for name in ['--color-background-body', *TEXT_COLORS]:
+        if not re.fullmatch(r'#[0-9A-Fa-f]{6}', found.get(name, '')):
+            sys.exit(f'{theme}: {name} が #RRGGBB の形で見つかりません（{found.get(name)}）')
+    return found
 
 
 def worst_contrast(pixels, colors):
@@ -148,7 +165,7 @@ def worst_contrast(pixels, colors):
 
 
 def render(theme, dev):
-    """1テーマ分の WebP を作り、書き出す前に確かめる。(WebP のバイト列, 通ったか) を返す"""
+    """1テーマ分の WebP を作り、書き出す前に確かめる。(WebP のバイト列, 表の行, 落ちた基準の一覧) を返す"""
     colors = theme_vars(theme)
     body = colors['--color-background-body']
     out = np.clip(hexc(body) + dev * FIBER[theme], 0, 255)
@@ -157,19 +174,23 @@ def render(theme, dev):
     data = buf.getvalue()
     back = np.asarray(Image.open(io.BytesIO(data)).convert('RGB'), np.float32)
     pixels = back.reshape(-1, 3)
-    ok = True
+    failed = []
     size_note = ''
     if len(data) >= LIMIT_BYTES:
-        ok = False
+        failed.append('size')
         size_note = f'  ← 上限 {LIMIT_BYTES} バイトを超えています'
     print(f'washi-{theme}.webp: {back.shape[1]}x{back.shape[0]} {len(data)} バイト{size_note}')
     r, name, dark, light = worst_contrast(pixels, colors)
     print(f'  平均 {to_hex(np.round(pixels.mean(0)))}（地の色 {body}）・いちばん暗い点 {to_hex(dark)}・いちばん明るい点 {to_hex(light)}')
     edge_report(back, f'  washi-{theme}.webp')
-    print(f'  文字の配色比（和紙のいちばん悪い点）：いちばん低いのは {name} の {r:.2f}')
+    ratio_note = ''
     if r < MIN_RATIO:
-        ok = False
-    return data, ok
+        failed.append('contrast')
+        ratio_note = f'  ← {MIN_RATIO} を下回っています'
+    print(f'  文字の配色比（和紙のいちばん悪い点）：いちばん低いのは {name} の {r:.2f}{ratio_note}')
+    row = (f'| {THEME_LABEL[theme]} | `{body.upper()}` | `{to_hex(dark)}` | `{to_hex(light)}` | '
+           f'{r:.2f}（{TEXT_COLORS[name]} `{colors[name].upper()}`） |')
+    return data, row, failed
 
 
 def write_checks(check_dir, results, dev):
@@ -186,25 +207,40 @@ def write_checks(check_dir, results, dev):
     Image.fromarray(np.tile(strong, (2, 2, 1)), 'RGB').save(os.path.join(check_dir, 'washi-strong-2x2.png'))
 
 
+def update_doc(rows):
+    """docs/ASSETS.md の「和紙の背景」の表の、テーマごとの行を書き換える"""
+    doc = open(DOC, encoding='utf-8').read()
+    for theme, row in rows.items():
+        pattern = re.compile(r'^\| ' + THEME_LABEL[theme] + r' \| `#[0-9A-Fa-f]{6}` \|.*$', re.M)
+        if len(pattern.findall(doc)) != 1:
+            sys.exit(f'docs/ASSETS.md に {THEME_LABEL[theme]} の和紙の行が1つだけ見つかりません（表を手で直してください）')
+        doc = pattern.sub(lambda _: row, doc)
+    with open(DOC, 'w', encoding='utf-8') as f:
+        f.write(doc)
+
+
 def main(src, check_dir=None):
     tile = make_tile(src)
     edge_report(tile, '加工後（薄くする前）')
     dev = soft_clip(tile - tile.reshape(-1, 3).mean(0))
-    results, ok = {}, True
+    results, rows, failed = {}, {}, set()
     for theme in FIBER:
-        data, passed = render(theme, dev)
-        results[theme] = data
-        ok = ok and passed
+        results[theme], rows[theme], f = render(theme, dev)
+        failed.update(f)
     if check_dir:
         write_checks(check_dir, results, dev)
-    if not ok:
-        print(f'※ 基準（配色比 {MIN_RATIO} 以上・{LIMIT_BYTES} バイト未満）を満たさないテーマがあります。'
-              'FIBER（繊維の濃さ）か CLIP を下げてください。assets/texture/ は書き換えていません')
+    if failed:
+        print('※ 基準を満たさないテーマがあります。assets/texture/ と docs/ASSETS.md は書き換えていません')
+        if 'contrast' in failed:
+            print(f'  配色比が {MIN_RATIO} 未満：FIBER（繊維の濃さ）か CLIP を下げる')
+        if 'size' in failed:
+            print(f'  {LIMIT_BYTES} バイト以上：FIBER を下げる（繊維が薄いほど小さくなる。QUALITY は下げると繊維が消える）')
         sys.exit(1)
     for theme, data in results.items():
         with open(os.path.join(OUT, f'washi-{theme}.webp'), 'wb') as f:
             f.write(data)
-    print('assets/texture/ に書き出しました。いちばん暗い点・いちばん明るい点を docs/ASSETS.md の表に写してください')
+    update_doc(rows)
+    print('assets/texture/ と docs/ASSETS.md の表を書き換えました')
 
 
 if __name__ == '__main__':

@@ -103,7 +103,7 @@ python3 scripts/import-textures.py <作業用のフォルダ>
 2. **濃さ**：紙の色は、テーマの地の色にそろえた（柿は淡黄蘗を明るく薄くした `#F3F0EA`、墨は今までの `#191511` のまま）。そのうえに、元の写真の濃淡を柿は 16%、墨は 6% だけ残した。黒い粒や濃い繊維の塊は、濃淡の標準偏差の 2.2 倍で頭打ちにした（文字の下で濃い点にならないように）。墨は、暗い地のまま繊維がかすかに見える程度
 3. **軽量化**：非可逆の WebP（品質 90。これより下げると繊維がならされて消える）。柿 約 20KB・墨 約 4KB
 
-文字の読みやすさ：和紙のいちばん暗い点・いちばん明るい点の上でも、ページの文字（本文・副次・3番目・赤・今日の印）が WCAG AA（4.5 以上）を保つ。`prep-washi.py` が書き出す前に計算し、下回れば画像を書き換えずに止まる。下の表のいちばん暗い点・いちばん明るい点は、`test/unit/theme.test.js` が読んで、文字の色を変えたときにも 4.5 以上かを見張る（和紙を作り直したら、表示された値をこの表に写す）。2026-12-02 の値：
+文字の読みやすさ：和紙のいちばん暗い点・いちばん明るい点の上でも、ページの文字（本文・副次・3番目・赤・今日の印）が WCAG AA（4.5 以上）を保つ。`prep-washi.py` が書き出す前に計算し、下回れば画像を書き換えずに止まる。下の表は、`prep-washi.py` が書き出すたびに書き換える（手で直さない）。`test/unit/theme.test.js` がこの表の「地」「いちばん暗い点」「いちばん明るい点」の列を読み、地が css と同じか、文字の色を変えたときにも 4.5 以上かを見張る。「いちばん低い配色比」の列は、最後に書き出したときの記録で、文字の色だけを変えても更新されない。
 
 | テーマ | 地 | いちばん暗い点 | いちばん明るい点 | いちばん低い配色比 |
 | --- | --- | --- | --- | --- |
@@ -112,9 +112,11 @@ python3 scripts/import-textures.py <作業用のフォルダ>
 
 地の色（`--color-background-body`）を変えるときの手順：
 
-1. 次の5か所を同じ値にそろえる（`test/unit/theme.test.js` が見張る）：`css/styles.css` の `--color-background-body`・`--color-hole`、`index.html` の `theme-color`、`scripts/import-textures.py` の `THEMES`、`scripts/make-textures.py` の折れの色（`fold('fold-*.webp', …)`）。`prep-washi.py` は地の色を `css/styles.css` から読むので、直す必要はない
-2. `prep-washi.py` で和紙を作り直し、表示された点の色を上の表に写す
-3. 折れ（`fold-*.webp`）を作り直す。Adobe Stock の元画像が手元にあれば `import-textures.py`（上の「作り直し方」）で作る。`make-textures.py` は自作の画像を描くので、今の Adobe Stock の折れが自作の画像に置き換わる。元画像が無いときは、2026-12-02 に柿の地を `#F4F6F8` から `#F3F0EA` に変えたときと同じように、今の `fold-*.webp` の欠けた角の色だけを新しい地の色に塗り替える（めくれの形と陰はそのまま）
+1. 次の5か所を同じ値にそろえる（`test/unit/theme.test.js` が見張る）：`css/styles.css` の `--color-background-body`・`--color-hole`、`index.html` の `theme-color`（柿の地。墨はテーマを切り替えたときに JS が css から読む）、`scripts/import-textures.py` の `THEMES`、`scripts/make-textures.py` の折れの色（`fold('fold-*.webp', …)`。ふだんは動かさないが、自作の画像に戻すときに地と合った折れになるよう、色はそろえておく）。`prep-washi.py` は地の色を `css/styles.css` から読むので、直す必要はない
+2. `prep-washi.py` で和紙を作り直す（上の表も書き換わる）
+3. 折れ（`fold-*.webp`）を作り直す
+   - Adobe Stock の元画像が手元にあるとき：`import-textures.py` で作る（上の「作り直し方」）。`make-textures.py` は動かさない（今の Adobe Stock の折れが自作の画像に置き換わる）
+   - 元画像が無いとき：今の `fold-*.webp` の欠けた角の色だけを、新しい地の色に塗り替える（めくれの形と陰はそのまま）。2026-12-02 に柿の地を `#F4F6F8` から `#F3F0EA` に変えたときは、この方法で塗り替えた
 
 ```
 python3 -m pip install pillow numpy
