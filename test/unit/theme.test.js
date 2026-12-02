@@ -202,7 +202,6 @@ test('styles.css: 日数タイルは、カードの左端いっぱいの列（�
   assert.match(card, /grid-template-columns:\s*var\(--tile-w\) 1fr/);
   assert.match(card, /--tile-w:64px/);
   assert.match(card, /padding:0/);
-  assert.match(card, /overflow:hidden/);
   // 予定カードは付箋：淡い温かい地と、柔らかい影（--shadow-sticky）。今日の一手の影（--shadow-rec）は使わない
   assert.match(card, /background:var\(--color-sticky\)/);
   assert.match(card, /box-shadow:var\(--shadow-sticky\)/);
@@ -401,11 +400,30 @@ test('付箋: 予定カードのテープは用紙の飾りの部品ではなく
   assert.match(tape, /position:absolute/);
   assert.match(tape, /pointer-events:none/);
   assert.doesNotMatch(tape, /paper/);
-  // テープは題名より上に収まる（本文の上の余白が、テープの下端より大きい）
-  const top = Number(/top:(\d+)px/.exec(tape)[1]);
+  // テープは付箋の上端をまたぐ（上の一部が付箋の外、残りが付箋の上）。下端は題名より上に収まる
+  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const height = Number(/height:(\d+)px/.exec(tape)[1]);
   const pad = Number(/\.card \.body\{padding:(\d+)px/.exec(components)[1]);
+  assert.ok(top < 0 && top + height > 0, 'テープが付箋の上端をまたぐ');
   assert.ok(top + height <= pad, 'テープの下端が本文の上の余白の中に収まる');
+  // 付箋の外へ出したテープが切れないよう、.card は切り取らない
+  assert.doesNotMatch(compBlock('.card'), /overflow:hidden/);
+});
+
+test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ、テープのある面は外へ出た部分を切り取らない', () => {
+  const tape = compBlock('.paper-tape::before');
+  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
+  const height = Number(/height:(\d+)px/.exec(tape)[1]);
+  assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
+  // 傾き（2度）で端が上下にずれる分を足しても、カレンダーの上の余白（14px）に収まり、月送りのボタンに掛からない
+  const width = Number(/width:(\d+)px/.exec(tape)[1]);
+  const bottom = top + height + (width / 2) * Math.sin((2 * Math.PI) / 180);
+  const calPad = Number(/\.cal-main\{[^}]*padding:(\d+)px/.exec(components)[1]);
+  assert.ok(bottom < calPad, `テープの下端 ${bottom.toFixed(1)}px がカレンダーの上の余白 ${calPad}px より上`);
+  assert.doesNotMatch(compBlock('.picks.has-rec'), /overflow:hidden/);
+  // モーダルの既定（overflow:auto）だとテープが切れるので、テープのあるダイアログは中身を送る
+  assert.match(compBlock('dialog.paper-tape'), /overflow:visible/);
+  assert.match(compBlock('dialog.paper-tape>.dlg-in'), /overflow-y:auto/);
 });
 
 test('付箋: 地と予定カードの文字は、2つのテーマで WCAG AA を満たす（本文・副次の文字・単位）', () => {
