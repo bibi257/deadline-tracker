@@ -310,8 +310,8 @@ header{
 .card.done{border:1px dashed var(--color-border);background:var(--color-sticky-done);box-shadow:none;
   background-image:var(--img-sticky-grain);background-size:var(--sticky-grain-size) var(--sticky-grain-size)}
 .card.done::before{opacity:.5}
-/* 超過は赤みの枠が出るので、右下の折れ（角の欠け）は付けない（枠の線が欠けた角の上に残って見えるため） */
-.card.over{border-color:color-mix(in srgb,var(--color-danger) 35%,var(--color-border));background-image:var(--img-sticky-grain)}
+/* 超過は枠を付けず、地も元の付箋色のまま（予定の色を混ぜない）。赤は左の列と判子だけ */
+.card.over{border-color:transparent;background-color:var(--color-sticky)}
 .left{
   width:var(--tile-w);min-height:var(--tile-h);align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
