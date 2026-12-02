@@ -143,7 +143,7 @@ function render(){
   var now=new Date();
   /* 数字だけを .num で包む（入るのは日付の数字と固定の文字だけ） */
   document.getElementById("todayLabel").innerHTML =
-    now.getFullYear()+'年 <span class="num">'+(now.getMonth()+1)+'</span>月<span class="num">'+now.getDate()+"</span>日（"+DOW[now.getDay()]+"）";
+    '<span class="num">'+now.getFullYear()+'</span>年 <span class="num">'+(now.getMonth()+1)+'</span>月<span class="num">'+now.getDate()+"</span>日（"+DOW[now.getDay()]+"）";
   var over=activeItems().filter(function(i){ return parseItemDate(i)<now; });
   var hc=headerCount(activeItems(), now, view);
   document.getElementById("cntNum").textContent=hc.num;
