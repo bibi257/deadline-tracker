@@ -14,19 +14,20 @@
      色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる（どのテーマでも同じ画像で済む）。
      作り方・出典・ライセンスは docs/ASSETS.md。紙の繊維の濃さは文字の配色比に効くので、上げるときはそこの計算をやり直す
      影は今日の一手・ダイアログ・プルダウンの一覧・予定カード（付箋）・設定の紙（.sec）だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
+     ページの地は和紙の画像（html::before の固定の層と刊頭。継ぎ目なく並ぶタイルで、平均の色が地の色）。
      背景の図形は body::before・body::after（ごく淡い水彩の円・点・✦ の画像を、マスクで淡い色に塗った固定の層。内容の後ろ・操作は通す）。
      固定の層は内容の後ろを流れるので、上に重なる面（カード・タブ）は透明にしない（透けて装飾が貫通して見える）
      角は 4px（予定カード＝付箋・設定の紙）・6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・空の表示）
-     書体は、画面の文字は Zen Maru Gothic、自分が書いた言葉（予定の題名・メモ・入力中の値）は IBM Plex Sans JP。数字・日付・時刻は Zen Maru Gothic
+     書体は、画面の文字・数字・日付・時刻・自分が書いた言葉（予定の題名・メモ・入力中の値）のすべてを IBM Plex Sans JP にそろえる
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）
    ===================================================================== */
 :root{
-  /* 文字の形 */
-  --font-family-body:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
+  /* 文字の形（読めないときは端末の角ゴシック。丸ゴシックは使わない） */
+  --font-family-body:"IBM Plex Sans JP","Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;
   --font-family-num:var(--font-family-body);
-  /* 自分が書いた言葉だけ（予定の題名・メモ・入力中の値）。数字・日付・時刻には使わない */
-  --font-family-hand:"IBM Plex Sans JP","Zen Maru Gothic","Hiragino Maru Gothic ProN",system-ui,sans-serif;
-  --font-weight-hand:600; /* IBM Plex Sans JP の太字（題名）。大きさは変えない */
+  /* 自分が書いた言葉だけ（予定の題名・メモ・入力中の値）の目印。いまは本文と同じ書体だが、あとで書き分けられるよう別名で残す。数字・日付・時刻の部品には使わない */
+  --font-family-hand:var(--font-family-body);
+  --font-weight-hand:600; /* 題名の太さ。大きさは変えない */
   /* 文字の大きさ（11px 未満は使わない。場当たりの数値を書かず、ここから選ぶ） */
   --font-size-xs:11px; --font-size-s:12px; --font-size-m:13px; --font-size-l:14px; --font-size-xl:15px;
   --font-size-2xl:17px; --font-size-3xl:21px; --font-size-4xl:26px; --font-size-5xl:30px; --font-size-6xl:34px; --font-size-display:46px;
@@ -53,6 +54,7 @@
   --img-deco-blob-b:url("../assets/texture/deco-blob-b.webp"); /* 背景の水彩の円（小・左下）。マスク */
   --img-deco-dots:url("../assets/texture/deco-dots.webp"); /* 背景の点の並び。マスク */
   --img-deco-star:url("../assets/texture/deco-star.webp"); /* 背景の手描きの ✦。マスク */
+  --washi-size:768px 480px; /* ページの地の和紙（--img-washi）を敷く大きさ。1024×640 の画像を少し縮めて敷く（繊維が実物に近い大きさ） */
   /* 四芒星（見本の star の path を、マスクの画像にしたもの。< > # は %3C %3E %23 にしてある） */
   --star-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5c.9 6.6 3.9 9.6 10.5 10.5-6.6.9-9.6 3.9-10.5 10.5-.9-6.6-3.9-9.6-10.5-10.5C8.1 11.1 11.1 8.1 12 1.5z'/%3E%3C/svg%3E");
   /* 色見本の縁（どのテーマでも同じ） */
@@ -69,7 +71,7 @@
 /* 柿（既定・明るい）：薄い紙の地に、オレンジは主ボタンの面だけ。選択は薄いオレンジの面＋濃いオレンジの文字 */
 :root, html[data-theme="kaki"]{
   color-scheme:light;
-  --color-background-body:#F4F6F8; /* oklch(97.2% 0.004 250) */
+  --color-background-body:#F3F0EA; /* 和紙の地（--img-washi の平均の色。淡黄蘗の和紙を明るく薄くした色） */
   --color-background-surface:#FDFEFF; /* oklch(99.6% 0.002 250) */
   --color-background-muted:#ECEFF2; /* oklch(95% 0.005 250) */
   --color-overlay:rgba(20,24,32,.45); --color-overlay-light:rgba(20,24,32,.22);
@@ -104,7 +106,7 @@
   --color-tape:rgba(240,196,166,.40); /* 上のテープ（見本の --tape） */
   --color-tape-alt:rgba(238,218,176,.48); /* 隅のテープ（見本の --tape-2） */
   --color-stripe:rgba(242,205,180,.45); --color-stripe-2:rgba(245,227,201,.40); /* 下端のストライプ（2色の交互） */
-  --color-hole:#F4F6F8; /* パンチ穴：地（背景）と同じ色 */
+  --color-hole:#F3F0EA; /* パンチ穴：地（背景）と同じ色 */
   --color-hole-edge:rgba(150,110,80,.10); /* パンチ穴の縁（ごく淡く） */
   --color-deco:#F2CDB4; --color-deco-2:#F5E3C9; /* ✦（淡い柿）と点（淡いクリーム寄り） */
   --color-seal-bg:#EDB3A8; --color-seal-text:#8E3A2F; /* 丸シール（淡い朱）。判子ではなく飾り */
@@ -119,6 +121,7 @@
   --color-sticky-fold:#EBD6B0; /* 右下の折れの裏側（折れの画像に焼き込んだ色と同じ。日数の列の境目にも使う） */
   --color-sticky-done:#FAF7F1; /* 完了した付箋（色あせた地。透明にしない＝背景の装飾を透かさない） */
   --img-fold:url("../assets/texture/fold-kaki.webp"); /* 右下の折れ（裏の色と、欠けた角＝地の色を焼き込んだ画像） */
+  --img-washi:url("../assets/texture/washi-kaki.webp"); /* ページの地の和紙（継ぎ目なく並ぶタイル。平均の色が --color-background-body） */
   --shadow-sticky:0 1px 1px rgba(120,80,50,.07), 0 9px 12px -8px rgba(120,80,50,.32);
   --shadow-sheet:0 1px 2px rgba(120,80,50,.06), 0 7px 14px -9px rgba(120,80,50,.24); /* 設定の紙（.sec）：付箋より低く、机に置いた紙ほど */
 }
@@ -175,6 +178,7 @@ html[data-theme="dark"]{
   --color-sticky-fold:#463C30;
   --color-sticky-done:#211D18;
   --img-fold:url("../assets/texture/fold-dark.webp");
+  --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨では、地の色のまま繊維がかすかに見える程度に暗く薄くしたもの */
   --shadow-sticky:0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75);
   --shadow-sheet:0 0 0 1px rgba(255,255,255,.05), 0 7px 14px -9px rgba(0,0,0,.7);
 }
@@ -186,6 +190,13 @@ body{
   font-family:var(--font-family-body);font-size:var(--font-size-xl);line-height:var(--line-height-body);
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
   -webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1;
+}
+/* ページの地の和紙。画面に固定した、いちばん後ろの層（内容と背景の図形の後ろ・操作は通す）。
+   画像は継ぎ目なく並ぶタイルで、平均の色が --color-background-body（読み込む前・読めないときはその色だけになる）。
+   刊頭（header）も同じ画像を同じ大きさで敷く。刊頭は常に画面の左上（top:0）にあるので、模様がこの層とぴったり重なる */
+html::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat
 }
 /* 背景の図形（ごく淡い。地より少しだけ濃い・明るい程度）。内容の後ろに固定し、操作は通す。
    水彩の円は右上と左下、点の並びは左の中ほど、✦ は右の下寄り。画面の端と余白で見える。
@@ -218,7 +229,7 @@ button{cursor:pointer}
 
 /* ---- 刊頭（ヘッダー） ---- */
 header{
-  position:sticky;top:0;z-index:var(--z-header);background:var(--color-background-body);
+  position:sticky;top:0;z-index:var(--z-header);background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat;
   padding-top:env(safe-area-inset-top);
   border-bottom:1.5px dotted var(--color-rule-dotted);
 }
@@ -275,7 +286,7 @@ header{
   position:relative;display:grid;grid-template-columns:var(--tile-w) 1fr;gap:0;
   --tile-w:64px;--tile-h:72px;
   background:var(--color-sticky);border:1px solid transparent;box-shadow:var(--shadow-sticky);
-  border-radius:var(--radius-sticky);padding:0;overflow:hidden;margin-bottom:var(--spacing-3);
+  border-radius:var(--radius-sticky);padding:0;margin-bottom:var(--spacing-3);
   /* 画像を2枚重ねる：上に紙の繊維（敷き詰め）、下に右下の折れ（左上の三角が折り返した裏、右下の三角は地の色で、角が欠けて見える）。
      枠は透明なので、枠の下まで描く（background-origin:border-box） */
   background-image:var(--img-sticky-grain),var(--img-fold);
@@ -285,9 +296,12 @@ header{
 /* わずかな傾き（貼った付箋のばらつき）。transform を使う動きと重ならないよう rotate で付ける */
 .card:not(.done):nth-child(3n+1){rotate:-.4deg}
 .card:not(.done):nth-child(3n+2){rotate:.3deg}
-/* 付箋の上の中央のテープ（用紙のテープと同じ色。形と和紙のむらは画像のマスク。カードの中に収め、題名より上に置く） */
+/* 付箋の上の中央のテープ（用紙のテープと同じ色。形と和紙のむらは画像のマスク）。
+   本物のテープのように、付箋の上端をまたいで背景に留める（top は負、top＋height は本文の上の余白より小さく、題名に掛けない）。
+   付箋の外へ出すので、.card は overflow:hidden を持たない。付箋の端まで届く子要素（今は日数の列 .card .left）は、
+   自分で付箋の角丸（--radius-sticky）に合わせる */
 .card::before{
-  content:"";position:absolute;top:1px;left:50%;width:54px;height:16px;z-index:1;
+  content:"";position:absolute;top:-7px;left:50%;width:54px;height:16px;z-index:1;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
   -webkit-mask:var(--img-tape) center/100% 100% no-repeat;mask:var(--img-tape) center/100% 100% no-repeat
 }
@@ -306,7 +320,7 @@ header{
 }
 .card.over .left{background:var(--color-status-overdue-bg);border-right-color:color-mix(in srgb,var(--color-danger) 30%,var(--color-border))}
 .card.stale:not(.done) .left{background-color:var(--color-status-overdue-bg);background-image:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--color-danger) 25%,transparent) 0 1px,transparent 1px 5px)}
-.card .left{background:var(--color-sticky-tile);border-right-color:color-mix(in srgb,var(--color-sticky-fold) 70%,var(--color-sticky-tile))}
+.card .left{border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);background:var(--color-sticky-tile);border-right-color:color-mix(in srgb,var(--color-sticky-fold) 70%,var(--color-sticky-tile))}
 .card.done .left{background:transparent;border-right-color:var(--color-border)}
 
 .card.over .left .n{color:var(--color-status-overdue-text)}
@@ -411,6 +425,9 @@ header{
 
 /* ---- カレンダー ---- */
 /* 見本の .cal：白い面の一枚に、月の見出し・曜日の線・罫線のない日のマス */
+/* 上の余白は、用紙の上端から外へ出るテープ（.paper-tape::before）の分。上へ出る量（-top に傾きの分を足す）以上にする。
+   今日の一手（.picks.has-rec の margin-top）と同じく余白のトークンで取る */
+.cal-layout{padding-top:var(--spacing-3)}
 .cal-main{background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);padding:14px var(--spacing-3) var(--spacing-3)}
 .cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding:0 var(--spacing-1)}
 .cal-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-medium)}
@@ -542,14 +559,15 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 /* 設定の紙（.sec）：設定の各節と、一覧の先頭に差し込む .ics の書き出しの案内（js/app.js の .sec.bd-blue）。
    登録画面のメモ用紙（.paper）とは別の部品。用紙の地の色（--color-paper）に紙の繊維の画像、角の小さい四角、枠なし（色の枠は .bd-blue などが付ける）、
    低い影、上の中央に画像のテープ（付箋と同じ素材。冒頭の方針のとおり、用紙の飾りの枚数の制限の対象外）。
+   テープは付箋・用紙と同じく紙の上端をまたいで背景に留める（top は負。下端は見出しより上、上へ出る分は節の上の空き .set-group + .sec の margin-top より小さく）。
    入力欄・ボタンは傾けないので、紙は傾けない。テープの角度は兄弟の並びの偶奇で2通り（見出しなども数えるので、節ごとの厳密な交互ではない） */
 .sec{
   position:relative;background:var(--color-paper);border:1px solid transparent;border-radius:var(--radius-sticky);box-shadow:var(--shadow-sheet);
   background-image:var(--img-sticky-grain);background-size:var(--sticky-grain-size) var(--sticky-grain-size);background-origin:border-box;
-  padding:24px 14px 14px;margin:18px 0
+  padding:18px 14px 14px;margin:18px 0
 }
 .sec::before{
-  content:"";position:absolute;top:2px;left:50%;width:64px;height:18px;
+  content:"";position:absolute;top:-8px;left:50%;width:64px;height:18px;z-index:1;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
   -webkit-mask:var(--img-tape) center/100% 100% no-repeat;mask:var(--img-tape) center/100% 100% no-repeat
 }
@@ -617,7 +635,8 @@ dialog::backdrop{background:var(--color-overlay)}
   dialog{margin:auto 0 0;width:100%;max-width:100%;max-height:92vh;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
 
-/* ---- メモ用紙（見本の .sheet）。飾り（テープ・パンチ穴・ストライプ・丸シール）は登録・編集ダイアログ（#dlg）だけ ----
+/* ---- メモ用紙（見本の .sheet）。飾りのすべて（テープ・パンチ穴・ストライプ・丸シール）を持つのは登録・編集ダイアログ（#dlg）だけ。
+   上のテープだけは、ほかの面（下の .paper-tape::before のコメント）にも付ける ----
    色と影は変数（テーマで変わる）。用紙の地は、パンチ穴・ストライプ・地の色の3つの層を1つの background にまとめる
    （層は部品ごとの変数で持つので、どの組み合わせでも同じ形で載る） */
 .paper{
@@ -628,9 +647,19 @@ dialog::backdrop{background:var(--color-overlay)}
    relative にすると、ページの先頭を基準に置かれ、下へスクロールしたあとに画面の外へ出る */
 .paper:not(dialog){position:relative}
 dialog.paper{position:fixed}
-/* 上の中央のテープ（用紙の内側に収める。外へ出す負の位置は使わない） */
+/* テープを用紙の外へ出すため、テープのあるダイアログ（登録・編集、WebClass の取り込み）は自分では切り取らず、
+   中身（.dlg-in）を縦に送る（モーダルの既定は overflow:auto で、外へ出したテープが切れる）。
+   高さの上限はダイアログ自身の max-height（ブラウザの既定・狭い画面の 92vh・.wc-dlg の値）のまま。
+   開いている間だけ縦の flex にして、中身をその上限の中に縮める（閉じた dialog は display:none のまま） */
+dialog.paper-tape{overflow:visible}
+dialog.paper-tape[open]{display:flex;flex-direction:column}
+dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+/* 上の中央のテープ。本物のテープのように、用紙の上端をまたいで背景（ダイアログは暗い幕）に留める（top は負）。
+   使う面：カレンダー（.cal-main）・今日の一手（.picks.has-rec）・登録・編集（#dlg）・WebClass の取り込み（.wc-dlg）。
+   用紙の中の部品（月送りのボタンなど）に掛けないよう、各面の上の余白は、テープの下端（top＋height に傾きの分を足す）より広くする。
+   上へ出る分（-top に傾きの分を足す）は、各面の上に、同じ量以上の空きを取る（.cal-layout・.picks.has-rec。ダイアログは暗い幕の上） */
 .paper-tape::before{
-  content:"";position:absolute;top:0;left:50%;width:88px;height:22px;
+  content:"";position:absolute;top:-10px;left:50%;width:88px;height:22px;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
   clip-path:polygon(2% 0,98% 0,100% 20%,98.5% 45%,100% 70%,98% 100%,2% 100%,0 78%,1.5% 50%,0 25%)
 }
@@ -662,7 +691,7 @@ dialog.paper{position:fixed}
 .paper-form .field{border-bottom:1.5px dotted var(--color-rule-dotted);padding-bottom:var(--spacing-1);margin-bottom:var(--spacing-4)}
 .paper-form .field:focus-within{border-bottom-style:solid;border-bottom-color:var(--color-focus)}
 .paper-form .field input,.paper-form .field select,.paper-form .field textarea{border:0;border-radius:0;background:transparent;padding:var(--spacing-1) 0;width:100%}
-/* 自分が書いた言葉（入力中の値・メモ）は手書き風。日付と時刻は Zen Maru Gothic のまま */
+/* 自分が書いた言葉（入力中の値・メモ）。書体は本文と同じ（IBM Plex Sans JP） */
 .paper-form input[type=text],.paper-form textarea{font-family:var(--font-family-hand);font-weight:var(--font-weight-regular);line-height:1.6}
 /* 日時・区分の帯（角 10px の面。帯の中の項目は上と同じ点線） */
 .paper-strip{margin:0 calc(-1 * var(--spacing-2)) var(--spacing-4);padding:var(--spacing-3) var(--spacing-3) var(--spacing-2);border-radius:var(--radius-container)}
@@ -686,7 +715,7 @@ dialog.paper{position:fixed}
   background:var(--color-background-surface);color:var(--color-text-primary);font-size:var(--font-size-l);text-align:left;cursor:pointer
 }
 .msel-btn:disabled{color:var(--color-text-tertiary);cursor:default}
-/* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、手書き風にしない） */
+/* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、--font-family-hand を使わない） */
 .msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-body)}
 .msel-caret{flex:none;width:10px;height:6px;background:var(--color-text-tertiary);clip-path:polygon(0 0,100% 0,50% 100%)}
 .msel-btn[aria-expanded="true"] .msel-caret{transform:rotate(180deg)}
@@ -744,7 +773,11 @@ dialog.paper{position:fixed}
 
 /* ---- 完了の演出（RPGのミッション達成風） ---- */
 .card.clearing .body,.card.clearing .left{opacity:.45;transition:opacity .25s}
-.card.folding{transition:height .3s ease,opacity .3s ease,margin .3s ease,padding .3s ease;height:0!important;opacity:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;overflow:hidden}
+/* 畳むときは、縮む高さからはみ出す中身を clip-path で切る（overflow:hidden だと、付箋の上端の外へ出たテープまで切れる）。
+   切る線は付箋の外に取り、テープと影は透明度と一緒に薄れさせる：
+   上 12px ≥ 付箋のテープのはみ出し（.card::before の -top 7px＋傾き 約1px）＋付箋の傾き（rotate）で角が上下にずれる分（数px）。
+   左右・下 16px ≥ 付箋の影（--shadow-sticky：下へ 9＋12−8＝13px、横へ 4px）＋付箋の傾きの分 */
+.card.folding{transition:height .3s ease,opacity .3s ease,margin .3s ease,padding .3s ease;height:0!important;opacity:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;clip-path:inset(-12px -16px -16px -16px)}
 .quest{position:fixed;inset:0;z-index:var(--z-sheet);display:flex;align-items:center;justify-content:center;background:var(--color-fx-scrim);animation:q-fade var(--motion-duration-base) both;cursor:pointer}
 .quest.out{animation:q-fadeout .25s both}
 .quest-band{position:relative;width:100%;padding:18px var(--spacing-4) var(--spacing-4);text-align:center;color:var(--color-fx-text);background:var(--color-fx-band);
@@ -801,7 +834,7 @@ dialog.paper{position:fixed}
 @keyframes over-pulse{0%,100%{background-color:var(--color-status-overdue-bg)}50%{background-color:color-mix(in srgb,var(--color-danger) 18%,var(--color-status-overdue-bg))}}
 
 /* ---- カードを消す前の演出（延期・休み・削除） ---- */
-.card.leaving{position:relative;overflow:hidden;pointer-events:none}
+.card.leaving{position:relative;pointer-events:none}
 .card.ghost.postponing{animation:card-postpone .55s .15s ease-in both}
 .card.skipping .title{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--color-text-tertiary)}
 .card.ghost.skipping{animation:card-fade .5s .15s ease-in both}
@@ -1166,8 +1199,9 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .pk-hint{font-size:var(--font-size-s);color:var(--color-text-tertiary)}
 .picks{margin:0;background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);padding:var(--spacing-3) var(--spacing-4)}
 .picks.slim{border-style:dashed;background:transparent}
-/* 主役の欄：用紙の角（14px）と影。上の線は、テープ（.paper-tape::before）に置き換えた */
-.picks.has-rec{position:relative;border-color:transparent;border-radius:var(--radius-paper);box-shadow:var(--shadow-rec);padding:var(--spacing-6) 18px var(--spacing-4);overflow:hidden}
+/* 主役の欄：用紙の角（14px）と影。上の線は、テープ（.paper-tape::before）に置き換えた。
+   テープが上端の外へ出るので、切り取らず（overflow は既定のまま）、見出しとの間を、上へ出る量（-top に傾きの分を足す）以上に広げる */
+.picks.has-rec{position:relative;margin-top:var(--spacing-4);border-color:transparent;border-radius:var(--radius-paper);box-shadow:var(--shadow-rec);padding:var(--spacing-6) 18px var(--spacing-4)}
 .rec-label{display:flex;align-items:center;gap:6px;font-size:var(--font-size-m);font-weight:var(--font-weight-bold);color:var(--color-accent-ink)}
 .rec-why{margin-left:auto;font-size:var(--font-size-s);font-weight:var(--font-weight-medium);color:var(--color-text-secondary)}
 .rec-main{display:flex;gap:var(--spacing-4);align-items:flex-end;margin-top:10px}

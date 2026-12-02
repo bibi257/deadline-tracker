@@ -37,7 +37,9 @@ const CORE_FILES = [
   "./assets/texture/deco-blob-a.webp",
   "./assets/texture/deco-blob-b.webp",
   "./assets/texture/deco-dots.webp",
-  "./assets/texture/deco-star.webp"
+  "./assets/texture/deco-star.webp",
+  "./assets/texture/washi-kaki.webp",
+  "./assets/texture/washi-dark.webp"
 ];
 
 self.addEventListener("install", (event) => {

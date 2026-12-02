@@ -202,7 +202,6 @@ test('styles.css: 日数タイルは、カードの左端いっぱいの列（�
   assert.match(card, /grid-template-columns:\s*var\(--tile-w\) 1fr/);
   assert.match(card, /--tile-w:64px/);
   assert.match(card, /padding:0/);
-  assert.match(card, /overflow:hidden/);
   // 予定カードは付箋：淡い温かい地と、柔らかい影（--shadow-sticky）。今日の一手の影（--shadow-rec）は使わない
   assert.match(card, /background:var\(--color-sticky\)/);
   assert.match(card, /box-shadow:var\(--shadow-sticky\)/);
@@ -402,11 +401,67 @@ test('付箋: 予定カードのテープは用紙の飾りの部品ではなく
   assert.match(tape, /position:absolute/);
   assert.match(tape, /pointer-events:none/);
   assert.doesNotMatch(tape, /paper/);
-  // テープは題名より上に収まる（本文の上の余白が、テープの下端より大きい）
-  const top = Number(/top:(\d+)px/.exec(tape)[1]);
+  // テープは付箋の上端をまたぐ（上の一部が付箋の外、残りが付箋の上）。下端は題名より上に収まる
+  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const height = Number(/height:(\d+)px/.exec(tape)[1]);
   const pad = Number(/\.card \.body\{padding:(\d+)px/.exec(components)[1]);
+  assert.ok(top < 0 && top + height > 0, 'テープが付箋の上端をまたぐ');
   assert.ok(top + height <= pad, 'テープの下端が本文の上の余白の中に収まる');
+  // 付箋の外へ出したテープが切れないよう、.card は切り取らない
+  assert.doesNotMatch(compBlock('.card'), /overflow:hidden/);
+});
+
+test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ、テープのある面は外へ出た部分を切り取らない', () => {
+  const tape = compBlock('.paper-tape::before');
+  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
+  const height = Number(/height:(\d+)px/.exec(tape)[1]);
+  const width = Number(/width:(\d+)px/.exec(tape)[1]);
+  const deg = Math.abs(Number(/rotate\((-?[\d.]+)deg\)/.exec(tape)[1]));
+  assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
+  // 傾きで、端が上下に (幅/2)·sin(角度) ずれる
+  const tilt = (width / 2) * Math.sin((deg * Math.PI) / 180);
+  // 下側：カレンダーの上の余白に収まり、月送りのボタンに掛からない
+  const bottom = top + height + tilt;
+  const calPad = Number(/\.cal-main\{[^}]*padding:(\d+)px/.exec(components)[1]);
+  assert.ok(bottom < calPad, `テープの下端 ${bottom.toFixed(1)}px がカレンダーの上の余白 ${calPad}px より上`);
+  // 上側：用紙の外へ出る分だけ、上に空きがある（カレンダー・今日の一手）
+  const out = -top + tilt;
+  // 余白のトークン（rem）を px にして比べる
+  const spacePx = (rule, prop) => {
+    const name = new RegExp(`${prop}:var\\((--spacing-\\d)\\)`).exec(rule)[1];
+    return parseFloat(declared(block(':root'))[name]) * 16;
+  };
+  assert.ok(spacePx(compBlock('.cal-layout'), 'padding-top') >= out, 'カレンダーの上に、テープが出る分の空きがある');
+  assert.ok(spacePx(compBlock('.picks.has-rec'), 'margin-top') >= out, '今日の一手の上に、テープが出る分の空きがある');
+  assert.doesNotMatch(compBlock('.picks.has-rec'), /overflow:hidden/);
+  // モーダルの既定（overflow:auto）だとテープが切れるので、テープのあるダイアログは中身を縦に送る。
+  // 高さの上限はダイアログ自身のまま（中身は flex で縮める。中身に別の上限を書かない）
+  assert.match(compBlock('dialog.paper-tape'), /overflow:visible/);
+  assert.match(compBlock('dialog.paper-tape[open]'), /display:flex/);
+  const inner = compBlock('dialog.paper-tape>.dlg-in');
+  assert.match(inner, /overflow-y:auto/);
+  assert.match(inner, /min-height:0/);
+  assert.doesNotMatch(inner, /max-height/);
+});
+
+test('付箋のテープと影は、畳む演出でも切れない（切る線は付箋の外）', () => {
+  const fold = compBlock('.card.folding');
+  assert.doesNotMatch(fold, /overflow:hidden/);
+  const [ct, cr, cb, cl] = /clip-path:inset\((-\d+)px (-\d+)px (-\d+)px (-\d+)px\)/.exec(fold).slice(1).map((v) => -Number(v));
+  // 上：付箋のテープが上端から出る量（-top＋傾きの分）
+  const tape = compBlock('.card::before');
+  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
+  const width = Number(/width:(\d+)px/.exec(tape)[1]);
+  const deg = Math.abs(Number(/rotate\((-?[\d.]+)deg\)/.exec(tape)[1]));
+  const tapeOut = -top + (width / 2) * Math.sin((deg * Math.PI) / 180);
+  assert.ok(ct >= tapeOut, `上の空き ${ct}px が付箋のテープのはみ出し ${tapeOut.toFixed(1)}px 以上`);
+  // 下・左右：付箋の影（--shadow-sticky の2つ目：y オフセット＋ぼかし＋広がり）が届く範囲
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const [, y, blur, spread] = /0 (\d+)px (\d+)px (-?\d+)px rgba\([^)]*\)\s*$/.exec(v['--shadow-sticky']).map(Number);
+    assert.ok(cb >= y + blur + spread, `${t}: 下の空き ${cb}px が影の届く ${y + blur + spread}px 以上`);
+    assert.ok(Math.min(cl, cr) >= blur + spread, `${t}: 左右の空きが影の届く ${blur + spread}px 以上`);
+  }
+  assert.doesNotMatch(compBlock('.card.leaving'), /overflow:hidden/);
 });
 
 test('付箋: 地と予定カードの文字は、2つのテーマで WCAG AA を満たす（本文・副次の文字・単位）', () => {
@@ -461,10 +516,18 @@ test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の�
     assert.ok(m, `${what} は px の数で書く（この検査は数で比べる）`);
     return Number(m[1]);
   };
-  const top = px(/top:(\d+)px/, tape, '.sec::before の top');
+  const top = px(/top:(-?\d+)px/, tape, '.sec::before の top');
   const height = px(/height:(\d+)px/, tape, '.sec::before の height');
+  const width = px(/width:(\d+)px/, tape, '.sec::before の width');
   const pad = px(/padding:(\d+)px/, sec, '.sec の padding（先頭の値＝上）');
+  assert.ok(top < 0 && top + height > 0, 'テープが紙の上端をまたぐ（付箋・用紙のテープと同じ貼り方）');
   assert.ok(top + height <= pad, 'テープの下端が上の余白の中に収まる');
+  // 上へ出る分（-top に傾きの分を足す）は、節の上の空きのいちばん狭いところ（.set-group + .sec）より小さく、前の部品に掛けない
+  const maxDeg = Math.max(...[...(tape + compBlock('.sec:nth-child(even)::before')).matchAll(/rotate\((-?[\d.]+)deg\)/g)].map((m) => Math.abs(Number(m[1]))));
+  const over = -top + (width / 2) * Math.sin((maxDeg * Math.PI) / 180);
+  const gap = px(/margin-top:(\d+)px/, compBlock('.set-group + .sec'), '.set-group + .sec の margin-top');
+  assert.ok(over < gap, `テープの上へ出る分 ${over.toFixed(1)}px が節の上の空き ${gap}px より小さい`);
+  assert.doesNotMatch(sec, /overflow:hidden/, '外へ出たテープを切り取らない');
   // 用紙の地の上の文字（見出し・説明・欄の名前・赤の判子）は、2つのテーマで WCAG AA。
   // 紙の繊維は文字の後ろに入るので、無地の地に加えて、暗い繊維・明るい繊維をそれぞれ透明度の上限で重ねた地でも見る。
   // 繊維の色と透明度の上限は、画像を作る2つのスクリプト（import-textures.py・make-textures.py）から読み、2つが同じ値であることも確かめる
@@ -538,6 +601,69 @@ test('画像の素材: 部品は場所を直接書かず、先頭の --img-* の
   for (const [, url] of urls) assert.ok(readFileSync(new URL(`../../${url.slice(3)}`, import.meta.url)).length < 40000, `${url} は 40KB 未満`);
 });
 
+test('ページの地の和紙: いちばん後ろの固定の層（html::before）と刊頭に、同じ和紙の画像を同じ大きさ・同じ位置で敷く。テーマごとに別の画像', () => {
+  const layer = compBlock('html::before');
+  assert.match(layer, /position:fixed/);
+  assert.match(layer, /inset:0/);
+  assert.match(layer, /z-index:-2/, '背景の図形（-1）より後ろ');
+  assert.match(layer, /pointer-events:none/);
+  // 画像が読めないときも地の色になるよう、色を先に敷く。刊頭も同じ値（模様が層とぴったり重なる）
+  const bg = 'background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat';
+  assert.ok(layer.includes(bg), 'html::before の和紙');
+  const header = compBlock('header');
+  assert.ok(header.includes(bg), '刊頭の和紙');
+  assert.match(header, /position:sticky;top:0/, '刊頭は常に画面の左上にある（だから模様の位置がそろう）');
+  assert.match(head, /--washi-size:\d+px \d+px;/);
+  assert.notEqual(THEME_BLOCKS.kaki['--img-washi'], THEME_BLOCKS.dark['--img-washi']);
+});
+
+test('ページの地の和紙: 地の色を焼き込む画像のスクリプトと index.html が、css の地の色（--color-background-body）と同じ値を使う', () => {
+  // 折れの欠けた角・パンチ穴は、地の色とそろっていないと、和紙の上で三角や丸の色違いに見える
+  // （和紙の画像を作る scripts/prep-washi.py は、地の色を css から読むので、ここでは見ない）
+  const imp = read('scripts/import-textures.py');
+  const make = read('scripts/make-textures.py');
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const body = v['--color-background-body'];
+    assert.match(imp, new RegExp(`'${t}': \\('${body}'`), `import-textures.py の ${t}`);
+    assert.match(make, new RegExp(`fold\\('fold-${t}\\.webp', hexc\\('${body}'\\)`), `make-textures.py の ${t}`);
+    assert.equal(v['--color-hole'], body, `${t}: パンチ穴は地の色`);
+  }
+  assert.match(read('index.html'), new RegExp(`<meta name="theme-color" content="${THEME_BLOCKS.kaki['--color-background-body']}">`));
+});
+
+test('ページの地の和紙: 和紙のいちばん暗い点・いちばん明るい点の上でも、ページの文字は2つのテーマで WCAG AA を満たす', () => {
+  // 点の色は scripts/prep-washi.py が書き出すときに docs/ASSETS.md の表に書いたもの。
+  // 文字の色だけを変えたときにも、和紙の上で読みにくくならないかをここで見張る。
+  // 文字の色の一覧と 4.5 は、prep-washi.py の TEXT_COLORS・MIN_RATIO と同じ。表の行の名前と列の順は、
+  // prep-washi.py の THEME_LABEL と render() の行と同じ（どれも、片方を変えたら、もう片方も変える）
+  // 表は「## 和紙の背景」の節の中だけで探す（prep-washi.py の doc_section() と同じ切り方。同じファイルの
+  // 紙の繊維の表に当たらないように）。見出しは行全体が一致する行、終わりは次の行頭の「## 」（``` の中は除く）
+  const lines = read('docs/ASSETS.md').split('\n');
+  let fenced = false;
+  const heads = [];
+  lines.forEach((line, i) => {
+    const text = line.replace(/\r$/, '');
+    if (text.startsWith('```')) fenced = !fenced;
+    else if (!fenced && text.startsWith('## ')) heads.push([i, text]);
+  });
+  const starts = heads.filter(([, text]) => text === '## 和紙の背景');
+  assert.equal(starts.length, 1, 'docs/ASSETS.md に「## 和紙の背景」の見出しが1つだけある');
+  const from = starts[0][0];
+  const next = heads.find(([i]) => i > from);
+  const doc = lines.slice(from, next ? next[0] : lines.length).join('\n');
+  const names = { kaki: '柿', dark: '墨' };
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const row = new RegExp(`^\\| ${names[t]} \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\|`, 'm').exec(doc);
+    assert.ok(row, `docs/ASSETS.md に ${names[t]} の和紙の行がある`);
+    assert.equal(row[1], v['--color-background-body'].toUpperCase(), `${t}: 表の地の色が css と同じ`);
+    for (const bg of [row[2], row[3]]) {
+      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger', '--color-accent-ink']) {
+        assert.ok(ratio(v[fg], bg) >= 4.5, `${t}: ${fg} on 和紙 ${bg} = ${ratio(v[fg], bg).toFixed(2)}`);
+      }
+    }
+  }
+});
+
 test('影: --shadow-popover は自作プルダウンの一覧（.msel-list）だけ', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-popover)'))
@@ -556,13 +682,34 @@ test('配色の比（用紙）: 2つのテーマで、本文の字は用紙・2�
   }
 });
 
-test('index.html: Google Fonts は Zen Maru Gothic と IBM Plex Sans JP を読み、Klee One を読まない（display=swap）', () => {
+test('index.html: Google Fonts は IBM Plex Sans JP だけを読み、Zen Maru Gothic・Klee One を読まない（display=swap）', () => {
   const html = read('index.html');
   const link = html.match(/<link href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]*)"/);
   assert.ok(link, 'Google Fonts の読み込みがある');
-  assert.match(link[1], /Zen\+Maru\+Gothic/);
   assert.match(link[1], /IBM\+Plex\+Sans\+JP/);
+  assert.equal(link[1].match(/family=/g).length, 1, '読み込む書体は1つだけ');
   assert.match(link[1], /display=swap/);
-  assert.doesNotMatch(html, /Klee/);
-  assert.doesNotMatch(CSS, /Klee/);
+  for (const re of [/Klee/, /Zen\+?\s?Maru/, /Maru Gothic/]) {
+    assert.doesNotMatch(html, re);
+    assert.doesNotMatch(CSS, re);
+  }
+});
+
+test('書体: 本文・数字・自分が書いた言葉は、どれも IBM Plex Sans JP（丸ゴシックに落ちない）', () => {
+  assert.match(head, /--font-family-body:"IBM Plex Sans JP",/);
+  assert.match(head, /--font-family-num:var\(--font-family-body\);/);
+  assert.match(head, /--font-family-hand:var\(--font-family-body\);/);
+});
+
+test('書体: CSS で使う太さは、どれも Google Fonts の IBM Plex Sans JP で読み込んでいる（合成の太字にしない）', () => {
+  const link = read('index.html').match(/IBM\+Plex\+Sans\+JP:wght@([\d;]+)/);
+  assert.ok(link, 'IBM Plex Sans JP の太さの指定がある');
+  const loaded = new Set(link[1].split(';'));
+  const vars = Object.fromEntries([...head.matchAll(/(--font-weight-[\w-]+):(\d+)/g)].map((m) => [m[1], m[2]]));
+  const used = new Set(['400', '700']); // 既定の本文と、見出し・b・strong の太字
+  for (const m of CSS.matchAll(/font-weight:\s*(\d+|var\((--font-weight-[\w-]+)\))/g)) {
+    used.add(m[2] ? vars[m[2]] : m[1]);
+  }
+  assert.ok(!used.has(undefined), '定義のない太さの変数を使っていない');
+  assert.deepEqual([...used].filter((w) => !loaded.has(w)).sort(), []);
 });

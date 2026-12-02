@@ -111,7 +111,7 @@ def fold(name, body, flap, edge):
 
 
 hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
-fold('fold-kaki.webp', hexc('#F4F6F8'), hexc('#EBD6B0'), hexc('#B89A6A'))
+fold('fold-kaki.webp', hexc('#F3F0EA'), hexc('#EBD6B0'), hexc('#B89A6A'))
 fold('fold-dark.webp', hexc('#191511'), hexc('#463C30'), hexc('#0E0B08'))
 
 

@@ -29,7 +29,7 @@ EXTS = ('.png', '.jpg', '.jpeg', '.webp')
 GRAIN_DARK = 0.07
 GRAIN_LIGHT = 0.035
 # テーマの色（css/styles.css の --color-background-body・--color-sticky-fold と同じ値にする）
-THEMES = {'kaki': ('#F4F6F8', '#EBD6B0'), 'dark': ('#191511', '#463C30')}
+THEMES = {'kaki': ('#F3F0EA', '#EBD6B0'), 'dark': ('#191511', '#463C30')}
 
 
 def find(src, key):
