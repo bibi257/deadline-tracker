@@ -19,11 +19,10 @@
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）
    ===================================================================== */
 :root{
-  /* 文字の形 */
-  /* アプリ全体を IBM Plex Sans JP にそろえる。読めないときは端末の角ゴシック（丸ゴシックは使わない） */
+  /* 文字の形（読めないときは端末の角ゴシック。丸ゴシックは使わない） */
   --font-family-body:"IBM Plex Sans JP","Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;
   --font-family-num:var(--font-family-body);
-  /* 自分が書いた言葉だけ（予定の題名・メモ・入力中の値）。書体は本文と同じ。数字・日付・時刻の部品には使わない */
+  /* 自分が書いた言葉だけ（予定の題名・メモ・入力中の値）の目印。いまは本文と同じ書体だが、あとで書き分けられるよう別名で残す。数字・日付・時刻の部品には使わない */
   --font-family-hand:var(--font-family-body);
   --font-weight-hand:600; /* 題名の太さ。大きさは変えない */
   /* 文字の大きさ（11px 未満は使わない。場当たりの数値を書かず、ここから選ぶ） */
@@ -669,7 +668,7 @@ dialog.paper{position:fixed}
   background:var(--color-background-surface);color:var(--color-text-primary);font-size:var(--font-size-l);text-align:left;cursor:pointer
 }
 .msel-btn:disabled{color:var(--color-text-tertiary);cursor:default}
-/* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、手書き風にしない） */
+/* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、--font-family-hand を使わない） */
 .msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-body)}
 .msel-caret{flex:none;width:10px;height:6px;background:var(--color-text-tertiary);clip-path:polygon(0 0,100% 0,50% 100%)}
 .msel-btn[aria-expanded="true"] .msel-caret{transform:rotate(180deg)}
