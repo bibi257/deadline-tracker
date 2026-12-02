@@ -482,6 +482,69 @@ test('画像の素材: 部品は場所を直接書かず、先頭の --img-* の
   for (const [, url] of urls) assert.ok(readFileSync(new URL(`../../${url.slice(3)}`, import.meta.url)).length < 40000, `${url} は 40KB 未満`);
 });
 
+test('ページの地の和紙: いちばん後ろの固定の層（html::before）と刊頭に、同じ和紙の画像を同じ大きさ・同じ位置で敷く。テーマごとに別の画像', () => {
+  const layer = compBlock('html::before');
+  assert.match(layer, /position:fixed/);
+  assert.match(layer, /inset:0/);
+  assert.match(layer, /z-index:-2/, '背景の図形（-1）より後ろ');
+  assert.match(layer, /pointer-events:none/);
+  // 画像が読めないときも地の色になるよう、色を先に敷く。刊頭も同じ値（模様が層とぴったり重なる）
+  const bg = 'background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat';
+  assert.ok(layer.includes(bg), 'html::before の和紙');
+  const header = compBlock('header');
+  assert.ok(header.includes(bg), '刊頭の和紙');
+  assert.match(header, /position:sticky;top:0/, '刊頭は常に画面の左上にある（だから模様の位置がそろう）');
+  assert.match(head, /--washi-size:\d+px \d+px;/);
+  assert.notEqual(THEME_BLOCKS.kaki['--img-washi'], THEME_BLOCKS.dark['--img-washi']);
+});
+
+test('ページの地の和紙: 地の色を焼き込む画像のスクリプトと index.html が、css の地の色（--color-background-body）と同じ値を使う', () => {
+  // 折れの欠けた角・パンチ穴は、地の色とそろっていないと、和紙の上で三角や丸の色違いに見える
+  // （和紙の画像を作る scripts/prep-washi.py は、地の色を css から読むので、ここでは見ない）
+  const imp = read('scripts/import-textures.py');
+  const make = read('scripts/make-textures.py');
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const body = v['--color-background-body'];
+    assert.match(imp, new RegExp(`'${t}': \\('${body}'`), `import-textures.py の ${t}`);
+    assert.match(make, new RegExp(`fold\\('fold-${t}\\.webp', hexc\\('${body}'\\)`), `make-textures.py の ${t}`);
+    assert.equal(v['--color-hole'], body, `${t}: パンチ穴は地の色`);
+  }
+  assert.match(read('index.html'), new RegExp(`<meta name="theme-color" content="${THEME_BLOCKS.kaki['--color-background-body']}">`));
+});
+
+test('ページの地の和紙: 和紙のいちばん暗い点・いちばん明るい点の上でも、ページの文字は2つのテーマで WCAG AA を満たす', () => {
+  // 点の色は scripts/prep-washi.py が書き出すときに docs/ASSETS.md の表に書いたもの。
+  // 文字の色だけを変えたときにも、和紙の上で読みにくくならないかをここで見張る。
+  // 文字の色の一覧と 4.5 は、prep-washi.py の TEXT_COLORS・MIN_RATIO と同じ。表の行の名前と列の順は、
+  // prep-washi.py の THEME_LABEL と render() の行と同じ（どれも、片方を変えたら、もう片方も変える）
+  // 表は「## 和紙の背景」の節の中だけで探す（prep-washi.py の doc_section() と同じ切り方。同じファイルの
+  // 紙の繊維の表に当たらないように）。見出しは行全体が一致する行、終わりは次の行頭の「## 」（``` の中は除く）
+  const lines = read('docs/ASSETS.md').split('\n');
+  let fenced = false;
+  const heads = [];
+  lines.forEach((line, i) => {
+    const text = line.replace(/\r$/, '');
+    if (text.startsWith('```')) fenced = !fenced;
+    else if (!fenced && text.startsWith('## ')) heads.push([i, text]);
+  });
+  const starts = heads.filter(([, text]) => text === '## 和紙の背景');
+  assert.equal(starts.length, 1, 'docs/ASSETS.md に「## 和紙の背景」の見出しが1つだけある');
+  const from = starts[0][0];
+  const next = heads.find(([i]) => i > from);
+  const doc = lines.slice(from, next ? next[0] : lines.length).join('\n');
+  const names = { kaki: '柿', dark: '墨' };
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const row = new RegExp(`^\\| ${names[t]} \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\|`, 'm').exec(doc);
+    assert.ok(row, `docs/ASSETS.md に ${names[t]} の和紙の行がある`);
+    assert.equal(row[1], v['--color-background-body'].toUpperCase(), `${t}: 表の地の色が css と同じ`);
+    for (const bg of [row[2], row[3]]) {
+      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger', '--color-accent-ink']) {
+        assert.ok(ratio(v[fg], bg) >= 4.5, `${t}: ${fg} on 和紙 ${bg} = ${ratio(v[fg], bg).toFixed(2)}`);
+      }
+    }
+  }
+});
+
 test('影: --shadow-popover は自作プルダウンの一覧（.msel-list）だけ', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-popover)'))
