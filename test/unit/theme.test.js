@@ -367,6 +367,7 @@ test('飾りの配分: 用紙の飾り（テープ・隅のテープ・ストラ
     for (const i of at) assert.ok(i > dlgStart && i < dlgEnd, `${cls} は #dlg の中だけ`);
   }
   // js：用紙の飾り（paper-）を付けてよい場所。上のテープは、ここに書いた場所だけ（1画面に1枚まで）。それ以外の js では使わない
+  // （付箋 .card と設定の紙 .sec の画像のテープは、この部品とは別。CSS の ::before で持ち、枚数の制限の対象外）
   const PAPER_JS = { 'js/app-webclass.js': ['wc-dlg'], 'js/app-list.js': ['has-rec paper-tape'], 'js/app-calendar.js': ['cal-main', 'paper-deco'], 'js/app-sync.js': ['ov-dlg'] };
   for (const f of ['app-calc.js', 'webclass-import.js', 'app-store.js', 'app-ics.js', 'app-view.js', 'app-items.js', 'app-list.js', 'app-calendar.js', 'app-sync.js', 'app-settings.js', 'app-webclass.js', 'app-dialog.js', 'app-fx.js', 'app-select.js', 'app.js']) {
     const path = `js/${f}`;
@@ -441,7 +442,7 @@ test('付箋: 予定カードは角の小さい四角・枠なし・紙の繊維
   }
 });
 
-test('設定の節（メモ用紙）: 用紙の地に紙の繊維の画像・角の小さい四角・枠なし・低い影・画像のテープ。紙は傾けない', () => {
+test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の地に紙の繊維の画像・角の小さい四角・枠なし・低い影・画像のテープ。紙は傾けない', () => {
   const sec = compBlock('.sec');
   assert.match(sec, /background:var\(--color-paper\)/, '地は不透明（背景の装飾を透かさない）');
   assert.match(sec, /background-image:var\(--img-sticky-grain\)/);
@@ -455,14 +456,25 @@ test('設定の節（メモ用紙）: 用紙の地に紙の繊維の画像・角
   assert.match(tape, /mask:var\(--img-tape\)/);
   assert.match(tape, /pointer-events:none/);
   // テープは見出しより上に収まる（上の余白の中）
-  const top = Number(/top:(\d+)px/.exec(tape)[1]);
-  const height = Number(/height:(\d+)px/.exec(tape)[1]);
-  const pad = Number(/padding:(\d+)px/.exec(sec)[1]);
+  const px = (re, src, what) => {
+    const m = re.exec(src);
+    assert.ok(m, `${what} は px の数で書く（この検査は数で比べる）`);
+    return Number(m[1]);
+  };
+  const top = px(/top:(\d+)px/, tape, '.sec::before の top');
+  const height = px(/height:(\d+)px/, tape, '.sec::before の height');
+  const pad = px(/padding:(\d+)px/, sec, '.sec の padding（先頭の値＝上）');
   assert.ok(top + height <= pad, 'テープの下端が上の余白の中に収まる');
-  // 用紙の地の上の文字（見出し・説明・欄の名前・赤の判子）は、2つのテーマで WCAG AA
+  // 用紙の地の上の文字（見出し・説明・欄の名前・赤の判子）は、2つのテーマで WCAG AA。
+  // 紙の繊維のいちばん濃い点・明るい点を重ねた地で見る（繊維の透明度の上限は scripts/import-textures.py の GRAIN_DARK・GRAIN_LIGHT）
+  const grain = read('scripts/import-textures.py');
+  const gDark = Number(/GRAIN_DARK = ([\d.]+)/.exec(grain)[1]);
+  const gLight = Number(/GRAIN_LIGHT = ([\d.]+)/.exec(grain)[1]);
+  const over = (hex, rgb, a) => '#' + [1, 3, 5].map((i, k) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - a) + rgb[k] * a).toString(16).padStart(2, '0')).join('');
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const grounds = [v['--color-paper'], over(v['--color-paper'], [0, 0, 0], gDark), over(v['--color-paper'], [255, 255, 255], gLight)];
     for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
-      assert.ok(ratio(v[fg], v['--color-paper']) >= 4.5, `${t}: ${fg} on --color-paper = ${ratio(v[fg], v['--color-paper']).toFixed(2)}`);
+      for (const bg of grounds) assert.ok(ratio(v[fg], bg) >= 4.5, `${t}: ${fg} on ${bg} = ${ratio(v[fg], bg).toFixed(2)}`);
     }
   }
 });

@@ -8,6 +8,8 @@
    ・1色1役割：オレンジの面は主ボタンだけ、薄いオレンジの面＋濃いオレンジの文字は選択と今日、
      赤は超過と、同期・通知の失敗、手帳風の朱印、登録画面の丸シール（淡い朱）、取り返しのつかない操作だけ（注意の印は太字の文字で示す）。
      装飾は線・四芒星・点と、用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）。用紙の飾りは決めた面だけに付け、カードには付けない（予定カードは付箋：淡い地・紙の繊維・角の小さい四角・枠なし・下の浮いた影・上のテープ・右下の折れ・わずかな傾きを .card と .card::before で持つ。完了は不透明の色あせた地と破線）。
+     設定の紙（.sec。設定の各節と、一覧に差し込む .ics の書き出しの案内）も付箋と同じ紙の繊維と画像のテープを .sec と .sec::before で持つ。
+     この画像のテープは用紙の飾り（.paper-tape。1画面に1枚まで）とは別の部品で、付箋と同じく枚数の制限の対象外。
      画像の素材（付箋の紙の繊維・テープ・右下の折れ・背景の水彩の円・点・✦）は assets/texture/ の WebP。場所は先頭の --img-* の変数だけに書く。
      色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる（どのテーマでも同じ画像で済む）。
      作り方・出典・ライセンスは docs/ASSETS.md。紙の繊維の濃さは文字の配色比に効くので、上げるときはそこの計算をやり直す
@@ -44,8 +46,8 @@
   --radius-sticky:4px; /* 予定カード（付箋）と設定の節（メモ用紙）。本物の紙に近い、ほぼ四角の角 */
   --sticky-fold:24px; /* 付箋の右下の折れの大きさ */
   /* 画像の素材（assets/texture/。作り方・出典は docs/ASSETS.md）。テーマで変わらないもの。パスは styles.css から見た位置 */
-  --img-sticky-grain:url("../assets/texture/paper-grain.webp"); /* 紙の繊維：薄い透明度の模様。付箋の地の色に重ねる */
-  --sticky-grain-size:128px; /* 256px の画像を半分で敷く（高精細の画面でつぶれない） */
+  --img-sticky-grain:url("../assets/texture/paper-grain.webp"); /* 紙の繊維：薄い透明度の模様。付箋（.card）と設定の紙（.sec）の地の色に重ねる */
+  --sticky-grain-size:128px; /* 256px の画像を半分で敷く（高精細の画面でつぶれない）。付箋と設定の紙で共通 */
   --img-tape:url("../assets/texture/tape-mask.webp"); /* マスキングテープの形と透け具合（マスク。色は --color-tape） */
   --img-deco-blob-a:url("../assets/texture/deco-blob-a.webp"); /* 背景の水彩の円（大・右上）。マスク */
   --img-deco-blob-b:url("../assets/texture/deco-blob-b.webp"); /* 背景の水彩の円（小・左下）。マスク */
@@ -537,8 +539,10 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .fab:active{transform:translateX(-50%) translateY(1px)}
 
 /* ---- 設定 ---- */
-/* 設定の節はメモ用紙：用紙の地（--color-paper）に紙の繊維の画像、角の小さい四角、枠なし（色の枠は .bd-blue などが付ける）、低い影、上の中央に画像のテープ。
-   入力欄・ボタンは傾けないので、紙は傾けない（テープの角度だけ節ごとに変える）。用紙の飾り（paper-）の部品は使わない */
+/* 設定の紙（.sec）：設定の各節と、一覧の先頭に差し込む .ics の書き出しの案内（js/app.js の .sec.bd-blue）。
+   登録画面のメモ用紙（.paper）とは別の部品。用紙の地の色（--color-paper）に紙の繊維の画像、角の小さい四角、枠なし（色の枠は .bd-blue などが付ける）、
+   低い影、上の中央に画像のテープ（付箋と同じ素材。冒頭の方針のとおり、用紙の飾りの枚数の制限の対象外）。
+   入力欄・ボタンは傾けないので、紙は傾けない。テープの角度は兄弟の並びの偶奇で2通り（見出しなども数えるので、節ごとの厳密な交互ではない） */
 .sec{
   position:relative;background:var(--color-paper);border:1px solid transparent;border-radius:var(--radius-sticky);box-shadow:var(--shadow-sheet);
   background-image:var(--img-sticky-grain);background-size:var(--sticky-grain-size) var(--sticky-grain-size);background-origin:border-box;
