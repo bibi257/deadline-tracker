@@ -425,9 +425,13 @@ test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ�
   assert.ok(bottom < calPad, `テープの下端 ${bottom.toFixed(1)}px がカレンダーの上の余白 ${calPad}px より上`);
   // 上側：用紙の外へ出る分だけ、上に空きがある（カレンダー・今日の一手）
   const out = -top + tilt;
-  assert.ok(Number(/padding-top:(\d+)px/.exec(compBlock('.cal-layout'))[1]) >= out, 'カレンダーの上に、テープが出る分の空きがある');
-  assert.match(compBlock('.picks.has-rec'), /margin-top:var\(--spacing-4\)/);
-  assert.ok(16 >= out, '今日の一手の上（--spacing-4）に、テープが出る分の空きがある');
+  // 余白のトークン（rem）を px にして比べる
+  const spacePx = (rule, prop) => {
+    const name = new RegExp(`${prop}:var\\((--spacing-\\d)\\)`).exec(rule)[1];
+    return parseFloat(declared(block(':root'))[name]) * 16;
+  };
+  assert.ok(spacePx(compBlock('.cal-layout'), 'padding-top') >= out, 'カレンダーの上に、テープが出る分の空きがある');
+  assert.ok(spacePx(compBlock('.picks.has-rec'), 'margin-top') >= out, '今日の一手の上に、テープが出る分の空きがある');
   assert.doesNotMatch(compBlock('.picks.has-rec'), /overflow:hidden/);
   // モーダルの既定（overflow:auto）だとテープが切れるので、テープのあるダイアログは中身を縦に送る。
   // 高さの上限はダイアログ自身のまま（中身は flex で縮める。中身に別の上限を書かない）
@@ -439,10 +443,23 @@ test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ�
   assert.doesNotMatch(inner, /max-height/);
 });
 
-test('付箋のテープは、畳む演出でも切れない（下の端だけ切る）', () => {
+test('付箋のテープと影は、畳む演出でも切れない（切る線は付箋の外）', () => {
   const fold = compBlock('.card.folding');
   assert.doesNotMatch(fold, /overflow:hidden/);
-  assert.match(fold, /clip-path:inset\(-\d+px -\d+px 0 -\d+px\)/);
+  const [ct, cr, cb, cl] = /clip-path:inset\((-\d+)px (-\d+)px (-\d+)px (-\d+)px\)/.exec(fold).slice(1).map((v) => -Number(v));
+  // 上：付箋のテープが上端から出る量（-top＋傾きの分）
+  const tape = compBlock('.card::before');
+  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
+  const width = Number(/width:(\d+)px/.exec(tape)[1]);
+  const deg = Math.abs(Number(/rotate\((-?[\d.]+)deg\)/.exec(tape)[1]));
+  const tapeOut = -top + (width / 2) * Math.sin((deg * Math.PI) / 180);
+  assert.ok(ct >= tapeOut, `上の空き ${ct}px が付箋のテープのはみ出し ${tapeOut.toFixed(1)}px 以上`);
+  // 下・左右：付箋の影（--shadow-sticky の2つ目：y オフセット＋ぼかし＋広がり）が届く範囲
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const [, y, blur, spread] = /0 (\d+)px (\d+)px (-?\d+)px rgba\([^)]*\)\s*$/.exec(v['--shadow-sticky']).map(Number);
+    assert.ok(cb >= y + blur + spread, `${t}: 下の空き ${cb}px が影の届く ${y + blur + spread}px 以上`);
+    assert.ok(Math.min(cl, cr) >= blur + spread, `${t}: 左右の空きが影の届く ${blur + spread}px 以上`);
+  }
   assert.doesNotMatch(compBlock('.card.leaving'), /overflow:hidden/);
 });
 

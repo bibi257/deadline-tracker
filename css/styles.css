@@ -410,8 +410,9 @@ header{
 
 /* ---- カレンダー ---- */
 /* 見本の .cal：白い面の一枚に、月の見出し・曜日の線・罫線のない日のマス */
-/* 上の余白は、用紙の上端から外へ出るテープ（.paper-tape::before）の分。上へ出る量（-top に傾きの分を足す）以上にする */
-.cal-layout{padding-top:12px}
+/* 上の余白は、用紙の上端から外へ出るテープ（.paper-tape::before）の分。上へ出る量（-top に傾きの分を足す）以上にする。
+   今日の一手（.picks.has-rec の margin-top）と同じく余白のトークンで取る */
+.cal-layout{padding-top:var(--spacing-3)}
 .cal-main{background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);padding:14px var(--spacing-3) var(--spacing-3)}
 .cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding:0 var(--spacing-1)}
 .cal-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-medium)}
@@ -742,8 +743,11 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 
 /* ---- 完了の演出（RPGのミッション達成風） ---- */
 .card.clearing .body,.card.clearing .left{opacity:.45;transition:opacity .25s}
-/* 畳むときは下の端だけ切る（overflow:hidden だと、付箋の上端の外へ出たテープまで切れる）。上と左右は、テープと影の分だけ空ける */
-.card.folding{transition:height .3s ease,opacity .3s ease,margin .3s ease,padding .3s ease;height:0!important;opacity:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;clip-path:inset(-12px -16px 0 -16px)}
+/* 畳むときは、縮む高さからはみ出す中身を clip-path で切る（overflow:hidden だと、付箋の上端の外へ出たテープまで切れる）。
+   切る線は付箋の外に取り、テープと影は透明度と一緒に薄れさせる：
+   上 12px ≥ 付箋のテープのはみ出し（.card::before の -top 7px＋傾き 約1px）＋付箋の傾き（rotate）で角が上下にずれる分（数px）。
+   左右・下 16px ≥ 付箋の影（--shadow-sticky：下へ 9＋12−8＝13px、横へ 4px）＋付箋の傾きの分 */
+.card.folding{transition:height .3s ease,opacity .3s ease,margin .3s ease,padding .3s ease;height:0!important;opacity:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;clip-path:inset(-12px -16px -16px -16px)}
 .quest{position:fixed;inset:0;z-index:var(--z-sheet);display:flex;align-items:center;justify-content:center;background:var(--color-fx-scrim);animation:q-fade var(--motion-duration-base) both;cursor:pointer}
 .quest.out{animation:q-fadeout .25s both}
 .quest-band{position:relative;width:100%;padding:18px var(--spacing-4) var(--spacing-4);text-align:center;color:var(--color-fx-text);background:var(--color-fx-band);
