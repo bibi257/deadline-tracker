@@ -613,6 +613,8 @@ function cardOf(it){
     acts.appendChild(tg);
     acts.parentNode.appendChild(more);
   }
+  // 付箋の地の色は、予定につけた色（個別の色が無ければカテゴリの色）を薄めたものにする（混ぜ方は CSS 側）
+  el.style.setProperty("--card-col", itemColor(it));
   return el;
 }
 

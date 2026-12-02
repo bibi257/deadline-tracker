@@ -209,8 +209,8 @@ test('styles.css: 日数タイルは、カードの左端いっぱいの列（�
   assert.match(card, /grid-template-columns:\s*var\(--tile-w\) 1fr/);
   assert.match(card, /--tile-w:64px/);
   assert.match(card, /padding:0/);
-  // 予定カードは付箋：淡い温かい地と、柔らかい影（--shadow-sticky）。今日の一手の影（--shadow-rec）は使わない
-  assert.match(card, /background:var\(--color-sticky\)/);
+  // 予定カードは付箋：付箋の地に、予定につけた色（--card-col）を薄く混ぜた地と、柔らかい影（--shadow-sticky）。今日の一手の影（--shadow-rec）は使わない
+  assert.match(card, /background:color-mix\(in srgb,var\(--card-col,var\(--color-sticky\)\) 18%,var\(--color-sticky\)\)/);
   assert.match(card, /box-shadow:var\(--shadow-sticky\)/);
   const tile = compBlock('.left');
   assert.match(tile, /width:var\(--tile-w\)/);

@@ -284,8 +284,8 @@ header{
 /* 日数タイルは、カードの左端いっぱいの列（見本の .card と .tile）。本文（.body）は右の列 */
 .card{
   position:relative;display:grid;grid-template-columns:var(--tile-w) 1fr;gap:0;
-  --tile-w:64px;--tile-h:72px;
-  background:var(--color-sticky);border:1px solid transparent;box-shadow:var(--shadow-sticky);
+  --tile-w:64px;--tile-h:72px;--card-col:var(--color-sticky);
+  background:color-mix(in srgb,var(--card-col,var(--color-sticky)) 18%,var(--color-sticky));border:1px solid transparent;box-shadow:var(--shadow-sticky);
   border-radius:var(--radius-sticky);padding:0;margin-bottom:var(--spacing-3);
   /* 画像を2枚重ねる：上に紙の繊維（敷き詰め）、下に右下の折れ（左上の三角が折り返した裏、右下の三角は地の色で、角が欠けて見える）。
      枠は透明なので、枠の下まで描く（background-origin:border-box） */
@@ -320,7 +320,7 @@ header{
 }
 .card.over .left{background:var(--color-status-overdue-bg);border-right-color:color-mix(in srgb,var(--color-danger) 30%,var(--color-border))}
 .card.stale:not(.done) .left{background-color:var(--color-status-overdue-bg);background-image:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--color-danger) 25%,transparent) 0 1px,transparent 1px 5px)}
-.card .left{border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);background:var(--color-sticky-tile);border-right-color:color-mix(in srgb,var(--color-sticky-fold) 70%,var(--color-sticky-tile))}
+.card .left{border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);background:color-mix(in srgb,var(--card-col,var(--color-sticky-tile)) 26%,var(--color-sticky-tile));border-right-color:color-mix(in srgb,var(--color-sticky-fold) 70%,var(--color-sticky-tile))}
 .card.done .left{background:transparent;border-right-color:var(--color-border)}
 
 .card.over .left .n{color:var(--color-status-overdue-text)}
