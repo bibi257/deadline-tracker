@@ -441,6 +441,32 @@ test('付箋: 予定カードは角の小さい四角・枠なし・紙の繊維
   }
 });
 
+test('設定の節（メモ用紙）: 用紙の地に紙の繊維の画像・角の小さい四角・枠なし・低い影・画像のテープ。紙は傾けない', () => {
+  const sec = compBlock('.sec');
+  assert.match(sec, /background:var\(--color-paper\)/, '地は不透明（背景の装飾を透かさない）');
+  assert.match(sec, /background-image:var\(--img-sticky-grain\)/);
+  assert.match(sec, /border-radius:var\(--radius-sticky\)/);
+  assert.match(sec, /border:1px solid transparent/, '枠は透明（.bd-blue などの色の枠は残せる）');
+  assert.match(sec, /box-shadow:var\(--shadow-sheet\)/);
+  assert.match(sec, /position:relative/);
+  assert.doesNotMatch(sec, /rotate|transform/, '入力欄とボタンを傾けない');
+  const tape = compBlock('.sec::before');
+  assert.match(tape, /background:var\(--color-tape\)/);
+  assert.match(tape, /mask:var\(--img-tape\)/);
+  assert.match(tape, /pointer-events:none/);
+  // テープは見出しより上に収まる（上の余白の中）
+  const top = Number(/top:(\d+)px/.exec(tape)[1]);
+  const height = Number(/height:(\d+)px/.exec(tape)[1]);
+  const pad = Number(/padding:(\d+)px/.exec(sec)[1]);
+  assert.ok(top + height <= pad, 'テープの下端が上の余白の中に収まる');
+  // 用紙の地の上の文字（見出し・説明・欄の名前・赤の判子）は、2つのテーマで WCAG AA
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
+      assert.ok(ratio(v[fg], v['--color-paper']) >= 4.5, `${t}: ${fg} on --color-paper = ${ratio(v[fg], v['--color-paper']).toFixed(2)}`);
+    }
+  }
+});
+
 test('背景の装飾が貫通しない: 予定カード（完了を含む）と日数の列は透明にしない', () => {
   // body::before・::after の装飾は内容の後ろの固定の層。カードが透明だと、スクロールしたときにカードの上に透けて見える
   const done = compBlock('.card.done');
