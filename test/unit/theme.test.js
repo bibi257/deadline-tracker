@@ -466,15 +466,32 @@ test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の�
   const pad = px(/padding:(\d+)px/, sec, '.sec の padding（先頭の値＝上）');
   assert.ok(top + height <= pad, 'テープの下端が上の余白の中に収まる');
   // 用紙の地の上の文字（見出し・説明・欄の名前・赤の判子）は、2つのテーマで WCAG AA。
-  // 紙の繊維のいちばん濃い点・明るい点を重ねた地で見る（繊維の透明度の上限は scripts/import-textures.py の GRAIN_DARK・GRAIN_LIGHT）
-  const grain = read('scripts/import-textures.py');
-  const gDark = Number(/GRAIN_DARK = ([\d.]+)/.exec(grain)[1]);
-  const gLight = Number(/GRAIN_LIGHT = ([\d.]+)/.exec(grain)[1]);
-  const over = (hex, rgb, a) => '#' + [1, 3, 5].map((i, k) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - a) + rgb[k] * a).toString(16).padStart(2, '0')).join('');
+  // 紙の繊維は文字の後ろに入るので、無地の地に加えて、暗い繊維・明るい繊維をそれぞれ透明度の上限で重ねた地でも見る。
+  // 繊維の色と透明度の上限は、画像を作る2つのスクリプト（import-textures.py・make-textures.py）から読み、2つが同じ値であることも確かめる
+  const grainSpec = (path) => {
+    const src = read(path);
+    const num = (name) => { const m = new RegExp(`^${name} = ([\\d.]+)$`, 'm').exec(src); assert.ok(m, `${path} に ${name} = 数 がある`); return Number(m[1]); };
+    const rgb = (n) => {
+      const all = [...src.matchAll(/rgba\[(~?)dark, :3\] = \((\d+), (\d+), (\d+)\)/g)];
+      const m = all.find((x) => x[1] === n);
+      assert.ok(m, `${path} に ${n ? '明るい' : '暗い'}繊維の色がある`);
+      return '#' + m.slice(2, 5).map((c) => Number(c).toString(16).padStart(2, '0')).join('');
+    };
+    return { dark: num('GRAIN_DARK'), light: num('GRAIN_LIGHT'), darkRgb: rgb(''), lightRgb: rgb('~') };
+  };
+  const grain = grainSpec('scripts/import-textures.py');
+  assert.deepEqual(grainSpec('scripts/make-textures.py'), grain, '2つのスクリプトの繊維の色と濃さの上限が同じ');
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    const grounds = [v['--color-paper'], over(v['--color-paper'], [0, 0, 0], gDark), over(v['--color-paper'], [255, 255, 255], gLight)];
+    const paper = v['--color-paper'];
+    const grounds = {
+      無地: paper,
+      暗い繊維: mixSrgb(grain.darkRgb, paper, grain.dark), // 暗い繊維の色を透明度 GRAIN_DARK で地に重ねた色
+      明るい繊維: mixSrgb(grain.lightRgb, paper, grain.light),
+    };
     for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
-      for (const bg of grounds) assert.ok(ratio(v[fg], bg) >= 4.5, `${t}: ${fg} on ${bg} = ${ratio(v[fg], bg).toFixed(2)}`);
+      for (const [name, bg] of Object.entries(grounds)) {
+        assert.ok(ratio(v[fg], bg) >= 4.5, `${t}: ${fg} on --color-paper（${name} ${bg}） = ${ratio(v[fg], bg).toFixed(2)}`);
+      }
     }
   }
 });
