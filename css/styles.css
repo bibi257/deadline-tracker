@@ -282,8 +282,9 @@ header{
 .card:not(.done):nth-child(3n+1){rotate:-.4deg}
 .card:not(.done):nth-child(3n+2){rotate:.3deg}
 /* 付箋の上の中央のテープ（用紙のテープと同じ色。形と和紙のむらは画像のマスク）。
-   本物のテープのように、付箋の上端をまたいで背景に留める（上の 7px が付箋の外、下の 9px が付箋の上。題名より上に収まる）。
-   付箋の外へ出すので、.card は overflow:hidden を持たない（日数の列の角は .card .left の角丸で合わせる） */
+   本物のテープのように、付箋の上端をまたいで背景に留める（top は負、top＋height は本文の上の余白より小さく、題名に掛けない）。
+   付箋の外へ出すので、.card は overflow:hidden を持たない。付箋の端まで届く子要素（今は日数の列 .card .left）は、
+   自分で付箋の角丸（--radius-sticky）に合わせる */
 .card::before{
   content:"";position:absolute;top:-7px;left:50%;width:54px;height:16px;z-index:1;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
@@ -409,8 +410,8 @@ header{
 
 /* ---- カレンダー ---- */
 /* 見本の .cal：白い面の一枚に、月の見出し・曜日の線・罫線のない日のマス */
-/* 上の余白は、用紙の上端から外へ出るテープ（.paper-tape::before）の分 */
-.cal-layout{padding-top:6px}
+/* 上の余白は、用紙の上端から外へ出るテープ（.paper-tape::before）の分。上へ出る量（-top に傾きの分を足す）以上にする */
+.cal-layout{padding-top:12px}
 .cal-main{background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);padding:14px var(--spacing-3) var(--spacing-3)}
 .cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding:0 var(--spacing-1)}
 .cal-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-medium)}
@@ -603,7 +604,8 @@ dialog::backdrop{background:var(--color-overlay)}
   dialog{margin:auto 0 0;width:100%;max-width:100%;max-height:92vh;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
 
-/* ---- メモ用紙（見本の .sheet）。飾り（テープ・パンチ穴・ストライプ・丸シール）は登録・編集ダイアログ（#dlg）だけ ----
+/* ---- メモ用紙（見本の .sheet）。飾りのすべて（テープ・パンチ穴・ストライプ・丸シール）を持つのは登録・編集ダイアログ（#dlg）だけ。
+   上のテープだけは、ほかの面（下の .paper-tape::before のコメント）にも付ける ----
    色と影は変数（テーマで変わる）。用紙の地は、パンチ穴・ストライプ・地の色の3つの層を1つの background にまとめる
    （層は部品ごとの変数で持つので、どの組み合わせでも同じ形で載る） */
 .paper{
@@ -614,16 +616,17 @@ dialog::backdrop{background:var(--color-overlay)}
    relative にすると、ページの先頭を基準に置かれ、下へスクロールしたあとに画面の外へ出る */
 .paper:not(dialog){position:relative}
 dialog.paper{position:fixed}
-/* テープを用紙の外へ出すため、テープのあるダイアログは自分では切り取らず、中身（.dlg-in）を縦に送る
-   （モーダルの既定は overflow:auto で、外へ出したテープが切れる）。高さの上限は、ダイアログの既定と狭い画面のシートに合わせる */
+/* テープを用紙の外へ出すため、テープのあるダイアログ（登録・編集、WebClass の取り込み）は自分では切り取らず、
+   中身（.dlg-in）を縦に送る（モーダルの既定は overflow:auto で、外へ出したテープが切れる）。
+   高さの上限はダイアログ自身の max-height（ブラウザの既定・狭い画面の 92vh・.wc-dlg の値）のまま。
+   開いている間だけ縦の flex にして、中身をその上限の中に縮める（閉じた dialog は display:none のまま） */
 dialog.paper-tape{overflow:visible}
-dialog.paper-tape>.dlg-in{max-height:calc(100dvh - 2em - 6px);overflow-y:auto;overscroll-behavior:contain}
-@media (max-width:520px){
-  dialog.paper-tape>.dlg-in{max-height:calc(92vh - env(safe-area-inset-bottom))}
-}
-/* 上の中央のテープ。本物のテープのように、用紙の上端をまたいで背景（ダイアログは暗い幕）に留める
-   （上の 10px が用紙の外、下の 12px が用紙の上）。用紙の中の部品（月送りのボタンなど）には掛からない：
-   用紙の上の余白（カレンダー 14px・今日の一手 24px・登録 24px）は、テープの下端（傾きの分を入れて 14px 未満）より広い */
+dialog.paper-tape[open]{display:flex;flex-direction:column}
+dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+/* 上の中央のテープ。本物のテープのように、用紙の上端をまたいで背景（ダイアログは暗い幕）に留める（top は負）。
+   使う面：カレンダー（.cal-main）・今日の一手（.picks.has-rec）・登録・編集（#dlg）・WebClass の取り込み（.wc-dlg）。
+   用紙の中の部品（月送りのボタンなど）に掛けないよう、各面の上の余白は、テープの下端（top＋height に傾きの分を足す）より広くする。
+   上へ出る分（-top に傾きの分を足す）は、各面の上に、同じ量以上の空きを取る（.cal-layout・.picks.has-rec。ダイアログは暗い幕の上） */
 .paper-tape::before{
   content:"";position:absolute;top:-10px;left:50%;width:88px;height:22px;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
@@ -739,7 +742,8 @@ dialog.paper-tape>.dlg-in{max-height:calc(100dvh - 2em - 6px);overflow-y:auto;ov
 
 /* ---- 完了の演出（RPGのミッション達成風） ---- */
 .card.clearing .body,.card.clearing .left{opacity:.45;transition:opacity .25s}
-.card.folding{transition:height .3s ease,opacity .3s ease,margin .3s ease,padding .3s ease;height:0!important;opacity:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;overflow:hidden}
+/* 畳むときは下の端だけ切る（overflow:hidden だと、付箋の上端の外へ出たテープまで切れる）。上と左右は、テープと影の分だけ空ける */
+.card.folding{transition:height .3s ease,opacity .3s ease,margin .3s ease,padding .3s ease;height:0!important;opacity:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;clip-path:inset(-12px -16px 0 -16px)}
 .quest{position:fixed;inset:0;z-index:var(--z-sheet);display:flex;align-items:center;justify-content:center;background:var(--color-fx-scrim);animation:q-fade var(--motion-duration-base) both;cursor:pointer}
 .quest.out{animation:q-fadeout .25s both}
 .quest-band{position:relative;width:100%;padding:18px var(--spacing-4) var(--spacing-4);text-align:center;color:var(--color-fx-text);background:var(--color-fx-band);
@@ -796,7 +800,7 @@ dialog.paper-tape>.dlg-in{max-height:calc(100dvh - 2em - 6px);overflow-y:auto;ov
 @keyframes over-pulse{0%,100%{background-color:var(--color-status-overdue-bg)}50%{background-color:color-mix(in srgb,var(--color-danger) 18%,var(--color-status-overdue-bg))}}
 
 /* ---- カードを消す前の演出（延期・休み・削除） ---- */
-.card.leaving{position:relative;overflow:hidden;pointer-events:none}
+.card.leaving{position:relative;pointer-events:none}
 .card.ghost.postponing{animation:card-postpone .55s .15s ease-in both}
 .card.skipping .title{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--color-text-tertiary)}
 .card.ghost.skipping{animation:card-fade .5s .15s ease-in both}
@@ -1162,7 +1166,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .picks{margin:0;background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);padding:var(--spacing-3) var(--spacing-4)}
 .picks.slim{border-style:dashed;background:transparent}
 /* 主役の欄：用紙の角（14px）と影。上の線は、テープ（.paper-tape::before）に置き換えた。
-   テープが上端の外へ出るので、切り取らず（overflow は既定のまま）、見出しとの間を広げる */
+   テープが上端の外へ出るので、切り取らず（overflow は既定のまま）、見出しとの間を、上へ出る量（-top に傾きの分を足す）以上に広げる */
 .picks.has-rec{position:relative;margin-top:var(--spacing-4);border-color:transparent;border-radius:var(--radius-paper);box-shadow:var(--shadow-rec);padding:var(--spacing-6) 18px var(--spacing-4)}
 .rec-label{display:flex;align-items:center;gap:6px;font-size:var(--font-size-m);font-weight:var(--font-weight-bold);color:var(--color-accent-ink)}
 .rec-why{margin-left:auto;font-size:var(--font-size-s);font-weight:var(--font-weight-medium);color:var(--color-text-secondary)}

@@ -414,16 +414,36 @@ test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ�
   const tape = compBlock('.paper-tape::before');
   const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const height = Number(/height:(\d+)px/.exec(tape)[1]);
-  assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
-  // 傾き（2度）で端が上下にずれる分を足しても、カレンダーの上の余白（14px）に収まり、月送りのボタンに掛からない
   const width = Number(/width:(\d+)px/.exec(tape)[1]);
-  const bottom = top + height + (width / 2) * Math.sin((2 * Math.PI) / 180);
+  const deg = Math.abs(Number(/rotate\((-?[\d.]+)deg\)/.exec(tape)[1]));
+  assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
+  // 傾きで、端が上下に (幅/2)·sin(角度) ずれる
+  const tilt = (width / 2) * Math.sin((deg * Math.PI) / 180);
+  // 下側：カレンダーの上の余白に収まり、月送りのボタンに掛からない
+  const bottom = top + height + tilt;
   const calPad = Number(/\.cal-main\{[^}]*padding:(\d+)px/.exec(components)[1]);
   assert.ok(bottom < calPad, `テープの下端 ${bottom.toFixed(1)}px がカレンダーの上の余白 ${calPad}px より上`);
+  // 上側：用紙の外へ出る分だけ、上に空きがある（カレンダー・今日の一手）
+  const out = -top + tilt;
+  assert.ok(Number(/padding-top:(\d+)px/.exec(compBlock('.cal-layout'))[1]) >= out, 'カレンダーの上に、テープが出る分の空きがある');
+  assert.match(compBlock('.picks.has-rec'), /margin-top:var\(--spacing-4\)/);
+  assert.ok(16 >= out, '今日の一手の上（--spacing-4）に、テープが出る分の空きがある');
   assert.doesNotMatch(compBlock('.picks.has-rec'), /overflow:hidden/);
-  // モーダルの既定（overflow:auto）だとテープが切れるので、テープのあるダイアログは中身を送る
+  // モーダルの既定（overflow:auto）だとテープが切れるので、テープのあるダイアログは中身を縦に送る。
+  // 高さの上限はダイアログ自身のまま（中身は flex で縮める。中身に別の上限を書かない）
   assert.match(compBlock('dialog.paper-tape'), /overflow:visible/);
-  assert.match(compBlock('dialog.paper-tape>.dlg-in'), /overflow-y:auto/);
+  assert.match(compBlock('dialog.paper-tape[open]'), /display:flex/);
+  const inner = compBlock('dialog.paper-tape>.dlg-in');
+  assert.match(inner, /overflow-y:auto/);
+  assert.match(inner, /min-height:0/);
+  assert.doesNotMatch(inner, /max-height/);
+});
+
+test('付箋のテープは、畳む演出でも切れない（下の端だけ切る）', () => {
+  const fold = compBlock('.card.folding');
+  assert.doesNotMatch(fold, /overflow:hidden/);
+  assert.match(fold, /clip-path:inset\(-\d+px -\d+px 0 -\d+px\)/);
+  assert.doesNotMatch(compBlock('.card.leaving'), /overflow:hidden/);
 });
 
 test('付箋: 地と予定カードの文字は、2つのテーマで WCAG AA を満たす（本文・副次の文字・単位）', () => {
