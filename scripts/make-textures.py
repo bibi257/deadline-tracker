@@ -89,7 +89,7 @@ save(rgba, 'tape-mask.webp', 'RGBA', q=85)
 
 # 3) 右下の折れ（テーマの色を焼き込む）。表示 18×18 の2倍
 def fold(name, body, flap, edge):
-    F = 36
+    F = 48
     yy, xx = np.mgrid[0:F, 0:F]
     rgba = np.zeros((F, F, 4), np.float32)
     cut = xx + yy >= F - 1  # 右下の三角＝欠けた角（地の色）
