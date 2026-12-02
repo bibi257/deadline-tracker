@@ -25,6 +25,7 @@ from PIL import Image
 OUT = os.path.join(os.path.dirname(__file__), '..', 'assets', 'texture')
 EXTS = ('.png', '.jpg', '.jpeg', '.webp')
 # 文字の読みやすさのため、紙の繊維の濃さの上限（make-textures.py と同じ。docs/ASSETS.md の計算の前提）
+# test/unit/theme.test.js が GRAIN_DARK = 数・rgba[dark, :3] = (r, g, b) の書き方のまま読むので、書き方を変えるときはテストも直す（繊維の色の行も同じ）
 GRAIN_DARK = 0.07
 GRAIN_LIGHT = 0.035
 # テーマの色（css/styles.css の --color-background-body・--color-sticky-fold と同じ値にする）
@@ -123,7 +124,7 @@ def main(src):
         v = v / (np.abs(v).max() + 1e-6)
         rgba = np.zeros((256, 256, 4), np.float32)
         dark = v < 0
-        rgba[dark, :3] = (96, 72, 48)
+        rgba[dark, :3] = (96, 72, 48)  # 繊維の色。この2行は test/unit/theme.test.js が読む
         rgba[~dark, :3] = (255, 248, 236)
         rgba[..., 3] = np.where(dark, -v * GRAIN_DARK, v * GRAIN_LIGHT) * 255
         save(rgba, 'paper-grain.webp', 'RGBA', lossless=True)

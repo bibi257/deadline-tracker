@@ -471,13 +471,14 @@ test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の�
   const grainSpec = (path) => {
     const src = read(path);
     const num = (name) => { const m = new RegExp(`^${name} = ([\\d.]+)$`, 'm').exec(src); assert.ok(m, `${path} に ${name} = 数 がある`); return Number(m[1]); };
-    const rgb = (n) => {
+    // 繊維の色（rgba[dark, :3] が暗い繊維、rgba[~dark, :3] が明るい繊維）を #RRGGBB で返す
+    const fiberHex = (light) => {
       const all = [...src.matchAll(/rgba\[(~?)dark, :3\] = \((\d+), (\d+), (\d+)\)/g)];
-      const m = all.find((x) => x[1] === n);
-      assert.ok(m, `${path} に ${n ? '明るい' : '暗い'}繊維の色がある`);
+      const m = all.find((x) => x[1] === (light ? '~' : ''));
+      assert.ok(m, `${path} に ${light ? '明るい' : '暗い'}繊維の色がある`);
       return '#' + m.slice(2, 5).map((c) => Number(c).toString(16).padStart(2, '0')).join('');
     };
-    return { dark: num('GRAIN_DARK'), light: num('GRAIN_LIGHT'), darkRgb: rgb(''), lightRgb: rgb('~') };
+    return { dark: num('GRAIN_DARK'), light: num('GRAIN_LIGHT'), darkHex: fiberHex(false), lightHex: fiberHex(true) };
   };
   const grain = grainSpec('scripts/import-textures.py');
   assert.deepEqual(grainSpec('scripts/make-textures.py'), grain, '2つのスクリプトの繊維の色と濃さの上限が同じ');
@@ -485,8 +486,8 @@ test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の�
     const paper = v['--color-paper'];
     const grounds = {
       無地: paper,
-      暗い繊維: mixSrgb(grain.darkRgb, paper, grain.dark), // 暗い繊維の色を透明度 GRAIN_DARK で地に重ねた色
-      明るい繊維: mixSrgb(grain.lightRgb, paper, grain.light),
+      暗い繊維: mixSrgb(grain.darkHex, paper, grain.dark), // 暗い繊維の色を透明度 GRAIN_DARK で地に重ねた色
+      明るい繊維: mixSrgb(grain.lightHex, paper, grain.light),
     };
     for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
       for (const [name, bg] of Object.entries(grounds)) {
