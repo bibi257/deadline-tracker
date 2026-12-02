@@ -28,7 +28,16 @@ const CORE_FILES = [
   "./css/styles.css",
   "./manifest.webmanifest",
   "./assets/icon-192.png",
-  "./assets/icon-512.png"
+  "./assets/icon-512.png",
+  // 付箋・背景の画像素材（オフラインでも同じ見た目で開けるように）
+  "./assets/texture/paper-grain.webp",
+  "./assets/texture/tape-mask.webp",
+  "./assets/texture/fold-kaki.webp",
+  "./assets/texture/fold-dark.webp",
+  "./assets/texture/deco-blob-a.webp",
+  "./assets/texture/deco-blob-b.webp",
+  "./assets/texture/deco-dots.webp",
+  "./assets/texture/deco-star.webp"
 ];
 
 self.addEventListener("install", (event) => {

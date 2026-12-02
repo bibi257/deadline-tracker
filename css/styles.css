@@ -7,10 +7,14 @@
    ・名前は --種類-役割-段階。部品は意味の変数だけを参照する
    ・1色1役割：オレンジの面は主ボタンだけ、薄いオレンジの面＋濃いオレンジの文字は選択と今日、
      赤は超過と、同期・通知の失敗、手帳風の朱印、登録画面の丸シール（淡い朱）、取り返しのつかない操作だけ（注意の印は太字の文字で示す）。
-     装飾は線・四芒星・点と、用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）。用紙の飾りは決めた面だけに付け、カードには付けない（予定カードは付箋：淡い地・柔らかい影・小さいテープを .card と .card::before で持つ）。
+     装飾は線・四芒星・点と、用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）。用紙の飾りは決めた面だけに付け、カードには付けない（予定カードは付箋：淡い地・紙の繊維・角の小さい四角・枠なし・下の浮いた影・上のテープ・右下の折れ・わずかな傾きを .card と .card::before で持つ。完了は不透明の色あせた地と破線）。
+     画像の素材（付箋の紙の繊維・テープ・右下の折れ・背景の水彩の円・点・✦）は assets/texture/ の WebP。場所は先頭の --img-* の変数だけに書く。
+     色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる（どのテーマでも同じ画像で済む）。
+     作り方・出典・ライセンスは docs/ASSETS.md。紙の繊維の濃さは文字の配色比に効くので、上げるときはそこの計算をやり直す
      影は今日の一手・ダイアログ・プルダウンの一覧・予定カード（付箋）だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
-     背景の図形は body::before・body::after（ごく淡い円・点・✦ の固定の層。内容の後ろ・操作は通す）
-     角は 6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・設定の節・空の表示）
+     背景の図形は body::before・body::after（ごく淡い水彩の円・点・✦ の画像を、マスクで淡い色に塗った固定の層。内容の後ろ・操作は通す）。
+     固定の層は内容の後ろを流れるので、上に重なる面（カード・タブ）は透明にしない（透けて装飾が貫通して見える）
+     角は 4px（予定カード＝付箋）・6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・設定の節・空の表示）
      書体は、画面の文字は Zen Maru Gothic、自分が書いた言葉（予定の題名・メモ・入力中の値）は IBM Plex Sans JP。数字・日付・時刻は Zen Maru Gothic
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）
    ===================================================================== */
@@ -37,6 +41,16 @@
   --radius-large:12px; /* 見本の --r-l（登録・設定の枠・今日の一手・通知の帯） */
   --radius-paper:14px; /* 用紙（ダイアログ・今日の一手・カレンダー・設定の節・空の表示） */
   --radius-popover:12px; /* 自作プルダウンの一覧 */
+  --radius-sticky:4px; /* 予定カード（付箋）。本物の付箋に近い、ほぼ四角の角 */
+  --sticky-fold:24px; /* 付箋の右下の折れの大きさ */
+  /* 画像の素材（assets/texture/。作り方・出典は docs/ASSETS.md）。テーマで変わらないもの。パスは styles.css から見た位置 */
+  --img-sticky-grain:url("../assets/texture/paper-grain.webp"); /* 紙の繊維：薄い透明度の模様。付箋の地の色に重ねる */
+  --sticky-grain-size:128px; /* 256px の画像を半分で敷く（高精細の画面でつぶれない） */
+  --img-tape:url("../assets/texture/tape-mask.webp"); /* マスキングテープの形と透け具合（マスク。色は --color-tape） */
+  --img-deco-blob-a:url("../assets/texture/deco-blob-a.webp"); /* 背景の水彩の円（大・右上）。マスク */
+  --img-deco-blob-b:url("../assets/texture/deco-blob-b.webp"); /* 背景の水彩の円（小・左下）。マスク */
+  --img-deco-dots:url("../assets/texture/deco-dots.webp"); /* 背景の点の並び。マスク */
+  --img-deco-star:url("../assets/texture/deco-star.webp"); /* 背景の手描きの ✦。マスク */
   /* 四芒星（見本の star の path を、マスクの画像にしたもの。< > # は %3C %3E %23 にしてある） */
   --star-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5c.9 6.6 3.9 9.6 10.5 10.5-6.6.9-9.6 3.9-10.5 10.5-.9-6.6-3.9-9.6-10.5-10.5C8.1 11.1 11.1 8.1 12 1.5z'/%3E%3C/svg%3E");
   /* 色見本の縁（どのテーマでも同じ） */
@@ -99,7 +113,11 @@
   --shadow-popover:0 2px 6px rgba(120,80,50,.06), 0 14px 32px -6px rgba(120,80,50,.16);
   /* 予定カード（付箋）：地は用紙より少し色のある淡い温かい色。影は背景から少し浮く程度 */
   --color-sticky:#FFF4DE;
-  --shadow-sticky:0 1px 2px rgba(120,80,50,.08), 0 6px 14px -6px rgba(120,80,50,.22);
+  --color-sticky-tile:#F8E9CC; /* 付箋の左の日数の列（付箋の地を少し濃くした色） */
+  --color-sticky-fold:#EBD6B0; /* 右下の折れの裏側（折れの画像に焼き込んだ色と同じ。日数の列の境目にも使う） */
+  --color-sticky-done:#FAF7F1; /* 完了した付箋（色あせた地。透明にしない＝背景の装飾を透かさない） */
+  --img-fold:url("../assets/texture/fold-kaki.webp"); /* 右下の折れ（裏の色と、欠けた角＝地の色を焼き込んだ画像） */
+  --shadow-sticky:0 1px 1px rgba(120,80,50,.07), 0 9px 12px -8px rgba(120,80,50,.32);
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
 html[data-theme="dark"]{
@@ -150,7 +168,11 @@ html[data-theme="dark"]{
   --shadow-popover:0 0 0 1px rgba(255,255,255,.06), 0 10px 24px -6px rgba(0,0,0,.55);
   /* 予定カード（付箋）：墨では面より少し明るい温かい色 */
   --color-sticky:#2E2820;
-  --shadow-sticky:0 1px 2px rgba(0,0,0,.45), 0 6px 14px -6px rgba(0,0,0,.6);
+  --color-sticky-tile:#352E25;
+  --color-sticky-fold:#463C30;
+  --color-sticky-done:#211D18;
+  --img-fold:url("../assets/texture/fold-dark.webp");
+  --shadow-sticky:0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75);
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -162,19 +184,23 @@ body{
   -webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1;
 }
 /* 背景の図形（ごく淡い。地より少しだけ濃い・明るい程度）。内容の後ろに固定し、操作は通す。
-   円は右上と左下、点の並びは左の中ほど、✦ は右の下寄り。画面の端と余白で見える */
+   水彩の円は右上と左下、点の並びは左の中ほど、✦ は右の下寄り。画面の端と余白で見える。
+   形は画像（マスク）、色は変数。円は --color-deco-2、点と ✦ は --color-deco */
 body::before{
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:
-    radial-gradient(circle at 94% 9%,var(--color-deco-2) 0 58px,transparent 59px) no-repeat,
-    radial-gradient(circle at 2% 88%,var(--color-deco-2) 0 40px,transparent 41px) no-repeat,
-    radial-gradient(circle,var(--color-deco) 0 2.5px,transparent 3px) 6% 40%/6px 6px no-repeat,
-    radial-gradient(circle,var(--color-deco) 0 2.5px,transparent 3px) 8.5% 43%/6px 6px no-repeat,
-    radial-gradient(circle,var(--color-deco) 0 2.5px,transparent 3px) 11% 46%/6px 6px no-repeat
+  background:var(--color-deco-2);
+  -webkit-mask-image:var(--img-deco-blob-a),var(--img-deco-blob-b);mask-image:var(--img-deco-blob-a),var(--img-deco-blob-b);
+  -webkit-mask-position:96% 7%,0 90%;mask-position:96% 7%,0 90%;
+  -webkit-mask-size:124px 124px,88px 88px;mask-size:124px 124px,88px 88px;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat
 }
 body::after{
-  content:"✦";position:fixed;right:9%;bottom:22%;z-index:-1;pointer-events:none;
-  font-size:var(--font-size-6xl);line-height:1;color:var(--color-deco)
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--color-deco);
+  -webkit-mask-image:var(--img-deco-dots),var(--img-deco-star);mask-image:var(--img-deco-dots),var(--img-deco-star);
+  -webkit-mask-position:6% 42%,91% 78%;mask-position:6% 42%,91% 78%;
+  -webkit-mask-size:28px 28px,34px 34px;mask-size:28px 28px,34px 34px;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat
 }
 .num{font-family:var(--font-family-num);font-weight:var(--font-weight-bold);letter-spacing:-.01em}
 /* 数字を大きく、単位を小さく（数字の直後に .unit を置く） */
@@ -244,19 +270,30 @@ header{
 .card{
   position:relative;display:grid;grid-template-columns:var(--tile-w) 1fr;gap:0;
   --tile-w:64px;--tile-h:72px;
-  background:var(--color-sticky);border:1px solid var(--color-border);box-shadow:var(--shadow-sticky);
-  border-radius:var(--radius-container);padding:0;overflow:hidden;margin-bottom:var(--spacing-2)
+  background:var(--color-sticky);border:1px solid transparent;box-shadow:var(--shadow-sticky);
+  border-radius:var(--radius-sticky);padding:0;overflow:hidden;margin-bottom:var(--spacing-3);
+  /* 画像を2枚重ねる：上に紙の繊維（敷き詰め）、下に右下の折れ（左上の三角が折り返した裏、右下の三角は地の色で、角が欠けて見える）。
+     枠は透明なので、枠の下まで描く（background-origin:border-box） */
+  background-image:var(--img-sticky-grain),var(--img-fold);
+  background-size:var(--sticky-grain-size) var(--sticky-grain-size),var(--sticky-fold) var(--sticky-fold);
+  background-position:0 0,right bottom;background-repeat:repeat,no-repeat;background-origin:border-box
 }
-/* 付箋の上の中央のテープ（用紙のテープと同じ色。カードの中に収め、題名より上に置く） */
+/* わずかな傾き（貼った付箋のばらつき）。transform を使う動きと重ならないよう rotate で付ける */
+.card:not(.done):nth-child(3n+1){rotate:-.4deg}
+.card:not(.done):nth-child(3n+2){rotate:.3deg}
+/* 付箋の上の中央のテープ（用紙のテープと同じ色。形と和紙のむらは画像のマスク。カードの中に収め、題名より上に置く） */
 .card::before{
-  content:"";position:absolute;top:4px;left:50%;width:44px;height:12px;z-index:1;
+  content:"";position:absolute;top:1px;left:50%;width:54px;height:16px;z-index:1;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
-  clip-path:polygon(3% 0,97% 0,100% 30%,98% 60%,100% 100%,3% 100%,0 70%,2% 40%)
+  -webkit-mask:var(--img-tape) center/100% 100% no-repeat;mask:var(--img-tape) center/100% 100% no-repeat
 }
 .card .body{padding:17px var(--spacing-3) var(--spacing-3) 14px;min-width:0}
-.card.done{border-style:dashed;background:transparent;box-shadow:none}
+/* 完了：色あせた付箋。地は不透明（透明にすると固定の背景の装飾が透けて、カードの上に出て見える） */
+.card.done{border:1px dashed var(--color-border);background:var(--color-sticky-done);box-shadow:none;
+  background-image:var(--img-sticky-grain);background-size:var(--sticky-grain-size) var(--sticky-grain-size)}
 .card.done::before{opacity:.5}
-.card.over{border-color:color-mix(in srgb,var(--color-danger) 35%,var(--color-border))}
+/* 超過は赤みの枠が出るので、右下の折れ（角の欠け）は付けない（枠の線が欠けた角の上に残って見えるため） */
+.card.over{border-color:color-mix(in srgb,var(--color-danger) 35%,var(--color-border));background-image:var(--img-sticky-grain)}
 .left{
   width:var(--tile-w);min-height:var(--tile-h);align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -265,7 +302,8 @@ header{
 }
 .card.over .left{background:var(--color-status-overdue-bg);border-right-color:color-mix(in srgb,var(--color-danger) 30%,var(--color-border))}
 .card.stale:not(.done) .left{background-color:var(--color-status-overdue-bg);background-image:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--color-danger) 25%,transparent) 0 1px,transparent 1px 5px)}
-.card.done .left{background:transparent}
+.card .left{background:var(--color-sticky-tile);border-right-color:color-mix(in srgb,var(--color-sticky-fold) 70%,var(--color-sticky-tile))}
+.card.done .left{background:transparent;border-right-color:var(--color-border)}
 
 .card.over .left .n{color:var(--color-status-overdue-text)}
 .left .n{font-family:var(--font-family-num);font-size:var(--font-size-5xl);font-weight:var(--font-weight-bold);line-height:1;display:block}

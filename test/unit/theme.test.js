@@ -416,12 +416,70 @@ test('付箋: 地と予定カードの文字は、2つのテーマで WCAG AA �
   }
 });
 
-test('背景の図形: body::before は内容の後ろの固定の層で、操作を通す（色は変数。画像ファイルを使わない）', () => {
-  const before = compBlock('body::before');
-  assert.match(before, /position:fixed/);
-  assert.match(before, /z-index:-1/);
-  assert.match(before, /pointer-events:none/);
+test('付箋: 地・日数の列・完了の地の上の文字は、2つのテーマで WCAG AA を満たす', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    for (const bg of ['--color-sticky-tile', '--color-sticky-done']) {
+      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
+        assert.ok(ratio(v[fg], v[bg]) >= 4.5, `${t}: ${fg} on ${bg} = ${ratio(v[fg], v[bg]).toFixed(2)}`);
+      }
+    }
+  }
+});
+
+test('付箋: 予定カードは角の小さい四角・枠なし・紙の繊維と右下の折れの画像・わずかな傾き（rotate。transform の動きと重ねない）', () => {
+  const card = compBlock('.card');
+  assert.match(card, /border-radius:var\(--radius-sticky\)/);
+  assert.match(card, /border:1px solid transparent/);
+  assert.match(card, /background-image:var\(--img-sticky-grain\),var\(--img-fold\)/);
+  assert.match(card, /background-origin:border-box/);
+  const tilts = [...components.matchAll(/\.card:not\(\.done\):nth-child\([^)]*\)\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.ok(tilts.length >= 2, '傾きが2通り以上ある');
+  for (const d of tilts) {
+    assert.doesNotMatch(d, /transform/);
+    const deg = Math.abs(Number(/rotate:(-?[\d.]+)deg/.exec(d)[1]));
+    assert.ok(deg > 0 && deg <= 1, `傾きは 1 度以内（${deg}）`);
+  }
+});
+
+test('背景の装飾が貫通しない: 予定カード（完了を含む）と日数の列は透明にしない', () => {
+  // body::before・::after の装飾は内容の後ろの固定の層。カードが透明だと、スクロールしたときにカードの上に透けて見える
+  const done = compBlock('.card.done');
+  assert.match(done, /background:var\(--color-sticky-done\)/);
+  assert.doesNotMatch(done, /background(?:-color)?:\s*(?:transparent|none)/);
+  assert.doesNotMatch(compBlock('.card'), /background(?:-color)?:\s*(?:transparent|none)/);
+  for (const v of Object.values(THEME_BLOCKS)) assert.match(v['--color-sticky-done'], /^#[0-9A-Fa-f]{6}$/, '完了の地は不透明の色');
+});
+
+test('背景の図形: body::before・::after は内容の後ろの固定の層で、操作を通す（形は画像のマスク、色は変数）', () => {
+  for (const sel of ['body::before', 'body::after']) {
+    const b = compBlock(sel);
+    assert.match(b, /position:fixed/);
+    assert.match(b, /z-index:-1/);
+    assert.match(b, /pointer-events:none/);
+    assert.match(b, /background:var\(--color-deco(?:-2)?\)/, `${sel} の色は変数`);
+    assert.match(b, /(?:^|[;\s])mask-image:var\(--img-deco-/, `${sel} の形は画像のマスク`);
+    assert.match(b, /-webkit-mask-image:var\(--img-deco-/, `${sel} は Safari 向けの -webkit- も書く`);
+  }
+});
+
+test('画像の素材: 部品は場所を直接書かず、先頭の --img-* の変数だけが assets/texture/ の WebP を指す。ファイルは実在し、オフライン用に CORE_FILES に入り、docs/ASSETS.md に出典がある', () => {
+  // 部品の CSS には url( を書かない（data: の SVG のマスクを除く）。画像の場所は変数にまとめる
   assert.doesNotMatch(components, /url\((?!["']?data:image\/svg\+xml)/);
+  const urls = [...head.matchAll(/(--img-[a-z0-9-]+):url\("([^"]+)"\)/g)].map((m) => [m[1], m[2]]);
+  assert.ok(urls.length >= 8, '画像の変数がある');
+  const core = /const CORE_FILES = \[([\s\S]*?)\];/.exec(read('service-worker.js'))[1];
+  const assetsDoc = read('docs/ASSETS.md');
+  for (const [name, url] of urls) {
+    assert.match(url, /^\.\.\/assets\/texture\/[a-z0-9-]+\.webp$/, `${name} は assets/texture/ の WebP`);
+    const file = url.slice(3);
+    assert.ok(readFileSync(new URL(`../../${file}`, import.meta.url)).length > 0, `${file} がある`);
+    assert.ok(core.includes(`"./${file}"`), `${file} が CORE_FILES にある`);
+    assert.ok(assetsDoc.includes(file.split('/').pop()), `${file} が docs/ASSETS.md にある`);
+  }
+  // テーマで色を焼き込んだ画像（折れ）は、2つのテーマのブロックで別のファイルを指す
+  assert.notEqual(THEME_BLOCKS.kaki['--img-fold'], THEME_BLOCKS.dark['--img-fold']);
+  // 1枚の大きさの上限（軽量化の目安）
+  for (const [, url] of urls) assert.ok(readFileSync(new URL(`../../${url.slice(3)}`, import.meta.url)).length < 40000, `${url} は 40KB 未満`);
 });
 
 test('影: --shadow-popover は自作プルダウンの一覧（.msel-list）だけ', () => {
