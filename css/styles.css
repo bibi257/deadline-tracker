@@ -237,8 +237,8 @@ header{
 .brand{font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-3xl);letter-spacing:.04em;margin:0;line-height:1.2}
 /* 「期日帳」の右肩に淡い ✦（見本のヘッダーの飾り） */
 .brand::after{content:"✦";margin-left:var(--spacing-1);font-size:var(--font-size-xs);vertical-align:top;color:var(--color-deco)}
-.today{font-family:var(--font-family-num);font-size:var(--font-size-m);color:var(--color-text-secondary);letter-spacing:0;margin-top:var(--spacing-1)}
-.today .num{font-size:var(--font-size-xl);color:var(--color-text-primary)}
+.today{font-family:var(--font-family-num);font-size:var(--font-size-s);color:var(--color-text-secondary);letter-spacing:0;margin-top:var(--spacing-1)}
+.today .num{font-size:inherit;font-weight:var(--font-weight-regular);color:var(--color-text-primary)}
 .count{text-align:right;line-height:1;flex-shrink:0;white-space:nowrap}
 /* 件数：数字を大きく、「件」は小さく（#cntNum の後ろに CSS で付ける） */
 .count b{font-family:var(--font-family-num);font-size:var(--font-size-5xl);font-weight:var(--font-weight-bold);display:block;letter-spacing:-.01em}
