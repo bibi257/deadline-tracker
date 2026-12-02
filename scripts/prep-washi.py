@@ -215,22 +215,39 @@ def write_checks(check_dir, results, dev):
     Image.fromarray(np.tile(strong, (2, 2, 1)), 'RGB').save(os.path.join(check_dir, 'washi-strong-2x2.png'))
 
 
+def doc_section(doc):
+    """docs/ASSETS.md の「和紙の背景」の節の（始め, 終わり）を返す。見出しは行全体が「## 和紙の背景」の行だけを数え、
+    終わりは、その次の行頭の「## 」の見出し（コードの囲み ``` の中は除く）。節が1つでなければ ValueError"""
+    lines = doc.splitlines(keepends=True)
+    starts, pos, fenced, heads = [], 0, False, []
+    for line in lines:
+        text = line.rstrip('\r\n')
+        if text.startswith('```'):
+            fenced = not fenced
+        elif not fenced and text.startswith('## '):
+            heads.append(pos)
+            if text == DOC_SECTION:
+                starts.append(pos)
+        pos += len(line)
+    if len(starts) != 1:
+        raise ValueError(f'docs/ASSETS.md に「{DOC_SECTION}」の見出しの行が1つだけ見つかりません')
+    start = starts[0]
+    end = next((h for h in heads if h > start), len(doc))
+    return start, end
+
+
 def updated_doc(rows):
-    """docs/ASSETS.md の「和紙の背景」の節（次の「## 」まで）の表で、テーマごとの行を書き換えた全文を返す。
-    行は「| 柿 | `#RRGGBB` |」で始まるものを探す（同じファイルの紙の繊維の表は、地の列が「付箋 `#…`」なので当たらないが、念のため節の中だけを探す）。
-    行が見つからなければ、何も書かずに止める"""
+    """docs/ASSETS.md の「和紙の背景」の節の表で、テーマごとの行を書き換えた全文を返す（ファイルには書かない）。
+    行は「| 柿 | `#RRGGBB` |」で始まるものを、節の中だけで探す（同じファイルの紙の繊維の表に当たらないように）。
+    節か行が見つからなければ ValueError。main() は、画像も表も書く前にこれを呼ぶ"""
     doc = open(DOC, encoding='utf-8').read()
-    if doc.count(DOC_SECTION) != 1:
-        sys.exit(f'docs/ASSETS.md に「{DOC_SECTION}」の節が1つだけ見つかりません。assets/texture/ と docs/ASSETS.md は書き換えていません')
-    start = doc.index(DOC_SECTION)
-    end = doc.find('\n## ', start + len(DOC_SECTION))
-    end = len(doc) if end < 0 else end
+    start, end = doc_section(doc)
     section = doc[start:end]
     for theme, row in rows.items():
         pattern = re.compile(r'^\| ' + THEME_LABEL[theme] + r' \| `#[0-9A-Fa-f]{6}` \|.*$', re.M)
         if len(pattern.findall(section)) != 1:
-            sys.exit(f'docs/ASSETS.md の「{DOC_SECTION}」の表に、「| {THEME_LABEL[theme]} | `#RRGGBB` |」で始まる行が1つだけ見つかりません。'
-                     'assets/texture/ と docs/ASSETS.md は書き換えていません。行の形を直してから、もう一度動かしてください')
+            raise ValueError(f'docs/ASSETS.md の「{DOC_SECTION}」の表に、「| {THEME_LABEL[theme]} | `#RRGGBB` |」で始まる行が1つだけ見つかりません。'
+                             f'行の始めが崩れていたら、その形に戻してください（行の残りはこのスクリプトが書く）')
         section = pattern.sub(lambda _: row, section)
     return doc[:start] + section + doc[end:]
 
@@ -252,7 +269,10 @@ def main(src, check_dir=None):
         if 'size' in failed:
             print(f'  {LIMIT_BYTES} バイト以上：FIBER を下げる（繊維が薄いほど小さくなる。QUALITY は下げると繊維が消える）')
         sys.exit(1)
-    doc = updated_doc(rows)  # 表の行が見つからなければ、ここで何も書かずに止まる
+    try:
+        doc = updated_doc(rows)  # 画像も表も、ここより前には書かない
+    except ValueError as e:
+        sys.exit(f'{e}\nassets/texture/ と docs/ASSETS.md は書き換えていません')
     for theme, data in results.items():
         with open(os.path.join(OUT, f'washi-{theme}.webp'), 'wb') as f:
             f.write(data)

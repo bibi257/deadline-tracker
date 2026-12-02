@@ -517,7 +517,21 @@ test('ページの地の和紙: 和紙のいちばん暗い点・いちばん明
   // 文字の色だけを変えたときにも、和紙の上で読みにくくならないかをここで見張る。
   // 文字の色の一覧と 4.5 は、prep-washi.py の TEXT_COLORS・MIN_RATIO と同じ。表の行の名前と列の順は、
   // prep-washi.py の THEME_LABEL と render() の行と同じ（どれも、片方を変えたら、もう片方も変える）
-  const doc = read('docs/ASSETS.md');
+  // 表は「## 和紙の背景」の節の中だけで探す（prep-washi.py の doc_section() と同じ切り方。同じファイルの
+  // 紙の繊維の表に当たらないように）。見出しは行全体が一致する行、終わりは次の行頭の「## 」（``` の中は除く）
+  const lines = read('docs/ASSETS.md').split('\n');
+  let fenced = false;
+  const heads = [];
+  lines.forEach((line, i) => {
+    const text = line.replace(/\r$/, '');
+    if (text.startsWith('```')) fenced = !fenced;
+    else if (!fenced && text.startsWith('## ')) heads.push([i, text]);
+  });
+  const starts = heads.filter(([, text]) => text === '## 和紙の背景');
+  assert.equal(starts.length, 1, 'docs/ASSETS.md に「## 和紙の背景」の見出しが1つだけある');
+  const from = starts[0][0];
+  const next = heads.find(([i]) => i > from);
+  const doc = lines.slice(from, next ? next[0] : lines.length).join('\n');
   const names = { kaki: '柿', dark: '墨' };
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
     const row = new RegExp(`^\\| ${names[t]} \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\|`, 'm').exec(doc);
