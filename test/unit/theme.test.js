@@ -498,19 +498,35 @@ test('ページの地の和紙: いちばん後ろの固定の層（html::before
   assert.notEqual(THEME_BLOCKS.kaki['--img-washi'], THEME_BLOCKS.dark['--img-washi']);
 });
 
-test('ページの地の和紙: 画像を作るスクリプトと、地の色を焼き込む画像のスクリプトが、css の地の色（--color-background-body）と同じ値を使う', () => {
-  // 和紙の平均の色・折れの欠けた角・パンチ穴は、地の色とそろっていないと、和紙の上で四角や三角の色違いに見える
-  const washi = read('scripts/prep-washi.py');
+test('ページの地の和紙: 地の色を焼き込む画像のスクリプトと index.html が、css の地の色（--color-background-body）と同じ値を使う', () => {
+  // 折れの欠けた角・パンチ穴は、地の色とそろっていないと、和紙の上で三角や丸の色違いに見える
+  // （和紙の画像を作る scripts/prep-washi.py は、地の色を css から読むので、ここでは見ない）
   const imp = read('scripts/import-textures.py');
   const make = read('scripts/make-textures.py');
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
     const body = v['--color-background-body'];
-    assert.match(washi, new RegExp(`'${t}': \\('${body}'`), `prep-washi.py の ${t}`);
     assert.match(imp, new RegExp(`'${t}': \\('${body}'`), `import-textures.py の ${t}`);
     assert.match(make, new RegExp(`fold\\('fold-${t}\\.webp', hexc\\('${body}'\\)`), `make-textures.py の ${t}`);
     assert.equal(v['--color-hole'], body, `${t}: パンチ穴は地の色`);
   }
   assert.match(read('index.html'), new RegExp(`<meta name="theme-color" content="${THEME_BLOCKS.kaki['--color-background-body']}">`));
+});
+
+test('ページの地の和紙: 和紙のいちばん暗い点・いちばん明るい点の上でも、ページの文字は2つのテーマで WCAG AA を満たす', () => {
+  // 点の色は scripts/prep-washi.py が書き出すときに表示し、docs/ASSETS.md の表に写したもの。
+  // 文字の色だけを変えたときにも、和紙の上で読みにくくならないかをここで見張る
+  const doc = read('docs/ASSETS.md');
+  const names = { kaki: '柿', dark: '墨' };
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const row = new RegExp(`^\\| ${names[t]} \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\|`, 'm').exec(doc);
+    assert.ok(row, `docs/ASSETS.md に ${names[t]} の和紙の行がある`);
+    assert.equal(row[1], v['--color-background-body'], `${t}: 表の地の色が css と同じ`);
+    for (const bg of [row[2], row[3]]) {
+      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger', '--color-accent-ink']) {
+        assert.ok(ratio(v[fg], bg) >= 4.5, `${t}: ${fg} on 和紙 ${bg} = ${ratio(v[fg], bg).toFixed(2)}`);
+      }
+    }
+  }
 });
 
 test('影: --shadow-popover は自作プルダウンの一覧（.msel-list）だけ', () => {
