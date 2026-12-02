@@ -665,8 +665,8 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
   clip-path:polygon(2% 0,98% 0,100% 20%,98.5% 45%,100% 70%,98% 100%,2% 100%,0 78%,1.5% 50%,0 25%)
 }
-/* 右下の隅の小さいテープ */
-.paper-corner::after,.empty::after{
+/* 右下の隅の小さいテープ（用紙だけ。空の表示には付けない） */
+.paper-corner::after{
   content:"";position:absolute;right:20px;bottom:8px;width:64px;height:20px;
   transform:rotate(7deg);background:var(--color-tape-alt);pointer-events:none;
   clip-path:polygon(3% 0,97% 0,100% 30%,98% 60%,100% 100%,3% 100%,0 70%,2% 40%)
