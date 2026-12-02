@@ -559,7 +559,9 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 /* 設定の紙（.sec）：設定の各節と、一覧の先頭に差し込む .ics の書き出しの案内（js/app.js の .sec.bd-blue）。
    登録画面のメモ用紙（.paper）とは別の部品。用紙の地の色（--color-paper）に紙の繊維の画像、角の小さい四角、枠なし（色の枠は .bd-blue などが付ける）、
    低い影、上の中央に画像のテープ（付箋と同じ素材。冒頭の方針のとおり、用紙の飾りの枚数の制限の対象外）。
-   テープは付箋・用紙と同じく紙の上端をまたいで背景に留める（top は負。下端は見出しより上、上へ出る分は節の上の空き .set-group + .sec の margin-top より小さく）。
+   テープは付箋・用紙と同じく紙の上端をまたいで背景に留める（top は負。下端は見出しより上、上へ出る分は紙の上の空きより小さく：
+   いちばん狭いのは .set-group + .sec の margin-top。ほかの節と一覧の書き出しの案内は .sec の margin）。
+   z-index:1 は、紙の中で後から描かれる位置指定のある要素（プルダウン .msel・チェックの行 .chk-row など）の上にテープを描くため（付箋の .card::before と同じ）。
    入力欄・ボタンは傾けないので、紙は傾けない。テープの角度は兄弟の並びの偶奇で2通り（見出しなども数えるので、節ごとの厳密な交互ではない） */
 .sec{
   position:relative;background:var(--color-paper);border:1px solid transparent;border-radius:var(--radius-sticky);box-shadow:var(--shadow-sheet);

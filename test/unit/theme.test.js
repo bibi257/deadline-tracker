@@ -196,6 +196,11 @@ const compBlock = (selector) => {
   assert.ok(m, `${selector} のブロックがある`);
   return m[1];
 };
+// テープ（::before）の傾きで、端が上下に (幅/2)·sin(角度) ずれる量。角度は渡したブロックのうち絶対値の大きいもの
+const tapeTilt = (width, ...rules) => {
+  const deg = Math.max(...rules.flatMap((r) => [...r.matchAll(/rotate\((-?[\d.]+)deg\)/g)].map((m) => Math.abs(Number(m[1])))));
+  return (width / 2) * Math.sin((deg * Math.PI) / 180);
+};
 
 test('styles.css: 日数タイルは、カードの左端いっぱいの列（幅は変数）。枠・印紙風の装飾・--tile-ink を持たない', () => {
   const card = compBlock('.card');
@@ -416,10 +421,8 @@ test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ�
   const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const height = Number(/height:(\d+)px/.exec(tape)[1]);
   const width = Number(/width:(\d+)px/.exec(tape)[1]);
-  const deg = Math.abs(Number(/rotate\((-?[\d.]+)deg\)/.exec(tape)[1]));
   assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
-  // 傾きで、端が上下に (幅/2)·sin(角度) ずれる
-  const tilt = (width / 2) * Math.sin((deg * Math.PI) / 180);
+  const tilt = tapeTilt(width, tape);
   // 下側：カレンダーの上の余白に収まり、月送りのボタンに掛からない
   const bottom = top + height + tilt;
   const calPad = Number(/\.cal-main\{[^}]*padding:(\d+)px/.exec(components)[1]);
@@ -452,8 +455,7 @@ test('付箋のテープと影は、畳む演出でも切れない（切る線�
   const tape = compBlock('.card::before');
   const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const width = Number(/width:(\d+)px/.exec(tape)[1]);
-  const deg = Math.abs(Number(/rotate\((-?[\d.]+)deg\)/.exec(tape)[1]));
-  const tapeOut = -top + (width / 2) * Math.sin((deg * Math.PI) / 180);
+  const tapeOut = -top + tapeTilt(width, tape);
   assert.ok(ct >= tapeOut, `上の空き ${ct}px が付箋のテープのはみ出し ${tapeOut.toFixed(1)}px 以上`);
   // 下・左右：付箋の影（--shadow-sticky の2つ目：y オフセット＋ぼかし＋広がり）が届く範囲
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
@@ -497,7 +499,7 @@ test('付箋: 予定カードは角の小さい四角・枠なし・紙の繊維
   }
 });
 
-test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の地に紙の繊維の画像・角の小さい四角・枠なし・低い影・画像のテープ。紙は傾けない', () => {
+test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の地に紙の繊維の画像・角の小さい四角・枠なし・低い影。画像のテープは上端をまたぐ。紙は傾けない', () => {
   const sec = compBlock('.sec');
   assert.match(sec, /background:var\(--color-paper\)/, '地は不透明（背景の装飾を透かさない）');
   assert.match(sec, /background-image:var\(--img-sticky-grain\)/);
@@ -510,7 +512,7 @@ test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の�
   assert.match(tape, /background:var\(--color-tape\)/);
   assert.match(tape, /mask:var\(--img-tape\)/);
   assert.match(tape, /pointer-events:none/);
-  // テープは見出しより上に収まる（上の余白の中）
+  // テープは紙の上端をまたぐ。下端（傾きの分を含む）は見出しより上の余白の中、上へ出る分（同じく傾きの分を含む）は前の部品との空きより小さい
   const px = (re, src, what) => {
     const m = re.exec(src);
     assert.ok(m, `${what} は px の数で書く（この検査は数で比べる）`);
@@ -521,11 +523,15 @@ test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の�
   const width = px(/width:(\d+)px/, tape, '.sec::before の width');
   const pad = px(/padding:(\d+)px/, sec, '.sec の padding（先頭の値＝上）');
   assert.ok(top < 0 && top + height > 0, 'テープが紙の上端をまたぐ（付箋・用紙のテープと同じ貼り方）');
-  assert.ok(top + height <= pad, 'テープの下端が上の余白の中に収まる');
-  // 上へ出る分（-top に傾きの分を足す）は、節の上の空きのいちばん狭いところ（.set-group + .sec）より小さく、前の部品に掛けない
-  const maxDeg = Math.max(...[...(tape + compBlock('.sec:nth-child(even)::before')).matchAll(/rotate\((-?[\d.]+)deg\)/g)].map((m) => Math.abs(Number(m[1]))));
-  const over = -top + (width / 2) * Math.sin((maxDeg * Math.PI) / 180);
-  const gap = px(/margin-top:(\d+)px/, compBlock('.set-group + .sec'), '.set-group + .sec の margin-top');
+  const tilt = tapeTilt(width, tape, compBlock('.sec:nth-child(even)::before'));
+  const bottom = top + height + tilt;
+  assert.ok(bottom <= pad, `テープの下端 ${bottom.toFixed(1)}px が上の余白 ${pad}px の中に収まる`);
+  // 上へ出る分は、節の上の空きのいちばん狭いところ（.set-group + .sec。ほかの節と書き出しの案内は .sec の margin）より小さく、前の部品に掛けない
+  const over = -top + tilt;
+  const gap = Math.min(
+    px(/margin-top:(\d+)px/, compBlock('.set-group + .sec'), '.set-group + .sec の margin-top'),
+    px(/margin:(\d+)px/, sec, '.sec の margin（先頭の値＝上）'),
+  );
   assert.ok(over < gap, `テープの上へ出る分 ${over.toFixed(1)}px が節の上の空き ${gap}px より小さい`);
   assert.doesNotMatch(sec, /overflow:hidden/, '外へ出たテープを切り取らない');
   // 用紙の地の上の文字（見出し・説明・欄の名前・赤の判子）は、2つのテーマで WCAG AA。
