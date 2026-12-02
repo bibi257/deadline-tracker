@@ -196,10 +196,12 @@ const compBlock = (selector) => {
   assert.ok(m, `${selector} のブロックがある`);
   return m[1];
 };
-// テープ（::before）の傾きで、端が上下に (幅/2)·sin(角度) ずれる量。角度は渡したブロックのうち絶対値の大きいもの
-const tapeTilt = (width, ...rules) => {
-  const deg = Math.max(...rules.flatMap((r) => [...r.matchAll(/rotate\((-?[\d.]+)deg\)/g)].map((m) => Math.abs(Number(m[1])))));
-  return (width / 2) * Math.sin((deg * Math.PI) / 180);
+// テープ（::before）を傾けたとき、端が上下にずれる量（px）＝ (テープの幅/2)·sin(角度)。
+// tapeWidth はテープの幅（px）、rules はテープの CSS ブロック（1つ以上）。角度はその中の rotate の絶対値の最大
+const tapeTiltShift = (tapeWidth, ...rules) => {
+  const degs = rules.flatMap((r) => [...r.matchAll(/rotate\((-?[\d.]+)deg\)/g)].map((m) => Math.abs(Number(m[1]))));
+  assert.ok(degs.length > 0, 'テープのブロックに rotate(…deg) がある（傾きのずれを計算できない）');
+  return (tapeWidth / 2) * Math.sin((Math.max(...degs) * Math.PI) / 180);
 };
 
 test('styles.css: 日数タイルは、カードの左端いっぱいの列（幅は変数）。枠・印紙風の装飾・--tile-ink を持たない', () => {
@@ -422,7 +424,7 @@ test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ�
   const height = Number(/height:(\d+)px/.exec(tape)[1]);
   const width = Number(/width:(\d+)px/.exec(tape)[1]);
   assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
-  const tilt = tapeTilt(width, tape);
+  const tilt = tapeTiltShift(width, tape);
   // 下側：カレンダーの上の余白に収まり、月送りのボタンに掛からない
   const bottom = top + height + tilt;
   const calPad = Number(/\.cal-main\{[^}]*padding:(\d+)px/.exec(components)[1]);
@@ -455,7 +457,7 @@ test('付箋のテープと影は、畳む演出でも切れない（切る線�
   const tape = compBlock('.card::before');
   const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const width = Number(/width:(\d+)px/.exec(tape)[1]);
-  const tapeOut = -top + tapeTilt(width, tape);
+  const tapeOut = -top + tapeTiltShift(width, tape);
   assert.ok(ct >= tapeOut, `上の空き ${ct}px が付箋のテープのはみ出し ${tapeOut.toFixed(1)}px 以上`);
   // 下・左右：付箋の影（--shadow-sticky の2つ目：y オフセット＋ぼかし＋広がり）が届く範囲
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
@@ -523,7 +525,8 @@ test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の�
   const width = px(/width:(\d+)px/, tape, '.sec::before の width');
   const pad = px(/padding:(\d+)px/, sec, '.sec の padding（先頭の値＝上）');
   assert.ok(top < 0 && top + height > 0, 'テープが紙の上端をまたぐ（付箋・用紙のテープと同じ貼り方）');
-  const tilt = tapeTilt(width, tape, compBlock('.sec:nth-child(even)::before'));
+  // テープの角度は兄弟の並びの偶奇で2通りなので、偶数番目のブロックも渡し、大きい方の角度で見る
+  const tilt = tapeTiltShift(width, tape, compBlock('.sec:nth-child(even)::before'));
   const bottom = top + height + tilt;
   assert.ok(bottom <= pad, `テープの下端 ${bottom.toFixed(1)}px が上の余白 ${pad}px の中に収まる`);
   // 上へ出る分は、節の上の空きのいちばん狭いところ（.set-group + .sec。ほかの節と書き出しの案内は .sec の margin）より小さく、前の部品に掛けない
