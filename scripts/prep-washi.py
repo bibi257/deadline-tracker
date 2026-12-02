@@ -49,9 +49,13 @@ TEXT_COLORS = {
     '--color-danger': '赤',
     '--color-accent-ink': '今日の印',
 }
-THEME_LABEL = {'kaki': '柿', 'dark': '墨'}  # docs/ASSETS.md の表の行の名前
+# docs/ASSETS.md の「和紙の背景」の表の行の名前。行の形（名前・地・いちばん暗い点・いちばん明るい点・配色比の列の順）は
+# render() が作り、test/unit/theme.test.js の「和紙のいちばん暗い点・いちばん明るい点の上でも」のテストが読む（変えるときは両方を直す）
+THEME_LABEL = {'kaki': '柿', 'dark': '墨'}
+DOC_SECTION = '## 和紙の背景'
 DOC = os.path.join(ROOT, 'docs', 'ASSETS.md')
-LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
+LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)  # 濃淡の処理（soft_clip）用
+LUMA_EXACT = np.array([0.2126, 0.7152, 0.0722], np.float64)  # 配色比の計算用（test/unit/theme.test.js と同じ係数）
 
 
 def hexc(h):
@@ -131,7 +135,7 @@ def edge_report(t, name):
 def srgb_lum(c):
     c = np.asarray(c, np.float64) / 255
     c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-    return c @ LUMA.astype(np.float64)
+    return c @ LUMA_EXACT
 
 
 def contrast(a, b):
@@ -140,13 +144,17 @@ def contrast(a, b):
 
 
 def theme_vars(theme):
-    """css/styles.css のテーマのブロックから、変数を読む（test/unit/theme.test.js と同じく、コメントを除いて値全体を読む）"""
-    css = open(os.path.join(ROOT, 'css', 'styles.css'), encoding='utf-8').read()
+    """css/styles.css のテーマのブロックから、変数を読む。
+    test/unit/theme.test.js の THEME_BLOCKS と同じ読み方（先に css 全体からコメントを除き、ブロックを探して、`名前:値;` を値全体で読む）。
+    同じ名前が2回あるときは、テストのように後のものを採らず、止める"""
+    css = re.sub(r'/\*.*?\*/', '', open(os.path.join(ROOT, 'css', 'styles.css'), encoding='utf-8').read(), flags=re.S)
     head = ':root, html[data-theme="kaki"]{' if theme == 'kaki' else 'html[data-theme="dark"]{'
+    if css.count(head) != 1:
+        sys.exit(f'{theme}: css/styles.css にテーマのブロック {head} が1つだけ見つかりません')
     block = css[css.index(head):]
-    block = re.sub(r'/\*.*?\*/', '', block[:block.index('\n}')], flags=re.S)
+    block = block[:block.index('\n}')]
     found = {}
-    for name, value in re.findall(r'(--[a-z0-9-]+)\s*:\s*([^;]+);', block):
+    for name, value in re.findall(r'(--[a-z0-9-]+):([^;]+);', block):
         if name in found:
             sys.exit(f'{theme}: css/styles.css のテーマのブロックに {name} が2回あります')
         found[name] = value.strip()
@@ -188,8 +196,8 @@ def render(theme, dev):
         failed.append('contrast')
         ratio_note = f'  ← {MIN_RATIO} を下回っています'
     print(f'  文字の配色比（和紙のいちばん悪い点）：いちばん低いのは {name} の {r:.2f}{ratio_note}')
-    row = (f'| {THEME_LABEL[theme]} | `{body.upper()}` | `{to_hex(dark)}` | `{to_hex(light)}` | '
-           f'{r:.2f}（{TEXT_COLORS[name]} `{colors[name].upper()}`） |')
+    # 配色比の列は書き出したときの記録（文字の色を変えると古くなるので、色の値は書かない）
+    row = f'| {THEME_LABEL[theme]} | `{body.upper()}` | `{to_hex(dark)}` | `{to_hex(light)}` | {r:.2f}（{TEXT_COLORS[name]}） |'
     return data, row, failed
 
 
@@ -207,16 +215,24 @@ def write_checks(check_dir, results, dev):
     Image.fromarray(np.tile(strong, (2, 2, 1)), 'RGB').save(os.path.join(check_dir, 'washi-strong-2x2.png'))
 
 
-def update_doc(rows):
-    """docs/ASSETS.md の「和紙の背景」の表の、テーマごとの行を書き換える"""
+def updated_doc(rows):
+    """docs/ASSETS.md の「和紙の背景」の節（次の「## 」まで）の表で、テーマごとの行を書き換えた全文を返す。
+    行は「| 柿 | `#RRGGBB` |」で始まるものを探す（同じファイルの紙の繊維の表は、地の列が「付箋 `#…`」なので当たらないが、念のため節の中だけを探す）。
+    行が見つからなければ、何も書かずに止める"""
     doc = open(DOC, encoding='utf-8').read()
+    if doc.count(DOC_SECTION) != 1:
+        sys.exit(f'docs/ASSETS.md に「{DOC_SECTION}」の節が1つだけ見つかりません。assets/texture/ と docs/ASSETS.md は書き換えていません')
+    start = doc.index(DOC_SECTION)
+    end = doc.find('\n## ', start + len(DOC_SECTION))
+    end = len(doc) if end < 0 else end
+    section = doc[start:end]
     for theme, row in rows.items():
         pattern = re.compile(r'^\| ' + THEME_LABEL[theme] + r' \| `#[0-9A-Fa-f]{6}` \|.*$', re.M)
-        if len(pattern.findall(doc)) != 1:
-            sys.exit(f'docs/ASSETS.md に {THEME_LABEL[theme]} の和紙の行が1つだけ見つかりません（表を手で直してください）')
-        doc = pattern.sub(lambda _: row, doc)
-    with open(DOC, 'w', encoding='utf-8') as f:
-        f.write(doc)
+        if len(pattern.findall(section)) != 1:
+            sys.exit(f'docs/ASSETS.md の「{DOC_SECTION}」の表に、「| {THEME_LABEL[theme]} | `#RRGGBB` |」で始まる行が1つだけ見つかりません。'
+                     'assets/texture/ と docs/ASSETS.md は書き換えていません。行の形を直してから、もう一度動かしてください')
+        section = pattern.sub(lambda _: row, section)
+    return doc[:start] + section + doc[end:]
 
 
 def main(src, check_dir=None):
@@ -225,8 +241,8 @@ def main(src, check_dir=None):
     dev = soft_clip(tile - tile.reshape(-1, 3).mean(0))
     results, rows, failed = {}, {}, set()
     for theme in FIBER:
-        results[theme], rows[theme], f = render(theme, dev)
-        failed.update(f)
+        results[theme], rows[theme], theme_failed = render(theme, dev)
+        failed.update(theme_failed)
     if check_dir:
         write_checks(check_dir, results, dev)
     if failed:
@@ -236,10 +252,12 @@ def main(src, check_dir=None):
         if 'size' in failed:
             print(f'  {LIMIT_BYTES} バイト以上：FIBER を下げる（繊維が薄いほど小さくなる。QUALITY は下げると繊維が消える）')
         sys.exit(1)
+    doc = updated_doc(rows)  # 表の行が見つからなければ、ここで何も書かずに止まる
     for theme, data in results.items():
         with open(os.path.join(OUT, f'washi-{theme}.webp'), 'wb') as f:
             f.write(data)
-    update_doc(rows)
+    with open(DOC, 'w', encoding='utf-8') as f:
+        f.write(doc)
     print('assets/texture/ と docs/ASSETS.md の表を書き換えました')
 
 

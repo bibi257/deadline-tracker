@@ -515,13 +515,14 @@ test('ページの地の和紙: 地の色を焼き込む画像のスクリプト
 test('ページの地の和紙: 和紙のいちばん暗い点・いちばん明るい点の上でも、ページの文字は2つのテーマで WCAG AA を満たす', () => {
   // 点の色は scripts/prep-washi.py が書き出すときに docs/ASSETS.md の表に書いたもの。
   // 文字の色だけを変えたときにも、和紙の上で読みにくくならないかをここで見張る。
-  // 文字の色の一覧と 4.5 は、prep-washi.py の TEXT_COLORS・MIN_RATIO と同じ（片方を変えたら、もう片方も変える）
+  // 文字の色の一覧と 4.5 は、prep-washi.py の TEXT_COLORS・MIN_RATIO と同じ。表の行の名前と列の順は、
+  // prep-washi.py の THEME_LABEL と render() の行と同じ（どれも、片方を変えたら、もう片方も変える）
   const doc = read('docs/ASSETS.md');
   const names = { kaki: '柿', dark: '墨' };
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
     const row = new RegExp(`^\\| ${names[t]} \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\|`, 'm').exec(doc);
     assert.ok(row, `docs/ASSETS.md に ${names[t]} の和紙の行がある`);
-    assert.equal(row[1], v['--color-background-body'], `${t}: 表の地の色が css と同じ`);
+    assert.equal(row[1], v['--color-background-body'].toUpperCase(), `${t}: 表の地の色が css と同じ`);
     for (const bg of [row[2], row[3]]) {
       for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger', '--color-accent-ink']) {
         assert.ok(ratio(v[fg], bg) >= 4.5, `${t}: ${fg} on 和紙 ${bg} = ${ratio(v[fg], bg).toFixed(2)}`);
