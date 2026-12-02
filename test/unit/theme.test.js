@@ -482,6 +482,37 @@ test('画像の素材: 部品は場所を直接書かず、先頭の --img-* の
   for (const [, url] of urls) assert.ok(readFileSync(new URL(`../../${url.slice(3)}`, import.meta.url)).length < 40000, `${url} は 40KB 未満`);
 });
 
+test('ページの地の和紙: いちばん後ろの固定の層（html::before）と刊頭に、同じ和紙の画像を同じ大きさ・同じ位置で敷く。テーマごとに別の画像', () => {
+  const layer = compBlock('html::before');
+  assert.match(layer, /position:fixed/);
+  assert.match(layer, /inset:0/);
+  assert.match(layer, /z-index:-2/, '背景の図形（-1）より後ろ');
+  assert.match(layer, /pointer-events:none/);
+  // 画像が読めないときも地の色になるよう、色を先に敷く。刊頭も同じ値（模様が層とぴったり重なる）
+  const bg = 'background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat';
+  assert.ok(layer.includes(bg), 'html::before の和紙');
+  const header = compBlock('header');
+  assert.ok(header.includes(bg), '刊頭の和紙');
+  assert.match(header, /position:sticky;top:0/, '刊頭は常に画面の左上にある（だから模様の位置がそろう）');
+  assert.match(head, /--washi-size:\d+px \d+px;/);
+  assert.notEqual(THEME_BLOCKS.kaki['--img-washi'], THEME_BLOCKS.dark['--img-washi']);
+});
+
+test('ページの地の和紙: 画像を作るスクリプトと、地の色を焼き込む画像のスクリプトが、css の地の色（--color-background-body）と同じ値を使う', () => {
+  // 和紙の平均の色・折れの欠けた角・パンチ穴は、地の色とそろっていないと、和紙の上で四角や三角の色違いに見える
+  const washi = read('scripts/prep-washi.py');
+  const imp = read('scripts/import-textures.py');
+  const make = read('scripts/make-textures.py');
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const body = v['--color-background-body'];
+    assert.match(washi, new RegExp(`'${t}': \\('${body}'`), `prep-washi.py の ${t}`);
+    assert.match(imp, new RegExp(`'${t}': \\('${body}'`), `import-textures.py の ${t}`);
+    assert.match(make, new RegExp(`fold\\('fold-${t}\\.webp', hexc\\('${body}'\\)`), `make-textures.py の ${t}`);
+    assert.equal(v['--color-hole'], body, `${t}: パンチ穴は地の色`);
+  }
+  assert.match(read('index.html'), new RegExp(`<meta name="theme-color" content="${THEME_BLOCKS.kaki['--color-background-body']}">`));
+});
+
 test('影: --shadow-popover は自作プルダウンの一覧（.msel-list）だけ', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-popover)'))

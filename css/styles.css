@@ -12,6 +12,7 @@
      色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる（どのテーマでも同じ画像で済む）。
      作り方・出典・ライセンスは docs/ASSETS.md。紙の繊維の濃さは文字の配色比に効くので、上げるときはそこの計算をやり直す
      影は今日の一手・ダイアログ・プルダウンの一覧・予定カード（付箋）だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
+     ページの地は和紙の画像（html::before の固定の層と刊頭。継ぎ目なく並ぶタイルで、平均の色が地の色）。
      背景の図形は body::before・body::after（ごく淡い水彩の円・点・✦ の画像を、マスクで淡い色に塗った固定の層。内容の後ろ・操作は通す）。
      固定の層は内容の後ろを流れるので、上に重なる面（カード・タブ）は透明にしない（透けて装飾が貫通して見える）
      角は 4px（予定カード＝付箋）・6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・設定の節・空の表示）
@@ -51,6 +52,7 @@
   --img-deco-blob-b:url("../assets/texture/deco-blob-b.webp"); /* 背景の水彩の円（小・左下）。マスク */
   --img-deco-dots:url("../assets/texture/deco-dots.webp"); /* 背景の点の並び。マスク */
   --img-deco-star:url("../assets/texture/deco-star.webp"); /* 背景の手描きの ✦。マスク */
+  --washi-size:768px 480px; /* ページの地の和紙（--img-washi）を敷く大きさ。1024×640 の画像を少し縮めて敷く（繊維が実物に近い大きさ） */
   /* 四芒星（見本の star の path を、マスクの画像にしたもの。< > # は %3C %3E %23 にしてある） */
   --star-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5c.9 6.6 3.9 9.6 10.5 10.5-6.6.9-9.6 3.9-10.5 10.5-.9-6.6-3.9-9.6-10.5-10.5C8.1 11.1 11.1 8.1 12 1.5z'/%3E%3C/svg%3E");
   /* 色見本の縁（どのテーマでも同じ） */
@@ -67,7 +69,7 @@
 /* 柿（既定・明るい）：薄い紙の地に、オレンジは主ボタンの面だけ。選択は薄いオレンジの面＋濃いオレンジの文字 */
 :root, html[data-theme="kaki"]{
   color-scheme:light;
-  --color-background-body:#F4F6F8; /* oklch(97.2% 0.004 250) */
+  --color-background-body:#F3F0EA; /* 和紙の地（--img-washi の平均の色。淡黄蘗の和紙を明るく薄くした色） */
   --color-background-surface:#FDFEFF; /* oklch(99.6% 0.002 250) */
   --color-background-muted:#ECEFF2; /* oklch(95% 0.005 250) */
   --color-overlay:rgba(20,24,32,.45); --color-overlay-light:rgba(20,24,32,.22);
@@ -102,7 +104,7 @@
   --color-tape:rgba(240,196,166,.40); /* 上のテープ（見本の --tape） */
   --color-tape-alt:rgba(238,218,176,.48); /* 隅のテープ（見本の --tape-2） */
   --color-stripe:rgba(242,205,180,.45); --color-stripe-2:rgba(245,227,201,.40); /* 下端のストライプ（2色の交互） */
-  --color-hole:#F4F6F8; /* パンチ穴：地（背景）と同じ色 */
+  --color-hole:#F3F0EA; /* パンチ穴：地（背景）と同じ色 */
   --color-hole-edge:rgba(150,110,80,.10); /* パンチ穴の縁（ごく淡く） */
   --color-deco:#F2CDB4; --color-deco-2:#F5E3C9; /* ✦（淡い柿）と点（淡いクリーム寄り） */
   --color-seal-bg:#EDB3A8; --color-seal-text:#8E3A2F; /* 丸シール（淡い朱）。判子ではなく飾り */
@@ -117,6 +119,7 @@
   --color-sticky-fold:#EBD6B0; /* 右下の折れの裏側（折れの画像に焼き込んだ色と同じ。日数の列の境目にも使う） */
   --color-sticky-done:#FAF7F1; /* 完了した付箋（色あせた地。透明にしない＝背景の装飾を透かさない） */
   --img-fold:url("../assets/texture/fold-kaki.webp"); /* 右下の折れ（裏の色と、欠けた角＝地の色を焼き込んだ画像） */
+  --img-washi:url("../assets/texture/washi-kaki.webp"); /* ページの地の和紙（継ぎ目なく並ぶタイル。平均の色が --color-background-body） */
   --shadow-sticky:0 1px 1px rgba(120,80,50,.07), 0 9px 12px -8px rgba(120,80,50,.32);
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
@@ -172,6 +175,7 @@ html[data-theme="dark"]{
   --color-sticky-fold:#463C30;
   --color-sticky-done:#211D18;
   --img-fold:url("../assets/texture/fold-dark.webp");
+  --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨では、地の色のまま繊維がかすかに見える程度に暗く薄くしたもの */
   --shadow-sticky:0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75);
 }
 
@@ -182,6 +186,13 @@ body{
   font-family:var(--font-family-body);font-size:var(--font-size-xl);line-height:var(--line-height-body);
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
   -webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1;
+}
+/* ページの地の和紙。画面に固定した、いちばん後ろの層（内容と背景の図形の後ろ・操作は通す）。
+   画像は継ぎ目なく並ぶタイルで、平均の色が --color-background-body（読み込む前・読めないときはその色だけになる）。
+   刊頭（header）も同じ画像を同じ大きさで敷く。刊頭は常に画面の左上（top:0）にあるので、模様がこの層とぴったり重なる */
+html::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat
 }
 /* 背景の図形（ごく淡い。地より少しだけ濃い・明るい程度）。内容の後ろに固定し、操作は通す。
    水彩の円は右上と左下、点の並びは左の中ほど、✦ は右の下寄り。画面の端と余白で見える。
@@ -214,7 +225,7 @@ button{cursor:pointer}
 
 /* ---- 刊頭（ヘッダー） ---- */
 header{
-  position:sticky;top:0;z-index:var(--z-header);background:var(--color-background-body);
+  position:sticky;top:0;z-index:var(--z-header);background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat;
   padding-top:env(safe-area-inset-top);
   border-bottom:1.5px dotted var(--color-rule-dotted);
 }
