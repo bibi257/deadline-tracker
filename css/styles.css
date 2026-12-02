@@ -16,16 +16,16 @@
      背景の図形は body::before・body::after（ごく淡い水彩の円・点・✦ の画像を、マスクで淡い色に塗った固定の層。内容の後ろ・操作は通す）。
      固定の層は内容の後ろを流れるので、上に重なる面（カード・タブ）は透明にしない（透けて装飾が貫通して見える）
      角は 4px（予定カード＝付箋）・6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・設定の節・空の表示）
-     書体は、画面の文字は Zen Maru Gothic、自分が書いた言葉（予定の題名・メモ・入力中の値）は IBM Plex Sans JP。数字・日付・時刻は Zen Maru Gothic
+     書体は、画面の文字・数字・日付・時刻・自分が書いた言葉（予定の題名・メモ・入力中の値）のすべてを IBM Plex Sans JP にそろえる
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）
    ===================================================================== */
 :root{
-  /* 文字の形 */
-  --font-family-body:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
+  /* 文字の形（読めないときは端末の角ゴシック。丸ゴシックは使わない） */
+  --font-family-body:"IBM Plex Sans JP","Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;
   --font-family-num:var(--font-family-body);
-  /* 自分が書いた言葉だけ（予定の題名・メモ・入力中の値）。数字・日付・時刻には使わない */
-  --font-family-hand:"IBM Plex Sans JP","Zen Maru Gothic","Hiragino Maru Gothic ProN",system-ui,sans-serif;
-  --font-weight-hand:600; /* IBM Plex Sans JP の太字（題名）。大きさは変えない */
+  /* 自分が書いた言葉だけ（予定の題名・メモ・入力中の値）の目印。いまは本文と同じ書体だが、あとで書き分けられるよう別名で残す。数字・日付・時刻の部品には使わない */
+  --font-family-hand:var(--font-family-body);
+  --font-weight-hand:600; /* 題名の太さ。大きさは変えない */
   /* 文字の大きさ（11px 未満は使わない。場当たりの数値を書かず、ここから選ぶ） */
   --font-size-xs:11px; --font-size-s:12px; --font-size-m:13px; --font-size-l:14px; --font-size-xl:15px;
   --font-size-2xl:17px; --font-size-3xl:21px; --font-size-4xl:26px; --font-size-5xl:30px; --font-size-6xl:34px; --font-size-display:46px;
@@ -655,7 +655,7 @@ dialog.paper{position:fixed}
 .paper-form .field{border-bottom:1.5px dotted var(--color-rule-dotted);padding-bottom:var(--spacing-1);margin-bottom:var(--spacing-4)}
 .paper-form .field:focus-within{border-bottom-style:solid;border-bottom-color:var(--color-focus)}
 .paper-form .field input,.paper-form .field select,.paper-form .field textarea{border:0;border-radius:0;background:transparent;padding:var(--spacing-1) 0;width:100%}
-/* 自分が書いた言葉（入力中の値・メモ）は手書き風。日付と時刻は Zen Maru Gothic のまま */
+/* 自分が書いた言葉（入力中の値・メモ）。書体は本文と同じ（IBM Plex Sans JP） */
 .paper-form input[type=text],.paper-form textarea{font-family:var(--font-family-hand);font-weight:var(--font-weight-regular);line-height:1.6}
 /* 日時・区分の帯（角 10px の面。帯の中の項目は上と同じ点線） */
 .paper-strip{margin:0 calc(-1 * var(--spacing-2)) var(--spacing-4);padding:var(--spacing-3) var(--spacing-3) var(--spacing-2);border-radius:var(--radius-container)}
@@ -679,7 +679,7 @@ dialog.paper{position:fixed}
   background:var(--color-background-surface);color:var(--color-text-primary);font-size:var(--font-size-l);text-align:left;cursor:pointer
 }
 .msel-btn:disabled{color:var(--color-text-tertiary);cursor:default}
-/* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、手書き風にしない） */
+/* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、--font-family-hand を使わない） */
 .msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-body)}
 .msel-caret{flex:none;width:10px;height:6px;background:var(--color-text-tertiary);clip-path:polygon(0 0,100% 0,50% 100%)}
 .msel-btn[aria-expanded="true"] .msel-caret{transform:rotate(180deg)}

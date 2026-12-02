@@ -563,13 +563,34 @@ test('配色の比（用紙）: 2つのテーマで、本文の字は用紙・2�
   }
 });
 
-test('index.html: Google Fonts は Zen Maru Gothic と IBM Plex Sans JP を読み、Klee One を読まない（display=swap）', () => {
+test('index.html: Google Fonts は IBM Plex Sans JP だけを読み、Zen Maru Gothic・Klee One を読まない（display=swap）', () => {
   const html = read('index.html');
   const link = html.match(/<link href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]*)"/);
   assert.ok(link, 'Google Fonts の読み込みがある');
-  assert.match(link[1], /Zen\+Maru\+Gothic/);
   assert.match(link[1], /IBM\+Plex\+Sans\+JP/);
+  assert.equal(link[1].match(/family=/g).length, 1, '読み込む書体は1つだけ');
   assert.match(link[1], /display=swap/);
-  assert.doesNotMatch(html, /Klee/);
-  assert.doesNotMatch(CSS, /Klee/);
+  for (const re of [/Klee/, /Zen\+?\s?Maru/, /Maru Gothic/]) {
+    assert.doesNotMatch(html, re);
+    assert.doesNotMatch(CSS, re);
+  }
+});
+
+test('書体: 本文・数字・自分が書いた言葉は、どれも IBM Plex Sans JP（丸ゴシックに落ちない）', () => {
+  assert.match(head, /--font-family-body:"IBM Plex Sans JP",/);
+  assert.match(head, /--font-family-num:var\(--font-family-body\);/);
+  assert.match(head, /--font-family-hand:var\(--font-family-body\);/);
+});
+
+test('書体: CSS で使う太さは、どれも Google Fonts の IBM Plex Sans JP で読み込んでいる（合成の太字にしない）', () => {
+  const link = read('index.html').match(/IBM\+Plex\+Sans\+JP:wght@([\d;]+)/);
+  assert.ok(link, 'IBM Plex Sans JP の太さの指定がある');
+  const loaded = new Set(link[1].split(';'));
+  const vars = Object.fromEntries([...head.matchAll(/(--font-weight-[\w-]+):(\d+)/g)].map((m) => [m[1], m[2]]));
+  const used = new Set(['400', '700']); // 既定の本文と、見出し・b・strong の太字
+  for (const m of CSS.matchAll(/font-weight:\s*(\d+|var\((--font-weight-[\w-]+)\))/g)) {
+    used.add(m[2] ? vars[m[2]] : m[1]);
+  }
+  assert.ok(!used.has(undefined), '定義のない太さの変数を使っていない');
+  assert.deepEqual([...used].filter((w) => !loaded.has(w)).sort(), []);
 });
