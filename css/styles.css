@@ -282,7 +282,7 @@ header{
   position:relative;display:grid;grid-template-columns:var(--tile-w) 1fr;gap:0;
   --tile-w:64px;--tile-h:72px;
   background:var(--color-sticky);border:1px solid transparent;box-shadow:var(--shadow-sticky);
-  border-radius:var(--radius-sticky);padding:0;overflow:hidden;margin-bottom:var(--spacing-3);
+  border-radius:var(--radius-sticky);padding:0;margin-bottom:var(--spacing-3);
   /* 画像を2枚重ねる：上に紙の繊維（敷き詰め）、下に右下の折れ（左上の三角が折り返した裏、右下の三角は地の色で、角が欠けて見える）。
      枠は透明なので、枠の下まで描く（background-origin:border-box） */
   background-image:var(--img-sticky-grain),var(--img-fold);
@@ -292,9 +292,12 @@ header{
 /* わずかな傾き（貼った付箋のばらつき）。transform を使う動きと重ならないよう rotate で付ける */
 .card:not(.done):nth-child(3n+1){rotate:-.4deg}
 .card:not(.done):nth-child(3n+2){rotate:.3deg}
-/* 付箋の上の中央のテープ（用紙のテープと同じ色。形と和紙のむらは画像のマスク。カードの中に収め、題名より上に置く） */
+/* 付箋の上の中央のテープ（用紙のテープと同じ色。形と和紙のむらは画像のマスク）。
+   本物のテープのように、付箋の上端をまたいで背景に留める（top は負、top＋height は本文の上の余白より小さく、題名に掛けない）。
+   付箋の外へ出すので、.card は overflow:hidden を持たない。付箋の端まで届く子要素（今は日数の列 .card .left）は、
+   自分で付箋の角丸（--radius-sticky）に合わせる */
 .card::before{
-  content:"";position:absolute;top:1px;left:50%;width:54px;height:16px;z-index:1;
+  content:"";position:absolute;top:-7px;left:50%;width:54px;height:16px;z-index:1;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
   -webkit-mask:var(--img-tape) center/100% 100% no-repeat;mask:var(--img-tape) center/100% 100% no-repeat
 }
@@ -313,7 +316,7 @@ header{
 }
 .card.over .left{background:var(--color-status-overdue-bg);border-right-color:color-mix(in srgb,var(--color-danger) 30%,var(--color-border))}
 .card.stale:not(.done) .left{background-color:var(--color-status-overdue-bg);background-image:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--color-danger) 25%,transparent) 0 1px,transparent 1px 5px)}
-.card .left{background:var(--color-sticky-tile);border-right-color:color-mix(in srgb,var(--color-sticky-fold) 70%,var(--color-sticky-tile))}
+.card .left{border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);background:var(--color-sticky-tile);border-right-color:color-mix(in srgb,var(--color-sticky-fold) 70%,var(--color-sticky-tile))}
 .card.done .left{background:transparent;border-right-color:var(--color-border)}
 
 .card.over .left .n{color:var(--color-status-overdue-text)}
@@ -418,6 +421,9 @@ header{
 
 /* ---- カレンダー ---- */
 /* 見本の .cal：白い面の一枚に、月の見出し・曜日の線・罫線のない日のマス */
+/* 上の余白は、用紙の上端から外へ出るテープ（.paper-tape::before）の分。上へ出る量（-top に傾きの分を足す）以上にする。
+   今日の一手（.picks.has-rec の margin-top）と同じく余白のトークンで取る */
+.cal-layout{padding-top:var(--spacing-3)}
 .cal-main{background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);padding:14px var(--spacing-3) var(--spacing-3)}
 .cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding:0 var(--spacing-1)}
 .cal-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-medium)}
@@ -610,7 +616,8 @@ dialog::backdrop{background:var(--color-overlay)}
   dialog{margin:auto 0 0;width:100%;max-width:100%;max-height:92vh;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
 
-/* ---- メモ用紙（見本の .sheet）。飾り（テープ・パンチ穴・ストライプ・丸シール）は登録・編集ダイアログ（#dlg）だけ ----
+/* ---- メモ用紙（見本の .sheet）。飾りのすべて（テープ・パンチ穴・ストライプ・丸シール）を持つのは登録・編集ダイアログ（#dlg）だけ。
+   上のテープだけは、ほかの面（下の .paper-tape::before のコメント）にも付ける ----
    色と影は変数（テーマで変わる）。用紙の地は、パンチ穴・ストライプ・地の色の3つの層を1つの background にまとめる
    （層は部品ごとの変数で持つので、どの組み合わせでも同じ形で載る） */
 .paper{
@@ -621,9 +628,19 @@ dialog::backdrop{background:var(--color-overlay)}
    relative にすると、ページの先頭を基準に置かれ、下へスクロールしたあとに画面の外へ出る */
 .paper:not(dialog){position:relative}
 dialog.paper{position:fixed}
-/* 上の中央のテープ（用紙の内側に収める。外へ出す負の位置は使わない） */
+/* テープを用紙の外へ出すため、テープのあるダイアログ（登録・編集、WebClass の取り込み）は自分では切り取らず、
+   中身（.dlg-in）を縦に送る（モーダルの既定は overflow:auto で、外へ出したテープが切れる）。
+   高さの上限はダイアログ自身の max-height（ブラウザの既定・狭い画面の 92vh・.wc-dlg の値）のまま。
+   開いている間だけ縦の flex にして、中身をその上限の中に縮める（閉じた dialog は display:none のまま） */
+dialog.paper-tape{overflow:visible}
+dialog.paper-tape[open]{display:flex;flex-direction:column}
+dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+/* 上の中央のテープ。本物のテープのように、用紙の上端をまたいで背景（ダイアログは暗い幕）に留める（top は負）。
+   使う面：カレンダー（.cal-main）・今日の一手（.picks.has-rec）・登録・編集（#dlg）・WebClass の取り込み（.wc-dlg）。
+   用紙の中の部品（月送りのボタンなど）に掛けないよう、各面の上の余白は、テープの下端（top＋height に傾きの分を足す）より広くする。
+   上へ出る分（-top に傾きの分を足す）は、各面の上に、同じ量以上の空きを取る（.cal-layout・.picks.has-rec。ダイアログは暗い幕の上） */
 .paper-tape::before{
-  content:"";position:absolute;top:0;left:50%;width:88px;height:22px;
+  content:"";position:absolute;top:-10px;left:50%;width:88px;height:22px;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
   clip-path:polygon(2% 0,98% 0,100% 20%,98.5% 45%,100% 70%,98% 100%,2% 100%,0 78%,1.5% 50%,0 25%)
 }
@@ -737,7 +754,11 @@ dialog.paper{position:fixed}
 
 /* ---- 完了の演出（RPGのミッション達成風） ---- */
 .card.clearing .body,.card.clearing .left{opacity:.45;transition:opacity .25s}
-.card.folding{transition:height .3s ease,opacity .3s ease,margin .3s ease,padding .3s ease;height:0!important;opacity:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;overflow:hidden}
+/* 畳むときは、縮む高さからはみ出す中身を clip-path で切る（overflow:hidden だと、付箋の上端の外へ出たテープまで切れる）。
+   切る線は付箋の外に取り、テープと影は透明度と一緒に薄れさせる：
+   上 12px ≥ 付箋のテープのはみ出し（.card::before の -top 7px＋傾き 約1px）＋付箋の傾き（rotate）で角が上下にずれる分（数px）。
+   左右・下 16px ≥ 付箋の影（--shadow-sticky：下へ 9＋12−8＝13px、横へ 4px）＋付箋の傾きの分 */
+.card.folding{transition:height .3s ease,opacity .3s ease,margin .3s ease,padding .3s ease;height:0!important;opacity:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0;clip-path:inset(-12px -16px -16px -16px)}
 .quest{position:fixed;inset:0;z-index:var(--z-sheet);display:flex;align-items:center;justify-content:center;background:var(--color-fx-scrim);animation:q-fade var(--motion-duration-base) both;cursor:pointer}
 .quest.out{animation:q-fadeout .25s both}
 .quest-band{position:relative;width:100%;padding:18px var(--spacing-4) var(--spacing-4);text-align:center;color:var(--color-fx-text);background:var(--color-fx-band);
@@ -794,7 +815,7 @@ dialog.paper{position:fixed}
 @keyframes over-pulse{0%,100%{background-color:var(--color-status-overdue-bg)}50%{background-color:color-mix(in srgb,var(--color-danger) 18%,var(--color-status-overdue-bg))}}
 
 /* ---- カードを消す前の演出（延期・休み・削除） ---- */
-.card.leaving{position:relative;overflow:hidden;pointer-events:none}
+.card.leaving{position:relative;pointer-events:none}
 .card.ghost.postponing{animation:card-postpone .55s .15s ease-in both}
 .card.skipping .title{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-color:var(--color-text-tertiary)}
 .card.ghost.skipping{animation:card-fade .5s .15s ease-in both}
@@ -1159,8 +1180,9 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .pk-hint{font-size:var(--font-size-s);color:var(--color-text-tertiary)}
 .picks{margin:0;background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large);padding:var(--spacing-3) var(--spacing-4)}
 .picks.slim{border-style:dashed;background:transparent}
-/* 主役の欄：用紙の角（14px）と影。上の線は、テープ（.paper-tape::before）に置き換えた */
-.picks.has-rec{position:relative;border-color:transparent;border-radius:var(--radius-paper);box-shadow:var(--shadow-rec);padding:var(--spacing-6) 18px var(--spacing-4);overflow:hidden}
+/* 主役の欄：用紙の角（14px）と影。上の線は、テープ（.paper-tape::before）に置き換えた。
+   テープが上端の外へ出るので、切り取らず（overflow は既定のまま）、見出しとの間を、上へ出る量（-top に傾きの分を足す）以上に広げる */
+.picks.has-rec{position:relative;margin-top:var(--spacing-4);border-color:transparent;border-radius:var(--radius-paper);box-shadow:var(--shadow-rec);padding:var(--spacing-6) 18px var(--spacing-4)}
 .rec-label{display:flex;align-items:center;gap:6px;font-size:var(--font-size-m);font-weight:var(--font-weight-bold);color:var(--color-accent-ink)}
 .rec-why{margin-left:auto;font-size:var(--font-size-s);font-weight:var(--font-weight-medium);color:var(--color-text-secondary)}
 .rec-main{display:flex;gap:var(--spacing-4);align-items:flex-end;margin-top:10px}
