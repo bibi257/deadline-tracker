@@ -196,6 +196,13 @@ const compBlock = (selector) => {
   assert.ok(m, `${selector} のブロックがある`);
   return m[1];
 };
+// テープ（::before）を傾けたとき、端が上下にずれる量（px）＝ (テープの幅/2)·sin(角度)。
+// tapeWidth はテープの幅（px）、rules はテープの CSS ブロック（1つ以上）。角度はその中の rotate の絶対値の最大
+const tapeTiltShift = (tapeWidth, ...rules) => {
+  const degs = rules.flatMap((r) => [...r.matchAll(/rotate\((-?[\d.]+)deg\)/g)].map((m) => Math.abs(Number(m[1]))));
+  assert.ok(degs.length > 0, 'テープのブロックに rotate(…deg) がある（傾きのずれを計算できない）');
+  return (tapeWidth / 2) * Math.sin((Math.max(...degs) * Math.PI) / 180);
+};
 
 test('styles.css: 日数タイルは、カードの左端いっぱいの列（幅は変数）。枠・印紙風の装飾・--tile-ink を持たない', () => {
   const card = compBlock('.card');
@@ -366,6 +373,7 @@ test('飾りの配分: 用紙の飾り（テープ・隅のテープ・ストラ
     for (const i of at) assert.ok(i > dlgStart && i < dlgEnd, `${cls} は #dlg の中だけ`);
   }
   // js：用紙の飾り（paper-）を付けてよい場所。上のテープは、ここに書いた場所だけ（1画面に1枚まで）。それ以外の js では使わない
+  // （付箋 .card と設定の紙 .sec の画像のテープは、この部品とは別。CSS の ::before で持ち、枚数の制限の対象外）
   const PAPER_JS = { 'js/app-webclass.js': ['wc-dlg'], 'js/app-list.js': ['has-rec paper-tape'], 'js/app-calendar.js': ['cal-main', 'paper-deco'], 'js/app-sync.js': ['ov-dlg'] };
   for (const f of ['app-calc.js', 'webclass-import.js', 'app-store.js', 'app-ics.js', 'app-view.js', 'app-items.js', 'app-list.js', 'app-calendar.js', 'app-sync.js', 'app-settings.js', 'app-webclass.js', 'app-dialog.js', 'app-fx.js', 'app-select.js', 'app.js']) {
     const path = `js/${f}`;
@@ -415,10 +423,8 @@ test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ�
   const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const height = Number(/height:(\d+)px/.exec(tape)[1]);
   const width = Number(/width:(\d+)px/.exec(tape)[1]);
-  const deg = Math.abs(Number(/rotate\((-?[\d.]+)deg\)/.exec(tape)[1]));
   assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
-  // 傾きで、端が上下に (幅/2)·sin(角度) ずれる
-  const tilt = (width / 2) * Math.sin((deg * Math.PI) / 180);
+  const tilt = tapeTiltShift(width, tape);
   // 下側：カレンダーの上の余白に収まり、月送りのボタンに掛からない
   const bottom = top + height + tilt;
   const calPad = Number(/\.cal-main\{[^}]*padding:(\d+)px/.exec(components)[1]);
@@ -451,8 +457,7 @@ test('付箋のテープと影は、畳む演出でも切れない（切る線�
   const tape = compBlock('.card::before');
   const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const width = Number(/width:(\d+)px/.exec(tape)[1]);
-  const deg = Math.abs(Number(/rotate\((-?[\d.]+)deg\)/.exec(tape)[1]));
-  const tapeOut = -top + (width / 2) * Math.sin((deg * Math.PI) / 180);
+  const tapeOut = -top + tapeTiltShift(width, tape);
   assert.ok(ct >= tapeOut, `上の空き ${ct}px が付箋のテープのはみ出し ${tapeOut.toFixed(1)}px 以上`);
   // 下・左右：付箋の影（--shadow-sticky の2つ目：y オフセット＋ぼかし＋広がり）が届く範囲
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
@@ -493,6 +498,74 @@ test('付箋: 予定カードは角の小さい四角・枠なし・紙の繊維
     assert.doesNotMatch(d, /transform/);
     const deg = Math.abs(Number(/rotate:(-?[\d.]+)deg/.exec(d)[1]));
     assert.ok(deg > 0 && deg <= 1, `傾きは 1 度以内（${deg}）`);
+  }
+});
+
+test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の地に紙の繊維の画像・角の小さい四角・枠なし・低い影。画像のテープは上端をまたぐ。紙は傾けない', () => {
+  const sec = compBlock('.sec');
+  assert.match(sec, /background:var\(--color-paper\)/, '地は不透明（背景の装飾を透かさない）');
+  assert.match(sec, /background-image:var\(--img-sticky-grain\)/);
+  assert.match(sec, /border-radius:var\(--radius-sticky\)/);
+  assert.match(sec, /border:1px solid transparent/, '枠は透明（.bd-blue などの色の枠は残せる）');
+  assert.match(sec, /box-shadow:var\(--shadow-sheet\)/);
+  assert.match(sec, /position:relative/);
+  assert.doesNotMatch(sec, /rotate|transform/, '入力欄とボタンを傾けない');
+  const tape = compBlock('.sec::before');
+  assert.match(tape, /background:var\(--color-tape\)/);
+  assert.match(tape, /mask:var\(--img-tape\)/);
+  assert.match(tape, /pointer-events:none/);
+  // テープは紙の上端をまたぐ。下端（傾きの分を含む）は見出しより上の余白の中、上へ出る分（同じく傾きの分を含む）は前の部品との空きより小さい
+  const px = (re, src, what) => {
+    const m = re.exec(src);
+    assert.ok(m, `${what} は px の数で書く（この検査は数で比べる）`);
+    return Number(m[1]);
+  };
+  const top = px(/top:(-?\d+)px/, tape, '.sec::before の top');
+  const height = px(/height:(\d+)px/, tape, '.sec::before の height');
+  const width = px(/width:(\d+)px/, tape, '.sec::before の width');
+  const pad = px(/padding:(\d+)px/, sec, '.sec の padding（先頭の値＝上）');
+  assert.ok(top < 0 && top + height > 0, 'テープが紙の上端をまたぐ（付箋・用紙のテープと同じ貼り方）');
+  // テープの角度は兄弟の並びの偶奇で2通りなので、偶数番目のブロックも渡し、大きい方の角度で見る
+  const tilt = tapeTiltShift(width, tape, compBlock('.sec:nth-child(even)::before'));
+  const bottom = top + height + tilt;
+  assert.ok(bottom <= pad, `テープの下端 ${bottom.toFixed(1)}px が上の余白 ${pad}px の中に収まる`);
+  // 上へ出る分は、節の上の空きのいちばん狭いところ（.set-group + .sec。ほかの節と書き出しの案内は .sec の margin）より小さく、前の部品に掛けない
+  const over = -top + tilt;
+  const gap = Math.min(
+    px(/margin-top:(\d+)px/, compBlock('.set-group + .sec'), '.set-group + .sec の margin-top'),
+    px(/margin:(\d+)px/, sec, '.sec の margin（先頭の値＝上）'),
+  );
+  assert.ok(over < gap, `テープの上へ出る分 ${over.toFixed(1)}px が節の上の空き ${gap}px より小さい`);
+  assert.doesNotMatch(sec, /overflow:hidden/, '外へ出たテープを切り取らない');
+  // 用紙の地の上の文字（見出し・説明・欄の名前・赤の判子）は、2つのテーマで WCAG AA。
+  // 紙の繊維は文字の後ろに入るので、無地の地に加えて、暗い繊維・明るい繊維をそれぞれ透明度の上限で重ねた地でも見る。
+  // 繊維の色と透明度の上限は、画像を作る2つのスクリプト（import-textures.py・make-textures.py）から読み、2つが同じ値であることも確かめる
+  const grainSpec = (path) => {
+    const src = read(path);
+    const num = (name) => { const m = new RegExp(`^${name} = ([\\d.]+)$`, 'm').exec(src); assert.ok(m, `${path} に ${name} = 数 がある`); return Number(m[1]); };
+    // 繊維の色（rgba[dark, :3] が暗い繊維、rgba[~dark, :3] が明るい繊維）を #RRGGBB で返す
+    const fiberHex = (light) => {
+      const all = [...src.matchAll(/rgba\[(~?)dark, :3\] = \((\d+), (\d+), (\d+)\)/g)];
+      const m = all.find((x) => x[1] === (light ? '~' : ''));
+      assert.ok(m, `${path} に ${light ? '明るい' : '暗い'}繊維の色がある`);
+      return '#' + m.slice(2, 5).map((c) => Number(c).toString(16).padStart(2, '0')).join('');
+    };
+    return { dark: num('GRAIN_DARK'), light: num('GRAIN_LIGHT'), darkHex: fiberHex(false), lightHex: fiberHex(true) };
+  };
+  const grain = grainSpec('scripts/import-textures.py');
+  assert.deepEqual(grainSpec('scripts/make-textures.py'), grain, '2つのスクリプトの繊維の色と濃さの上限が同じ');
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const paper = v['--color-paper'];
+    const grounds = {
+      無地: paper,
+      暗い繊維: mixSrgb(grain.darkHex, paper, grain.dark), // 暗い繊維の色を透明度 GRAIN_DARK で地に重ねた色
+      明るい繊維: mixSrgb(grain.lightHex, paper, grain.light),
+    };
+    for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
+      for (const [name, bg] of Object.entries(grounds)) {
+        assert.ok(ratio(v[fg], bg) >= 4.5, `${t}: ${fg} on --color-paper（${name} ${bg}） = ${ratio(v[fg], bg).toFixed(2)}`);
+      }
+    }
   }
 });
 

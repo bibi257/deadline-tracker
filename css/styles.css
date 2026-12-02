@@ -8,14 +8,16 @@
    ・1色1役割：オレンジの面は主ボタンだけ、薄いオレンジの面＋濃いオレンジの文字は選択と今日、
      赤は超過と、同期・通知の失敗、手帳風の朱印、登録画面の丸シール（淡い朱）、取り返しのつかない操作だけ（注意の印は太字の文字で示す）。
      装飾は線・四芒星・点と、用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）。用紙の飾りは決めた面だけに付け、カードには付けない（予定カードは付箋：淡い地・紙の繊維・角の小さい四角・枠なし・下の浮いた影・上のテープ・右下の折れ・わずかな傾きを .card と .card::before で持つ。完了は不透明の色あせた地と破線）。
+     設定の紙（.sec。設定の各節と、一覧に差し込む .ics の書き出しの案内）も付箋と同じ紙の繊維と画像のテープを .sec と .sec::before で持つ。
+     この画像のテープは用紙の飾り（.paper-tape。1画面に1枚まで）とは別の部品で、付箋と同じく枚数の制限の対象外。
      画像の素材（付箋の紙の繊維・テープ・右下の折れ・背景の水彩の円・点・✦）は assets/texture/ の WebP。場所は先頭の --img-* の変数だけに書く。
      色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる（どのテーマでも同じ画像で済む）。
      作り方・出典・ライセンスは docs/ASSETS.md。紙の繊維の濃さは文字の配色比に効くので、上げるときはそこの計算をやり直す
-     影は今日の一手・ダイアログ・プルダウンの一覧・予定カード（付箋）だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
+     影は今日の一手・ダイアログ・プルダウンの一覧・予定カード（付箋）・設定の紙（.sec）だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
      ページの地は和紙の画像（html::before の固定の層と刊頭。継ぎ目なく並ぶタイルで、平均の色が地の色）。
      背景の図形は body::before・body::after（ごく淡い水彩の円・点・✦ の画像を、マスクで淡い色に塗った固定の層。内容の後ろ・操作は通す）。
      固定の層は内容の後ろを流れるので、上に重なる面（カード・タブ）は透明にしない（透けて装飾が貫通して見える）
-     角は 4px（予定カード＝付箋）・6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・設定の節・空の表示）
+     角は 4px（予定カード＝付箋・設定の紙）・6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・今日の一手・カレンダー・空の表示）
      書体は、画面の文字・数字・日付・時刻・自分が書いた言葉（予定の題名・メモ・入力中の値）のすべてを IBM Plex Sans JP にそろえる
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）
    ===================================================================== */
@@ -40,13 +42,13 @@
   --z-header:20; --z-sheet:50; --z-toast:70;
   --target-min:44px; --layout-list-max:680px;
   --radius-large:12px; /* 見本の --r-l（登録・設定の枠・今日の一手・通知の帯） */
-  --radius-paper:14px; /* 用紙（ダイアログ・今日の一手・カレンダー・設定の節・空の表示） */
+  --radius-paper:14px; /* 用紙（ダイアログ・今日の一手・カレンダー・空の表示） */
   --radius-popover:12px; /* 自作プルダウンの一覧 */
-  --radius-sticky:4px; /* 予定カード（付箋）。本物の付箋に近い、ほぼ四角の角 */
+  --radius-sticky:4px; /* 予定カード（付箋）と設定の紙（.sec）。本物の紙に近い、ほぼ四角の角 */
   --sticky-fold:24px; /* 付箋の右下の折れの大きさ */
   /* 画像の素材（assets/texture/。作り方・出典は docs/ASSETS.md）。テーマで変わらないもの。パスは styles.css から見た位置 */
-  --img-sticky-grain:url("../assets/texture/paper-grain.webp"); /* 紙の繊維：薄い透明度の模様。付箋の地の色に重ねる */
-  --sticky-grain-size:128px; /* 256px の画像を半分で敷く（高精細の画面でつぶれない） */
+  --img-sticky-grain:url("../assets/texture/paper-grain.webp"); /* 紙の繊維：薄い透明度の模様。付箋（.card）と設定の紙（.sec）の地の色に重ねる */
+  --sticky-grain-size:128px; /* 256px の画像を半分で敷く（高精細の画面でつぶれない）。付箋と設定の紙で共通 */
   --img-tape:url("../assets/texture/tape-mask.webp"); /* マスキングテープの形と透け具合（マスク。色は --color-tape） */
   --img-deco-blob-a:url("../assets/texture/deco-blob-a.webp"); /* 背景の水彩の円（大・右上）。マスク */
   --img-deco-blob-b:url("../assets/texture/deco-blob-b.webp"); /* 背景の水彩の円（小・左下）。マスク */
@@ -121,6 +123,7 @@
   --img-fold:url("../assets/texture/fold-kaki.webp"); /* 右下の折れ（裏の色と、欠けた角＝地の色を焼き込んだ画像） */
   --img-washi:url("../assets/texture/washi-kaki.webp"); /* ページの地の和紙（継ぎ目なく並ぶタイル。平均の色が --color-background-body） */
   --shadow-sticky:0 1px 1px rgba(120,80,50,.07), 0 9px 12px -8px rgba(120,80,50,.32);
+  --shadow-sheet:0 1px 2px rgba(120,80,50,.06), 0 7px 14px -9px rgba(120,80,50,.24); /* 設定の紙（.sec）：付箋より低く、机に置いた紙ほど */
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
 html[data-theme="dark"]{
@@ -177,6 +180,7 @@ html[data-theme="dark"]{
   --img-fold:url("../assets/texture/fold-dark.webp");
   --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨では、地の色のまま繊維がかすかに見える程度に暗く薄くしたもの */
   --shadow-sticky:0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75);
+  --shadow-sheet:0 0 0 1px rgba(255,255,255,.05), 0 7px 14px -9px rgba(0,0,0,.7);
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -552,7 +556,24 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .fab:active{transform:translateX(-50%) translateY(1px)}
 
 /* ---- 設定 ---- */
-.sec{background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-paper);box-shadow:none;padding:14px;margin:14px 0}
+/* 設定の紙（.sec）：設定の各節と、一覧の先頭に差し込む .ics の書き出しの案内（js/app.js の .sec.bd-blue）。
+   登録画面のメモ用紙（.paper）とは別の部品。用紙の地の色（--color-paper）に紙の繊維の画像、角の小さい四角、枠なし（色の枠は .bd-blue などが付ける）、
+   低い影、上の中央に画像のテープ（付箋と同じ素材。冒頭の方針のとおり、用紙の飾りの枚数の制限の対象外）。
+   テープは付箋・用紙と同じく紙の上端をまたいで背景に留める（top は負）。下端は見出しより上に収める。
+   上へ出る分は、紙の上の余白（.set-group + .sec の margin-top と .sec の margin）より小さくする。比べ方は test/unit/theme.test.js。
+   z-index:1 は、紙の中で後から描かれる位置指定のある要素（プルダウン .msel・チェックの行 .chk-row など）の上にテープを描くため（付箋の .card::before と同じ）。
+   入力欄・ボタンは傾けないので、紙は傾けない。テープの角度は兄弟の並びの偶奇で2通り（見出しなども数えるので、節ごとの厳密な交互ではない） */
+.sec{
+  position:relative;background:var(--color-paper);border:1px solid transparent;border-radius:var(--radius-sticky);box-shadow:var(--shadow-sheet);
+  background-image:var(--img-sticky-grain);background-size:var(--sticky-grain-size) var(--sticky-grain-size);background-origin:border-box;
+  padding:18px 14px 14px;margin:18px 0
+}
+.sec::before{
+  content:"";position:absolute;top:-8px;left:50%;width:64px;height:18px;z-index:1;
+  transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
+  -webkit-mask:var(--img-tape) center/100% 100% no-repeat;mask:var(--img-tape) center/100% 100% no-repeat
+}
+.sec:nth-child(even)::before{transform:translateX(-46%) rotate(1.5deg)}
 .sec h3{margin:0 0 var(--spacing-1);font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-xl);letter-spacing:.04em}
 :where(.sec) p{margin:0 0 10px;font-size:var(--font-size-m);color:var(--color-text-secondary)}
 /* 設定画面：先頭の目次と、グループの見出し（節の h3 より一段大きい） */
@@ -562,7 +583,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .set-group{display:flex;align-items:center;gap:var(--spacing-2);margin:26px 0 0;padding:0 0 var(--spacing-1);font-family:var(--font-family-body);font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);letter-spacing:0}
 .set-group::before{content:"✦";color:var(--color-deco);font-size:var(--font-size-m)}
 .set-group::after{content:"";flex:1;height:0;border-top:1.5px dotted var(--color-rule-dotted)}
-.set-group + .sec{margin-top:10px}
+.set-group + .sec{margin-top:12px}
 .sync-warn{display:flex;align-items:center;flex-wrap:wrap;gap:6px var(--spacing-2)}
 .sync-warn .badge{border-color:var(--color-danger);color:var(--color-danger)}
 .row{display:flex;gap:var(--spacing-2);flex-wrap:wrap;align-items:center}

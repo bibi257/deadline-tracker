@@ -30,7 +30,8 @@ def norm(a):
     return a / (np.abs(a).max() + 1e-9)
 
 
-# 繊維の最大の濃さ（透明度）。文字の読みやすさに効くので、上げるときは README の素材の節の計算をやり直す
+# 繊維の最大の濃さ（透明度）。文字の読みやすさに効くので、上げるときは docs/ASSETS.md の計算をやり直す
+# test/unit/theme.test.js が GRAIN_DARK = 数・rgba[dark, :3] = (r, g, b) の書き方のまま読むので、書き方を変えるときはテストも直す（繊維の色の行も同じ）
 GRAIN_DARK = 0.07
 GRAIN_LIGHT = 0.035
 
@@ -60,7 +61,7 @@ fib = norm(blur_wrap(fib, 0.5))
 v = norm(fine * 0.3 + cloud * 0.12 + fib * 0.7)
 rgba = np.zeros((S, S, 4), np.float32)
 dark = v < 0
-rgba[dark, :3] = (96, 72, 48)       # 暗い繊維（明るい地で見える）
+rgba[dark, :3] = (96, 72, 48)       # 暗い繊維（明るい地で見える）。この2行は test/unit/theme.test.js が読む
 rgba[~dark, :3] = (255, 248, 236)   # 明るい繊維（暗い地で見える）
 rgba[..., 3] = np.where(dark, -v * GRAIN_DARK, v * GRAIN_LIGHT) * 255
 save(np.clip(rgba, 0, 255), 'paper-grain.webp', 'RGBA', lossless=True)
