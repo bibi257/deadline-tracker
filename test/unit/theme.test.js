@@ -88,9 +88,10 @@ test('styles.css: 部品の CSS に、色コードと px の文字サイズを�
 
 test('styles.css: 残り日数タイルは、カードの左端いっぱいの列で、単位を折らず、3桁の数字を欄に収める', () => {
   assert.match(components, /\.left \.u\{[^}]*white-space:\s*nowrap/);
-  assert.match(components, /\.left \.n\.long\{font-size:var\(--font-size-3xl\)\}/);
+  // 数字は 15px（--font-size-xl）の1段。3桁でも欄に収まるよう、画面の幅で大きさを変えない（一覧の文字は 15px と 13px の2段）
+  assert.match(compBlock('.left .n'), /font-size:var\(--font-size-xl\)/);
   const mobile = [...components.matchAll(/@media \(max-width:420px\)\{[^]*?\n\}/g)].map((m) => m[0]).join('\n');
-  assert.match(mobile, /\.left \.n\.long\{font-size:var\(--font-size-2xl\)\}/);
+  assert.doesNotMatch(mobile, /\.left \.n/);
   assert.doesNotMatch(components, /ENEMY/);
   assert.doesNotMatch(components, /⚠/);
 });
@@ -105,11 +106,9 @@ test('styles.css: カード・週・日表示・注記に太い左線を戻さ�
     assert.ok(match, `${selector} の定義がある`);
     assert.doesNotMatch(match[1], /border-left(?:-[a-z]+)?\s*:/, `${selector} に左線がない`);
   }
-  const pulse = /@keyframes over-pulse\{(?:[^{}]*\{[^{}]*\})+\}/.exec(components);
-  assert.ok(pulse);
-  assert.doesNotMatch(pulse[0], /border-left-color/);
-  assert.match(components, /\.no-motion[^{}]*\.card\.over:not\(\.done\) \.left/);
-  assert.match(components, /@media \(prefers-reduced-motion:reduce\)\{[^}]*\.card\.over:not\(\.done\) \.left/);
+  // 超過の脈動は外した（超過は赤い文字だけ）。脈動の規則も、その止め方も残さない
+  assert.doesNotMatch(components, /over-pulse/);
+  assert.doesNotMatch(components, /\.card\.over:not\(\.done\) \.left/);
 });
 
 test('styles.css: 2つのテーマのブロックが、同じ名前の色・影の変数をすべて定義している', () => {
@@ -210,13 +209,14 @@ test('styles.css: 日数タイルは、カードの左端いっぱいの列（�
   assert.match(card, /--tile-w:64px/);
   assert.match(card, /padding:0/);
   // 予定カードは付箋：付箋の地に、予定につけた色（--card-col）を薄く混ぜた地と、柔らかい影（--shadow-sticky）。今日の一手の影（--shadow-rec）は使わない
-  assert.match(card, /background:color-mix\(in srgb,var\(--card-col,var\(--color-sticky\)\) 18%,var\(--color-sticky\)\)/);
+  assert.match(card, /background:color-mix\(in srgb,var\(--card-col,var\(--color-sticky\)\) var\(--sticky-tint\),var\(--color-paper\)\)/);
   assert.match(card, /box-shadow:var\(--shadow-sticky\)/);
   const tile = compBlock('.left');
   assert.match(tile, /width:var\(--tile-w\)/);
   assert.match(tile, /align-self:stretch/);
-  assert.match(tile, /background:var\(--color-background-muted\)/);
-  assert.match(tile, /border-right:1px solid var\(--color-border\)/);
+  // 日数の列は地を持たない。境目は予定の色の点線1本（35%）
+  assert.match(tile, /background:none/);
+  assert.match(tile, /border-right:1px dotted color-mix\(in srgb,var\(--card-col,var\(--color-sticky\)\) 35%,transparent\)/);
   assert.doesNotMatch(tile, /outline|inset/);
   assert.doesNotMatch(components, /--tile-w:(?:60|70)px|--tile-ink/);
   assert.doesNotMatch(card + tile, /outline:1px dashed/);
@@ -224,8 +224,12 @@ test('styles.css: 日数タイルは、カードの左端いっぱいの列（�
 });
 
 test('styles.css: 日数タイルの色は超過だけ。今日・3日以内・7日以内・定期は地と数字を変えない', () => {
-  assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
+  // 超過は地を持たない（付箋の地のまま）。赤は日数・「超過」・日時の文字だけ
+  assert.doesNotMatch(components, /\.card\.over \.left\{[^}]*background/);
   assert.match(components, /\.card\.over \.left \.n\{[^}]*color:var\(--color-status-overdue-text\)/);
+  assert.match(components, /\.card\.over \.meta-when \.num\{[^}]*color:var\(--color-status-overdue-text\)/);
+  assert.match(components, /\.card\.over \.left \.u\{[^}]*color:var\(--color-status-overdue-text\)/, '「超過」の語も赤');
+  assert.match(compBlock('.card.over'), /background:var\(--color-sticky\)/, '超過の地は色を混ぜず元の付箋色のまま');
   assert.doesNotMatch(components, /\.card\.today \.left[^{]*\{[^}]*overdue/);
   assert.doesNotMatch(components, /\.card\.soon \.left[^{]*\{/);
   assert.doesNotMatch(components, /\.card\.near \.left[^{]*\{/);
@@ -252,11 +256,11 @@ test('styles.css: 主ボタンの面（--color-accent）は、主ボタン・登
   for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do)(?![\w-])/, sel);
 });
 
-test('styles.css: スマホ幅（720px 以下）のタブの選択は、薄いオレンジの面と濃いオレンジの文字', () => {
+test('styles.css: スマホ幅（720px 以下）のタブの選択は面を持たず、濃いオレンジの文字と太さだけ（選びは色で示す）', () => {
   const mobile = [...components.matchAll(/@media \(max-width:720px\)\{[^]*?\n\}/g)].map((m) => m[0]).join('\n');
   const sel = /\.tab\[aria-selected="true"\]\{([^}]*)\}/.exec(mobile);
   assert.ok(sel, '720px 以下に選んだタブの規則がある');
-  assert.match(sel[1], /background:var\(--color-accent-soft\)/);
+  assert.doesNotMatch(sel[1], /background/);
   assert.match(sel[1], /color:var\(--color-accent-ink\)/);
 });
 
@@ -384,7 +388,7 @@ test('飾りの配分: 用紙の飾り（テープ・隅のテープ・ストラ
     for (const place of PAPER_JS[path]) assert.ok(src.includes(place), `${path} は ${place} に付ける`);
   }
   // 規則：カード（.card）には用紙の飾りを付けない
-  assert.doesNotMatch(compBlock('.card'), /paper/);
+  assert.doesNotMatch(compBlock('.card'), /paper-|\.paper/, '用紙の飾りのクラス（paper-・.paper）を持たない（地の色の --color-paper は使ってよい）');
 });
 
 test('影: --shadow-paper は dialog の規則だけ（用紙の影）', () => {
@@ -402,19 +406,9 @@ test('影: --shadow-sticky は予定カード（.card）だけ。完了済みの
   assert.match(compBlock('.card.done'), /box-shadow:none/);
 });
 
-test('付箋: 予定カードのテープは用紙の飾りの部品ではなく、テープの色（--color-tape）を .card::before で持つ', () => {
-  const tape = compBlock('.card::before');
-  assert.match(tape, /background:var\(--color-tape\)/);
-  assert.match(tape, /position:absolute/);
-  assert.match(tape, /pointer-events:none/);
-  assert.doesNotMatch(tape, /paper/);
-  // テープは付箋の上端をまたぐ（上の一部が付箋の外、残りが付箋の上）。下端は題名より上に収まる
-  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
-  const height = Number(/height:(\d+)px/.exec(tape)[1]);
-  const pad = Number(/\.card \.body\{padding:(\d+)px/.exec(components)[1]);
-  assert.ok(top < 0 && top + height > 0, 'テープが付箋の上端をまたぐ');
-  assert.ok(top + height <= pad, 'テープの下端が本文の上の余白の中に収まる');
-  // 付箋の外へ出したテープが切れないよう、.card は切り取らない
+test('付箋: 予定カードはテープを持たない（.card::before なし）。付箋の外へ出る部品もない', () => {
+  assert.doesNotMatch(components, /\.card::before/);
+  assert.doesNotMatch(components, /\.card\.done::before/);
   assert.doesNotMatch(compBlock('.card'), /overflow:hidden/);
 });
 
@@ -425,18 +419,19 @@ test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ�
   const width = Number(/width:(\d+)px/.exec(tape)[1]);
   assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
   const tilt = tapeTiltShift(width, tape);
-  // 下側：カレンダーの上の余白に収まり、月送りのボタンに掛からない
+  // 下側：今日の一手の上の余白（padding-top＝--spacing-6 の 24px）に収まり、欄の中の部品に掛からない
   const bottom = top + height + tilt;
-  const calPad = Number(/\.cal-main\{[^}]*padding:(\d+)px/.exec(components)[1]);
-  assert.ok(bottom < calPad, `テープの下端 ${bottom.toFixed(1)}px がカレンダーの上の余白 ${calPad}px より上`);
-  // 上側：用紙の外へ出る分だけ、上に空きがある（カレンダー・今日の一手）
+  assert.match(compBlock('.picks.has-rec'), /padding:var\(--spacing-6\)/);
+  assert.ok(bottom < 24, `テープの下端 ${bottom.toFixed(1)}px が今日の一手の上の余白（24px）より上`);
+  // テープは一覧の今日の一手だけ。カレンダーには付けない（js/app-calendar.js）
+  assert.doesNotMatch(read('js/app-calendar.js'), /paper-tape/);
+  // 上側：用紙の外へ出る分だけ、上に空きがある（今日の一手）
   const out = -top + tilt;
   // 余白のトークン（rem）を px にして比べる
   const spacePx = (rule, prop) => {
     const name = new RegExp(`${prop}:var\\((--spacing-\\d)\\)`).exec(rule)[1];
     return parseFloat(declared(block(':root'))[name]) * 16;
   };
-  assert.ok(spacePx(compBlock('.cal-layout'), 'padding-top') >= out, 'カレンダーの上に、テープが出る分の空きがある');
   assert.ok(spacePx(compBlock('.picks.has-rec'), 'margin-top') >= out, '今日の一手の上に、テープが出る分の空きがある');
   assert.doesNotMatch(compBlock('.picks.has-rec'), /overflow:hidden/);
   // モーダルの既定（overflow:auto）だとテープが切れるので、テープのあるダイアログは中身を縦に送る。
@@ -449,16 +444,12 @@ test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ�
   assert.doesNotMatch(inner, /max-height/);
 });
 
-test('付箋のテープと影は、畳む演出でも切れない（切る線は付箋の外）', () => {
+test('付箋の影は、畳む演出でも切れない（切る線は付箋の外）', () => {
   const fold = compBlock('.card.folding');
   assert.doesNotMatch(fold, /overflow:hidden/);
   const [ct, cr, cb, cl] = /clip-path:inset\((-\d+)px (-\d+)px (-\d+)px (-\d+)px\)/.exec(fold).slice(1).map((v) => -Number(v));
-  // 上：付箋のテープが上端から出る量（-top＋傾きの分）
-  const tape = compBlock('.card::before');
-  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
-  const width = Number(/width:(\d+)px/.exec(tape)[1]);
-  const tapeOut = -top + tapeTiltShift(width, tape);
-  assert.ok(ct >= tapeOut, `上の空き ${ct}px が付箋のテープのはみ出し ${tapeOut.toFixed(1)}px 以上`);
+  // 上：付箋は上へ出るもの（テープ・傾き）を持たない。影は上へほとんど出ないので、空きが負でなければよい
+  assert.ok(ct >= 0, `上の空き ${ct}px が 0 以上（付箋は上へ出ない）`);
   // 下・左右：付箋の影（--shadow-sticky の2つ目：y オフセット＋ぼかし＋広がり）が届く範囲
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
     const [, y, blur, spread] = /0 (\d+)px (\d+)px (-?\d+)px rgba\([^)]*\)\s*$/.exec(v['--shadow-sticky']).map(Number);
@@ -468,37 +459,64 @@ test('付箋のテープと影は、畳む演出でも切れない（切る線�
   assert.doesNotMatch(compBlock('.card.leaving'), /overflow:hidden/);
 });
 
-test('付箋: 地と予定カードの文字は、2つのテーマで WCAG AA を満たす（本文・副次の文字・単位）', () => {
+/* 付箋の文字は、実際の地（予定の色を --sticky-tint の割合で用紙に混ぜた色）の上で見る。CAT_PALETTE の全色について */
+const CAT_PALETTE = JSON.parse(/var CAT_PALETTE=(\[[^\]]*\])/.exec(read('js/app-view.js'))[1]);
+const pctIn = (re, what) => { const m = re.exec(components); assert.ok(m, what); return Number(m[1]) / 100; };
+const CAT_SHARE = pctIn(/\.meta-attr \.cat\{color:color-mix\(in srgb,var\(--card-col,var\(--color-text-primary\)\) (\d+)%/, 'カテゴリ名の混ぜ率');
+const BTN_SHARE = pctIn(/\.card \.done-btn\{[^}]*border:1\.5px solid color-mix\(in srgb,var\(--card-col,var\(--color-sticky\)\) (\d+)%/, '完了の丸の枠の混ぜ率');
+
+test('付箋: 実際の地の上で、題名・日時・単位・超過・カテゴリ名は WCAG AA（4.5 以上）、完了の丸の枠は 3 以上（CAT_PALETTE の全色・2つのテーマ）', () => {
+  assert.ok(CAT_PALETTE.length >= 30, 'CAT_PALETTE を app-view.js から読めている');
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary']) {
-      assert.ok(ratio(v[fg], v['--color-sticky']) >= 4.5, `${t}: ${fg} on --color-sticky = ${ratio(v[fg], v['--color-sticky']).toFixed(2)}`);
+    const tint = Number(v['--sticky-tint'].replace('%', '')) / 100;
+    for (const c of CAT_PALETTE) {
+      const bg = mixSrgb(c, v['--color-paper'], tint);
+      const check = (fg, min, what) => assert.ok(ratio(fg, bg) >= min, `${t} ${c}: ${what} = ${ratio(fg, bg).toFixed(2)}（${min} 以上）`);
+      check(v['--color-text-primary'], 4.5, '題名・本文');
+      check(v['--color-text-secondary'], 4.5, '日時・メモ・単位');
+      check(mixSrgb(c, v['--color-text-primary'], CAT_SHARE), 4.5, 'カテゴリ名');
+      check(mixSrgb(c, v['--color-text-primary'], BTN_SHARE), 3, '完了の丸の枠');
+    }
+    // 超過の地は混ぜず元の付箋色のままなので、赤い文字はその上で見る
+    assert.ok(ratio(v['--color-status-overdue-text'], v['--color-sticky']) >= 4.5, `${t}: 超過 on --color-sticky = ${ratio(v['--color-status-overdue-text'], v['--color-sticky']).toFixed(2)}（4.5 以上）`);
+  }
+});
+
+test('付箋: 補足と判子の文字は secondary（tertiary は付箋の地の上で割れるため使わない）', () => {
+  assert.match(components, /\.meta-attr\{[^}]*color:var\(--color-text-secondary\)/);
+  assert.match(components, /\.card \.badge i\{color:var\(--color-text-secondary\)\}/);
+  assert.match(components, /\.badge\.ok\{[^}]*color:var\(--color-text-secondary\)/);
+});
+
+test('付箋: 完了の地の上の文字は、2つのテーマで WCAG AA を満たす', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
+      assert.ok(ratio(v[fg], v['--color-sticky-done']) >= 4.5, `${t}: ${fg} on --color-sticky-done = ${ratio(v[fg], v['--color-sticky-done']).toFixed(2)}`);
     }
   }
 });
 
-test('付箋: 地・日数の列・完了の地の上の文字は、2つのテーマで WCAG AA を満たす', () => {
-  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    for (const bg of ['--color-sticky-tile', '--color-sticky-done']) {
-      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
-        assert.ok(ratio(v[fg], v[bg]) >= 4.5, `${t}: ${fg} on ${bg} = ${ratio(v[fg], v[bg]).toFixed(2)}`);
-      }
-    }
-  }
+test('刊頭: 左の列（題字と1行の日付）は、右の歯車2つ分（96px）を空けて、歯車の下に潜らない', () => {
+  assert.match(components, /\.head-in>div:first-child\{padding-right:96px\}/);
 });
 
-test('付箋: 予定カードは角の小さい四角・枠なし・紙の繊維と右下の折れの画像・わずかな傾き（rotate。transform の動きと重ねない）', () => {
+test('付箋: 予定カードは角の小さい四角・枠なし・地色だけ。紙の繊維・折れの画像・傾き（rotate）は持たない', () => {
   const card = compBlock('.card');
   assert.match(card, /border-radius:var\(--radius-sticky\)/);
   assert.match(card, /border:1px solid transparent/);
-  assert.match(card, /background-image:var\(--img-sticky-grain\),var\(--img-fold\)/);
-  assert.match(card, /background-origin:border-box/);
-  const tilts = [...components.matchAll(/\.card:not\(\.done\):nth-child\([^)]*\)\{([^}]*)\}/g)].map((m) => m[1]);
-  assert.ok(tilts.length >= 2, '傾きが2通り以上ある');
-  for (const d of tilts) {
-    assert.doesNotMatch(d, /transform/);
-    const deg = Math.abs(Number(/rotate:(-?[\d.]+)deg/.exec(d)[1]));
-    assert.ok(deg > 0 && deg <= 1, `傾きは 1 度以内（${deg}）`);
-  }
+  assert.doesNotMatch(card, /background-image/);
+  assert.doesNotMatch(card, /rotate/);
+  assert.doesNotMatch(components, /\.card:not\(\.done\):nth-child/);
+  assert.doesNotMatch(head, /--img-fold/);
+});
+
+test('付箋: 完了の丸ボタンは押せる大きさ（44px）で、予定の色の細い丸に ✓ を置く（完了の付箋には付けない）', () => {
+  const btn = compBlock('.card .done-btn');
+  assert.match(btn, /width:var\(--target-min\)/);
+  assert.match(btn, /height:var\(--target-min\)/);
+  assert.match(btn, /border-radius:var\(--radius-full\)/);
+  assert.match(btn, /--card-col/);
+  assert.match(components, /\.card\{[^}]*grid-template-columns:var\(--tile-w\) 1fr auto/);
 });
 
 test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の地に紙の繊維の画像・角の小さい四角・枠なし・低い影。画像のテープは上端をまたぐ。紙は傾けない', () => {
@@ -570,7 +588,7 @@ test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の�
 });
 
 test('背景の装飾が貫通しない: 予定カード（完了を含む）と日数の列は透明にしない', () => {
-  // body::before・::after の装飾は内容の後ろの固定の層。カードが透明だと、スクロールしたときにカードの上に透けて見える
+  // ページの地（html::before の和紙）は内容の後ろの固定の層。カードが透明だと、スクロールしたときにカードの上に透けて見える
   const done = compBlock('.card.done');
   assert.match(done, /background:var\(--color-sticky-done\)/);
   assert.doesNotMatch(done, /background(?:-color)?:\s*(?:transparent|none)/);
@@ -578,23 +596,18 @@ test('背景の装飾が貫通しない: 予定カード（完了を含む）と
   for (const v of Object.values(THEME_BLOCKS)) assert.match(v['--color-sticky-done'], /^#[0-9A-Fa-f]{6}$/, '完了の地は不透明の色');
 });
 
-test('背景の図形: body::before・::after は内容の後ろの固定の層で、操作を通す（形は画像のマスク、色は変数）', () => {
-  for (const sel of ['body::before', 'body::after']) {
-    const b = compBlock(sel);
-    assert.match(b, /position:fixed/);
-    assert.match(b, /z-index:-1/);
-    assert.match(b, /pointer-events:none/);
-    assert.match(b, /background:var\(--color-deco(?:-2)?\)/, `${sel} の色は変数`);
-    assert.match(b, /(?:^|[;\s])mask-image:var\(--img-deco-/, `${sel} の形は画像のマスク`);
-    assert.match(b, /-webkit-mask-image:var\(--img-deco-/, `${sel} は Safari 向けの -webkit- も書く`);
-  }
+test('背景の図形（水彩の円・点・✦）は置かない。body::before・::after の層もない（ページの地は和紙だけ）', () => {
+  assert.doesNotMatch(components, /body::before|body::after/);
+  assert.doesNotMatch(head, /--img-deco-/);
+  assert.doesNotMatch(components, /--img-deco-/);
 });
 
 test('画像の素材: 部品は場所を直接書かず、先頭の --img-* の変数だけが assets/texture/ の WebP を指す。ファイルは実在し、オフライン用に CORE_FILES に入り、docs/ASSETS.md に出典がある', () => {
   // 部品の CSS には url( を書かない（data: の SVG のマスクを除く）。画像の場所は変数にまとめる
   assert.doesNotMatch(components, /url\((?!["']?data:image\/svg\+xml)/);
   const urls = [...head.matchAll(/(--img-[a-z0-9-]+):url\("([^"]+)"\)/g)].map((m) => [m[1], m[2]]);
-  assert.ok(urls.length >= 8, '画像の変数がある');
+  // 紙の繊維・テープ・和紙（2つのテーマ）。折れ・背景の図形は外した
+  assert.ok(urls.length >= 4, '画像の変数がある');
   const core = /const CORE_FILES = \[([\s\S]*?)\];/.exec(read('service-worker.js'))[1];
   const assetsDoc = read('docs/ASSETS.md');
   for (const [name, url] of urls) {
@@ -604,8 +617,6 @@ test('画像の素材: 部品は場所を直接書かず、先頭の --img-* の
     assert.ok(core.includes(`"./${file}"`), `${file} が CORE_FILES にある`);
     assert.ok(assetsDoc.includes(file.split('/').pop()), `${file} が docs/ASSETS.md にある`);
   }
-  // テーマで色を焼き込んだ画像（折れ）は、2つのテーマのブロックで別のファイルを指す
-  assert.notEqual(THEME_BLOCKS.kaki['--img-fold'], THEME_BLOCKS.dark['--img-fold']);
   // 1枚の大きさの上限（軽量化の目安）
   for (const [, url] of urls) assert.ok(readFileSync(new URL(`../../${url.slice(3)}`, import.meta.url)).length < 40000, `${url} は 40KB 未満`);
 });
@@ -626,16 +637,11 @@ test('ページの地の和紙: いちばん後ろの固定の層（html::before
   assert.notEqual(THEME_BLOCKS.kaki['--img-washi'], THEME_BLOCKS.dark['--img-washi']);
 });
 
-test('ページの地の和紙: 地の色を焼き込む画像のスクリプトと index.html が、css の地の色（--color-background-body）と同じ値を使う', () => {
-  // 折れの欠けた角・パンチ穴は、地の色とそろっていないと、和紙の上で三角や丸の色違いに見える
+test('ページの地の和紙: パンチ穴の色と index.html の theme-color が、css の地の色（--color-background-body）と同じ値を使う', () => {
+  // パンチ穴は、地の色とそろっていないと、和紙の上で丸の色違いに見える
   // （和紙の画像を作る scripts/prep-washi.py は、地の色を css から読むので、ここでは見ない）
-  const imp = read('scripts/import-textures.py');
-  const make = read('scripts/make-textures.py');
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    const body = v['--color-background-body'];
-    assert.match(imp, new RegExp(`'${t}': \\('${body}'`), `import-textures.py の ${t}`);
-    assert.match(make, new RegExp(`fold\\('fold-${t}\\.webp', hexc\\('${body}'\\)`), `make-textures.py の ${t}`);
-    assert.equal(v['--color-hole'], body, `${t}: パンチ穴は地の色`);
+    assert.equal(v['--color-hole'], v['--color-background-body'], `${t}: パンチ穴は地の色`);
   }
   assert.match(read('index.html'), new RegExp(`<meta name="theme-color" content="${THEME_BLOCKS.kaki['--color-background-body']}">`));
 });

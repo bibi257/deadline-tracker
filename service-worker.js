@@ -32,12 +32,6 @@ const CORE_FILES = [
   // 付箋・背景の画像素材（オフラインでも同じ見た目で開けるように）
   "./assets/texture/paper-grain.webp",
   "./assets/texture/tape-mask.webp",
-  "./assets/texture/fold-kaki.webp",
-  "./assets/texture/fold-dark.webp",
-  "./assets/texture/deco-blob-a.webp",
-  "./assets/texture/deco-blob-b.webp",
-  "./assets/texture/deco-dots.webp",
-  "./assets/texture/deco-star.webp",
   "./assets/texture/washi-kaki.webp",
   "./assets/texture/washi-dark.webp"
 ];

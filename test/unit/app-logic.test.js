@@ -89,16 +89,17 @@ test('STATE_STAMP: 日表示とカードの状態記号・文言が一致する'
   });
 });
 
-test('cardStateOf: 状態バッジは STATE_STAMP の記号・文言を使う', () => {
+test('cardStateOf: 状態の判子は付けない（日数の列の「超過／あと」と同じことを言うため）。進行中だけ文字の印を付ける', () => {
   const { app, now } = load();
-  const stamp = {};
-  vm.runInNewContext(extractVar('STATE_STAMP'), stamp);
   for (const [state, days] of [['over', -1], ['today', 0], ['soon', 2], ['near', 5]]) {
     const due = new Date(now.getTime() + days * 86400000);
     const got = app.cardStateOf({ due: due.toISOString() });
     assert.equal(got.cls, state);
-    assert.deepEqual(plain(got.badge), [...plain(stamp.STATE_STAMP[state]), 'st'], state);
+    assert.equal(got.badge, null, state);
   }
+  const start = new Date(now.getTime() - 86400000);
+  const ongoing = app.cardStateOf({ start: start.toISOString(), due: new Date(now.getTime() + 86400000).toISOString() });
+  assert.deepEqual(plain(ongoing.badge), ['→', '進行中', 'ok']);
 });
 
 // ---- 繰り返しの次の回 ----

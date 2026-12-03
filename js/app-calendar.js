@@ -390,7 +390,7 @@ function renderCal(){
   var ai=aiFilter();
   main.appendChild(filterRow());
   // 広い画面（960px以上）では、月の表と選んだ日の予定を左右に並べる（styles.css）
-  var layout=h('<div class="cal-layout"><div class="cal-main paper paper-tape"></div><div class="cal-side"></div></div>');
+  var layout=h('<div class="cal-layout"><div class="cal-main paper"></div><div class="cal-side"></div></div>');
   var cm=layout.querySelector(".cal-main"), side=layout.querySelector(".cal-side");
   main.appendChild(layout);
   var y=calRef.getFullYear(), m=calRef.getMonth();
