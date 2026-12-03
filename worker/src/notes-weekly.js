@@ -14,6 +14,7 @@ const SUMMARY_KEYS = ['kind', 'week', 'start', 'end', 'log_count', 'projects', '
 const FAILURE_KEYS = ['kind', 'week', 'stage'];
 const STAGES = { generate: '生成', auth: '認証', limit: '利用上限', push: '保存', validate: '検査' };
 const SECRET_TEXT = /https?:\/\/|\bghp_|\bgithub_pat_|\bsk-|discord\.com\/api\/webhooks|[A-Za-z0-9!#$%&'()*+,\-.\/:;<=>?@[\\\]^_`{|}~]{32,}/i;
+const SENDING_STALE_SEC = 600; // 送信中の印が、この秒数より古ければ送信は止まったとみなして取り直す
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const ownKeys = (v) => Object.keys(v).filter((k) => !SUMMARY_KEYS.includes(k));
 
@@ -121,19 +122,24 @@ export async function postNotesWeekly(env, nowSec, url, body) {
   if (url.searchParams.get('dry') === '1') return { status: 200, body: { ok: true, dry: true, wouldPost: wouldPost.map((x) => x.content) } };
   const rawHook = typeof env.DISCORD_WEBHOOK_URL === 'string' ? env.DISCORD_WEBHOOK_URL.trim() : '';
   if (!/^https:\/\/(?:[a-z]+\.)?discord(?:app)?\.com\/api\/webhooks\/\S+$/.test(rawHook)) throw new HttpError(400, 'DISCORD_WEBHOOK_URL が未設定か URL の形が正しくありません');
+  const day = dateStr(nowSec * 1000);
   if (body.kind === 'summary') {
     await env.DB.prepare('INSERT OR IGNORE INTO notes_weekly (week, at, ok) VALUES (?, ?, 0)').bind(body.week, nowSec).run();
-    const row = await env.DB.prepare('SELECT ok FROM notes_weekly WHERE week = ?').bind(body.week).first();
-    if (row?.ok === 1) return { status: 200, body: { ok: true, skipped: true } };
+    // 送信中の印（ok=2）を取ってから送る。同時に来た2つ目は取れないので送らない（二重投稿を防ぐ）。
+    // 印が古いまま残った（送信の途中で止まった）ときだけ、10分たってから取り直せる
+    const claim = await env.DB.prepare('UPDATE notes_weekly SET ok = 2, at = ? WHERE week = ? AND (ok = 0 OR (ok = 2 AND at < ?))')
+      .bind(nowSec, body.week, nowSec - SENDING_STALE_SEC).run();
+    if (!claim.meta.changes) return { status: 200, body: { ok: true, skipped: true } };
   } else {
-    const day = dateStr(nowSec * 1000);
     const result = await env.DB.prepare('INSERT OR IGNORE INTO notes_weekly_fail (week, stage, day, at) VALUES (?, ?, ?, ?)').bind(body.week, body.stage, day, nowSec).run();
     if (!result.meta.changes) return { status: 200, body: { ok: true, skipped: true } };
   }
   try {
     await postDiscord(rawHook, wouldPost, { fetchFn: env.FETCH ?? fetch, ...(env.SLEEP ? { sleep: env.SLEEP } : {}) });
   } catch (e) {
+    // 送れなかったら記録を戻す（次の回にもう一度送れるように）
     if (body.kind === 'summary') await env.DB.prepare('UPDATE notes_weekly SET ok = 0 WHERE week = ?').bind(body.week).run();
+    else await env.DB.prepare('DELETE FROM notes_weekly_fail WHERE week = ? AND stage = ? AND day = ?').bind(body.week, body.stage, day).run();
     throw new HttpError(502, e.message);
   }
   if (body.kind === 'summary') await env.DB.prepare('UPDATE notes_weekly SET ok = 1, at = ? WHERE week = ?').bind(nowSec, body.week).run();
@@ -155,6 +161,6 @@ export function previousIsoWeek(nowSec) {
   const jan4 = new Date(Date.UTC(y, 0, 4));
   const monday = new Date(jan4);
   monday.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() || 7) - 1));
-  const week = 1 + Math.round((d - monday) / (7 * 86400000));
+  const week = 1 + Math.round((thursday - monday) / (7 * 86400000)); // 木曜で数える（ISO 週は木曜の年・週で決まる）
   return `${y}-W${String(week).padStart(2, '0')}`;
 }
