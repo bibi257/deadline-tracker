@@ -1900,3 +1900,20 @@ test('月表示のドラッグは広い画面（960px 以上）だけ付ける�
   assert.match(src, /matchMedia\("\(min-width: 960px\)"\)/);
   assert.match(src, /if\(!isRepeating\(it\)\) add\("別の日へ"/);
 });
+
+test('postpone: 元に戻すは、同期で項目が差し替わっていても、ID で探して元の締切へ戻す（以前は古い参照を書き換えて、何も戻らなかった）', () => {
+  const db = { items: [{ id: 'p', title: '延期する', due: iso(2026, 2, 1, 17, 0), seq: 1 }], trash: [], completions: [] };
+  const calls = { save: 0, toasts: [] };
+  const app = loadAppFunctions(['postpone'], {
+    Date: fixedDate(parseNow('2026-02-01 18:00')), db,
+    parseItemDate: (it) => new Date(it.due), fmtDue: () => '2/2 17:00', allDay: false,
+    save() { calls.save++; }, render() {}, scheduleAutoSync() {}, techoStyle() { return false; }, playSfx() {},
+    toast(msg, label, fn) { calls.toasts.push({ msg, label, fn }); },
+  }, []);
+  app.postpone(db.items[0]);
+  const moved = db.items[0].due;
+  assert.notEqual(moved, iso(2026, 2, 1, 17, 0), '延期された');
+  db.items = [{ id: 'p', title: '延期する', due: moved, seq: 2 }]; // 同期で項目の入れ物が差し替わった
+  calls.toasts[0].fn();
+  assert.equal(db.items[0].due, iso(2026, 2, 1, 17, 0), '差し替え後の項目が元の締切へ戻る');
+});
