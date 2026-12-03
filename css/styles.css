@@ -269,8 +269,8 @@ header{
 .chip:hover{border-color:var(--color-text-tertiary);color:var(--color-text-primary)}
 /* 絞り込みの列のチップは枠を消し、選んだものだけ面で示す */
 .filters .chip{border-color:transparent;background:none;min-height:40px}
-/* 選んだチップ：薄いオレンジの面と濃いオレンジの文字（1色1役割） */
-.chip[aria-pressed="true"]{background:var(--color-accent-soft);border-color:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold);border-radius:var(--radius-full)}
+/* 選んだチップ：形は選んでいないものと同じで、色だけが違う（薄いオレンジの面と濃いオレンジの文字。1色1役割） */
+.chip[aria-pressed="true"]{background:var(--color-accent-soft);border-color:var(--color-accent-soft);color:var(--color-accent-ink)}
 
 /* ---- 一覧の見出し（見本の .sec-head：文字の後ろに線）。期限切れの見出しは赤 ---- */
 .group-label{
@@ -665,8 +665,8 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
   clip-path:polygon(2% 0,98% 0,100% 20%,98.5% 45%,100% 70%,98% 100%,2% 100%,0 78%,1.5% 50%,0 25%)
 }
-/* 右下の隅の小さいテープ */
-.paper-corner::after,.empty::after{
+/* 右下の隅の小さいテープ（用紙だけ。空の表示には付けない） */
+.paper-corner::after{
   content:"";position:absolute;right:20px;bottom:8px;width:64px;height:20px;
   transform:rotate(7deg);background:var(--color-tape-alt);pointer-events:none;
   clip-path:polygon(3% 0,97% 0,100% 30%,98% 60%,100% 100%,3% 100%,0 70%,2% 40%)
@@ -920,8 +920,7 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
   .tabs{
     position:fixed;left:0;right:0;margin:0 auto;bottom:calc(14px + env(safe-area-inset-bottom));width:min(calc(100% - 24px),480px);z-index:25;
     display:grid;grid-template-columns:1fr 1fr 64px 1fr 1fr;gap:var(--spacing-1);padding:6px;
-    background:var(--color-background-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-large);
-    box-shadow:0 0 0 3px var(--color-background-body),0 0 0 4px var(--color-border-strong)
+    background:var(--color-background-surface);border:0;border-radius:var(--radius-large)
   }
   .tab:nth-child(3){grid-column:4}
   .tab:nth-child(4){grid-column:5}
@@ -937,8 +936,8 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
   body{padding-bottom:calc(var(--tabbar-h) + 14px + 32px + env(safe-area-inset-bottom))}
   /* 内容が短い画面でも、ページを画面いっぱいの高さにする（iOS で、短いページのとき下のタブバーの位置がずれるのを防ぐ） */
   body{min-height:100vh;min-height:100dvh}
-  /* 登録ボタンは、バーの真ん中の欄に重ねる（バーの枠 1px ＋ 内側の余白 6px ＝ 7px、バーの下の余白 14px） */
-  .fab{left:50%;right:auto;transform:translateX(-50%);bottom:calc(14px + 7px + env(safe-area-inset-bottom));width:64px;height:52px;min-height:0;padding:0;
+  /* 登録ボタンは、バーの真ん中の欄に重ねる（バーの内側の余白 6px、バーの下の余白 14px） */
+  .fab{left:50%;right:auto;transform:translateX(-50%);bottom:calc(14px + 6px + env(safe-area-inset-bottom));width:64px;height:52px;min-height:0;padding:0;
     border:0;border-radius:var(--radius-container);box-shadow:none;display:grid;place-items:center;z-index:30}
   .fab:active{transform:translateX(-50%) translateY(1px)}
   .fab-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
