@@ -10,7 +10,7 @@
 // （feed の expand とは、取りやめた回・回数の数え方が少し違う）。
 // 旧スクリプトと違う点：締切日時は、末尾が Z の形に加えて +09:00 のようなオフセット付きの形も読む。アプリと Discord 取り込みは Z の形で書くが、
 // 手で入れた値などオフセット付きの値も、feed・.ics と同じく通知から外さないため。
-import { addRep } from './recurrence.js';
+import { occurrences } from './recurrence.js';
 import { dateStr, diffDays, isObj, jpDay, jstDow, jstParts } from './time.js';
 import { APP_NAME } from './brand.js';
 
@@ -33,27 +33,13 @@ export const parsable = (s) => typeof s === 'string' && ISO.test(s) && !Number.i
 /** ISO8601 を epoch 秒に（ミリ秒は捨てる） */
 export const ep = (s) => Math.floor(Date.parse(s) / 1000);
 
-/** 繰り返しを n 回分進める（epoch 秒）。weekly / biweekly / monthly / yearly 以外は動かさない（jq の add_rep と同じ） */
-function addRepSec(sec, rep, n, anchor) {
-  if (n === 0) return sec;
-  if (!REP_LABEL[rep]) return sec;
-  return addRep(sec * 1000, rep, n, anchor) / 1000;
-}
-
 /** 基準時刻 t 以降で最初の回。取りやめた回(skip)は飛ばす。無ければ null（旧スクリプトの next_occ と同じ数え方） */
 export function nextOcc(it, t) {
-  const base = ep(it.due);
-  const rep = alt(it.rep, 'none');
-  const skip = Array.isArray(it.skip) ? it.skip : [];
-  const anchor = alt(it.repDay, null);
-  const lim0 = Number(alt(it.repCount, 0));
-  // repCount は「今の回を含めた残り回数」（アプリが回を進めるたびに減らす）。0 は無期限
-  const lim = Number.isFinite(lim0) ? lim0 : 0;
-  const max = lim > 0 ? lim : 1100;
-  for (let n = 0; n < max; n++) {
-    const o = addRepSec(base, rep, n, anchor);
-    if (o >= t && !skip.includes(dateStr(o * 1000))) return o;
-  }
+  const occ = occurrences(ep(it.due), alt(it.rep, 'none'), {
+    anchor: alt(it.repDay, null), repCount: alt(it.repCount, 0),
+    skip: Array.isArray(it.skip) ? it.skip : [], fromSec: t,
+  });
+  for (const o of occ) if (o >= t) return o;
   return null;
 }
 
@@ -299,32 +285,36 @@ export function discordBodies(content) {
   }));
 }
 
+// 送信（Webhook）でやり直すのは、処理されなかったとわかる 429 だけ。やり直しの間は 2 秒あける
+const RETRY_STATUS = 429;
+const RETRY_WAIT_MS = 2000;
+
 /**
  * Webhook に順番に送る。やり直すのは、処理されなかったとわかる 429（回数制限）だけ。
  * 5xx・408・通信エラーは、Discord が受け付けたあとに起きたかもしれないので、やり直さない（同じ通知が二重に届くのを防ぐ。
- * 送信（mail.js の sendGmail）と同じ方針）。その場合は、取り込みの失敗として知らせる。
+ * 送信（mail.js の sendGmail）と同じ方針）。その場合はエラーにし、呼び出し元が送信の失敗として記録する。
  * エラー文に Webhook の URL を含めない。
  */
 export async function postDiscord(url, bodies, { fetchFn = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retries = 3 } = {}) {
   for (const body of bodies) {
-    let last = null;
+    let failure = null;
     for (let attempt = 0; attempt <= retries; attempt++) {
-      if (attempt > 0) await sleep(2000);
+      if (attempt > 0) await sleep(RETRY_WAIT_MS);
       let res;
       try {
         res = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       } catch {
-        last = '通信エラー';
+        failure = '通信エラー';
         break;
       }
       if (res.ok) {
-        last = null;
+        failure = null;
         break;
       }
-      last = `HTTP ${res.status}`;
-      if (res.status !== 429) break;
+      failure = `HTTP ${res.status}`;
+      if (res.status !== RETRY_STATUS) break;
     }
-    if (last !== null) throw new Error(`Discord への送信に失敗しました（${last}）`);
+    if (failure !== null) throw new Error(`Discord への送信に失敗しました（${failure}）`);
   }
   return bodies.length;
 }
