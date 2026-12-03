@@ -7,6 +7,7 @@
 // 見出しの件数と負荷予報には、自動完了の予定（締切を過ぎると自動で完了になる）を数えない（アプリのカレンダーと同じ規則。一覧には出す）。
 // 月曜の data.json の添付（send_backup）は移植しない。世代バックアップが D1 にあり、メモを含む全データを Discord に置かないため。
 import { alt, clean, count, ep, nextOcc, parsable, uriEncode } from './digest.js';
+import { addRep } from './recurrence.js';
 import { cmpStr, dateStr, diffDays, fromJst, isObj, jstDow, jstParts } from './time.js';
 
 // 負荷予報で ⚠️ を付ける件数（1週間の合計 / 1カテゴリ）。app-calendar.js の LOAD_WARN / CAT_WARN と同じ。変えるときは両方そろえる
@@ -217,6 +218,30 @@ function repStats(data, nowS) {
   });
 }
 
+const REP_KINDS = ['weekly', 'biweekly', 'monthly', 'yearly'];
+
+/**
+ * 繰り返しの予定の回のうち、from〜to（epoch 秒、to は含まない）に入るものを返す。
+ * 残り回数（repCount）は nextOcc と同じく「今の回から数えた残り」、取りやめた回（skip）は飛ばす。
+ * 2回目以降の回も同じ規則で数える（以前は週単位の回を固定の3回として数え、残り回数と取りやめを見ていなかった）。
+ */
+export function repeatOccurrences(it, from, to) {
+  const base = ep(it.due);
+  const rep = alt(it.rep, 'none');
+  if (!REP_KINDS.includes(rep)) return base >= from && base < to ? [base] : [];
+  const skip = Array.isArray(it.skip) ? it.skip : [];
+  const anchor = alt(it.repDay, null);
+  const lim = Number(alt(it.repCount, 0));
+  const max = Number.isFinite(lim) && lim > 0 ? lim : 1100;
+  const out = [];
+  for (let n = 0; n < max; n++) {
+    const o = n === 0 ? base : addRep(base * 1000, rep, n, anchor) / 1000;
+    if (o >= to) break;
+    if (o >= from && !skip.includes(dateStr(o * 1000))) out.push(o);
+  }
+  return out;
+}
+
 /** 負荷予報（来週・再来週）。自動完了の予定は数えない */
 function loadForecast(data, s) {
   const to = s + 14 * DAY_S;
@@ -226,11 +251,7 @@ function loadForecast(data, s) {
     const c = alt(it.cat, 'その他');
     const occs = [];
     if (alt(it.rep, 'none') === 'none') occs.push(ep(it.due));
-    else {
-      const f = nextOcc(it, s);
-      const p = { weekly: 7, biweekly: 14 }[it.rep] ?? null;
-      if (f !== null) for (let k = 0; k < (p === null ? 1 : 3); k++) occs.push(f + (p === null ? 0 : k * p * DAY_S));
-    }
+    else occs.push(...repeatOccurrences(it, s, to));
     for (const o of occs) if (o >= s && o < to) all.push({ c, w: Math.floor((o - s) / (7 * DAY_S)) });
   }
   const md = (sec) => { const p = jstParts(sec * 1000); return `${p.mo}/${p.d}`; };
