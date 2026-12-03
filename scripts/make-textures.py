@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""期日帳の画像素材（付箋の紙・テープ・折れ・背景の飾り）を作るスクリプト。
+"""期日帳の画像素材（付箋の紙・テープ）を作るスクリプト。
 
 外部の素材は使わず、乱数（固定の種）から描く。出力は assets/texture/ の WebP。
 ビルド（scripts/build.mjs）とは無関係で、素材を作り直すときだけ手で動かす：
   python3 -m pip install pillow numpy
   python3 scripts/make-textures.py
-色は styles.css の変数と同じ値を使う（折れだけはテーマの色を焼き込むので2枚。ほかはマスクか灰色の模様で、色は CSS が付ける）。
+色は styles.css の変数と同じ値を使う（マスクか灰色の模様で、色は CSS が付ける）。
 """
 import os
 import numpy as np
@@ -88,82 +88,3 @@ rgba[..., 3] = np.clip(tape, 0, 255).astype(np.uint8)
 save(rgba, 'tape-mask.webp', 'RGBA', q=85)
 
 
-# 3) 右下の折れ（テーマの色を焼き込む）。表示 18×18 の2倍
-def fold(name, body, flap, edge):
-    F = 48
-    yy, xx = np.mgrid[0:F, 0:F]
-    rgba = np.zeros((F, F, 4), np.float32)
-    cut = xx + yy >= F - 1  # 右下の三角＝欠けた角（地の色）
-    rgba[cut, :3] = body
-    rgba[cut, 3] = 255
-    # 左上の三角＝折り返した裏。対角線に向かって少し暗くなる（めくれた影）
-    t = (xx + yy) / (F - 1)
-    for c in range(3):
-        rgba[~cut, c] = (flap[c] * (1 - 0.10 * t) + edge[c] * 0.10 * t)[~cut]
-    rgba[~cut, 3] = 255
-    # 折り返しの外側（左上の辺）は付箋の地に溶かす：左上に向かって透明に
-    fade = np.clip((t - 0.0) / 0.35, 0, 1)
-    rgba[~cut, 3] = (255 * fade)[~cut]
-    # 折り目の線（対角線）にごく淡い影
-    line = np.abs(xx + yy - (F - 1)) <= 1
-    rgba[line & ~cut, :3] = rgba[line & ~cut, :3] * 0.92
-    save(np.clip(rgba, 0, 255), name, 'RGBA', q=90)
-
-
-hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
-fold('fold-kaki.webp', hexc('#F3F0EA'), hexc('#EBD6B0'), hexc('#B89A6A'))
-fold('fold-dark.webp', hexc('#191511'), hexc('#463C30'), hexc('#0E0B08'))
-
-
-# 4) 背景の飾り（水彩の円・点・手描きの ✦）。白＋透明度のマスク。色は CSS の --color-deco・--color-deco-2
-def blob(name, R, seed):
-    r = np.random.default_rng(seed)
-    N = R * 2 + 16
-    yy, xx = np.mgrid[0:N, 0:N] - N / 2
-    ang = np.arctan2(yy, xx)
-    rad = np.hypot(xx, yy)
-    wob = R * (1 + 0.05 * np.sin(3 * ang + r.uniform(0, 6)) + 0.03 * np.sin(5 * ang + r.uniform(0, 6)) + 0.02 * np.sin(9 * ang + r.uniform(0, 6)))
-    inside = np.clip((wob - rad) / 1.5, 0, 1)
-    edge = np.exp(-((wob - rad) / (R * 0.08)) ** 2)  # 水彩のふち（にじみが溜まって少し濃い）
-    noise = blur_wrap(r.normal(size=(N, N)), R * 0.12)
-    noise = norm(noise)
-    a = inside * (0.72 + 0.12 * noise) + edge * 0.25 * inside
-    rgba = np.zeros((N, N, 4), np.uint8)
-    rgba[..., :3] = 255
-    rgba[..., 3] = np.clip(a * 255, 0, 255).astype(np.uint8)
-    save(rgba, name, 'RGBA', q=80)
-
-
-blob('deco-blob-a.webp', 118, 1)
-blob('deco-blob-b.webp', 82, 2)
-
-# 点の並び（ななめに3つ、筆の点）
-D = 64
-im = Image.new('L', (D, D), 0)
-d = ImageDraw.Draw(im)
-for i, (cx, cy) in enumerate([(12, 12), (32, 30), (52, 48)]):
-    rr = 5.2 + rng.uniform(-0.6, 0.6)
-    d.ellipse([cx - rr, cy - rr * 0.92, cx + rr, cy + rr * 0.92], fill=255)
-im = im.filter(ImageFilter.GaussianBlur(0.7))
-rgba = np.zeros((D, D, 4), np.uint8)
-rgba[..., :3] = 255
-rgba[..., 3] = np.asarray(im)
-save(rgba, 'deco-dots.webp', 'RGBA', q=85)
-
-# 手描きの ✦（四芒星。辺を内側に反らせ、筆のゆらぎを足す）
-P = 96
-pts = []
-for k in range(4):
-    a0 = k * np.pi / 2 - np.pi / 2
-    tip = (P / 2 + np.cos(a0) * 44, P / 2 + np.sin(a0) * 44)
-    pts.append(tip)
-    a1 = a0 + np.pi / 4
-    pts.append((P / 2 + np.cos(a1) * 9 + rng.uniform(-1, 1), P / 2 + np.sin(a1) * 9 + rng.uniform(-1, 1)))
-big = Image.new('L', (P * 4, P * 4), 0)
-ImageDraw.Draw(big).polygon([(x * 4, y * 4) for x, y in pts], fill=255)
-star = big.resize((P, P), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.5))
-sa = np.asarray(star, np.float32) * (0.9 + 0.1 * norm(blur_wrap(rng.normal(size=(P, P)), 3)))
-rgba = np.zeros((P, P, 4), np.uint8)
-rgba[..., :3] = 255
-rgba[..., 3] = np.clip(sa, 0, 255).astype(np.uint8)
-save(rgba, 'deco-star.webp', 'RGBA', q=85)

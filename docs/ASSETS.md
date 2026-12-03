@@ -1,6 +1,6 @@
 # 画像の素材（付箋・背景）
 
-予定カード（付箋）・設定の紙（`.sec`。設定の各節と、一覧に差し込む .ics の書き出しの案内）と、ページの地（和紙）・背景の飾りに使う画像。置き場所は `assets/texture/`、CSS での参照は `css/styles.css` の先頭の `--img-*` の変数だけ。
+予定カード（付箋）・設定の紙（`.sec`。設定の各節と、一覧に差し込む .ics の書き出しの案内）と、ページの地（和紙）に使う画像。置き場所は `assets/texture/`、CSS での参照は `css/styles.css` の先頭の `--img-*` の変数だけ。
 
 ## 出典とライセンス
 
@@ -9,10 +9,6 @@
 | ファイル | 元の素材（Adobe Stock の asset_id） | 使った部分 |
 | --- | --- | --- |
 | `tape-mask.webp` | 2245966508（マスキングテープのセット） | 右列4本目のテープの形 |
-| `fold-kaki.webp`・`fold-dark.webp` | 2069828868（角がめくれた付箋6色） | 上段中央の付箋の右下のめくれの形 |
-| `deco-blob-a.webp`・`deco-blob-b.webp` | 639106142（水彩の円のセット） | 3段目の右端（大）と1段目の4番目（小）の円の形。周りの点線・斜線の飾りは消した |
-| `deco-dots.webp` | 2035413639（手描きのブラシのセット） | 20番の点のうち3つを右下がりに並べ直した |
-| `deco-star.webp` | 2218143763（四芒星のセット） | 1段目の左端の星 |
 | `paper-grain.webp` | 自作（外部の素材なし） | — |
 | `washi-kaki.webp`・`washi-dark.webp` | BEIZ images「楮の皮筋入の淡黄蘗色の和紙」（和紙 00037、https://www.beiz.jp/素材/和紙/00037.html） | 全体を縮小し、継ぎ目なく並ぶタイルに加工して、明るく薄くしたもの（下の「和紙の背景」） |
 
@@ -28,13 +24,9 @@ Adobe Stock の素材の扱い：
 | --- | --- | --- | --- |
 | `paper-grain.webp` | 付箋と設定の紙の紙の繊維（変数 `--img-sticky-grain`） | 256px の模様を 128px で敷き詰める。暗い繊維と明るい繊維を薄い透明度で描いたもの（地の色に普通に重ねる） | 約 21KB（可逆圧縮。非可逆にすると模様がつぶれ、かえって大きくなる） |
 | `tape-mask.webp` | 付箋と設定の紙の上のマスキングテープ | マスク。形（ちぎった両端）を透明度で持ち、色は `--color-tape` | 0.6KB |
-| `fold-kaki.webp`・`fold-dark.webp` | 付箋の右下のめくれ（24px。変数 `--sticky-fold`） | テーマの色（めくれた裏＝`--color-sticky-fold`、欠けた外側＝`--color-background-body`）を焼き込んだ 48px の画像。付箋の面は透明。テーマの変数 `--img-fold` で切り替える | 各 0.8KB |
-| `deco-blob-a.webp`・`deco-blob-b.webp` | 背景の水彩の円（右上・左下） | マスク。2枚重ねの円の濃淡を透明度で持ち、色は `--color-deco-2` | 約 16KB・9KB |
-| `deco-dots.webp` | 背景の点の並び | マスク。色は `--color-deco` | 0.8KB |
-| `deco-star.webp` | 背景の ✦ | マスク。色は `--color-deco` | 1.2KB |
 | `washi-kaki.webp`・`washi-dark.webp` | ページの地の和紙（変数 `--img-washi`。テーマで切り替える） | 1024×640 の継ぎ目のないタイルを `--washi-size`（768×480px）で敷き詰める。平均の色が `--color-background-body` | 約 20KB・4KB（非可逆圧縮） |
 
-合計で約 75KB。どれも `service-worker.js` の `CORE_FILES` に入れてあり、オフラインでも同じ見た目で開ける。
+合計で約 46KB。どれも `service-worker.js` の `CORE_FILES` に入れてあり、オフラインでも同じ見た目で開ける。
 
 ## 素材を差し替える
 
@@ -49,16 +41,11 @@ Adobe Stock の素材の扱い：
 | --- | --- | --- | --- | --- |
 | 紙の繊維 | `grain` | 継ぎ目なく並べられる（シームレスな）紙のテクスチャ。不透明でよい。色は使わず明るさのむらだけを使う | 正方形、512px 以上 | `paper-grain.webp`（256×256） |
 | マスキングテープ | `tape` | 横向きのテープ1本。背景が透明な PNG がよい（両端のちぎれと、和紙の透け具合がそのまま形になる） | 横長（およそ 3:1）、横 300px 以上 | `tape-mask.webp`（112×36） |
-| 角の折れ | `fold` | 次のどちらか。①付箋の右下の角を正方形に切り抜いた不透明な画像（左上が付箋の面、めくれて欠けた外側は白）。面は透明に、白は地の色に、めくれは裏の色にする ②めくれた部分だけの透明な PNG（正方形の左上から右下への対角線より左上に収まる向き。右下の三角は地の色で塗る） | 正方形、200px 以上 | `fold-kaki.webp`・`fold-dark.webp`（48×48） |
-| 水彩の円（大） | `blob-a` | にじみのある円。背景が透明な PNG か、白地に描いたもの | 正方形、500px 以上 | `deco-blob-a.webp`（252×252） |
-| 水彩の円（小） | `blob-b` | 同上。無ければ `blob-a` を小さくして使う | 正方形、360px 以上 | `deco-blob-b.webp`（180×180） |
-| 筆の点 | `dots` | 小さな点が3つほど並んだもの | 正方形、128px 以上 | `deco-dots.webp`（64×64） |
-| ✦ | `star` | 手描き風の四芒星 | 正方形、200px 以上 | `deco-star.webp`（96×96） |
 
 共通の条件：
 
 - 商用利用と改変ができ、帰属表示が不要（CC0 など）か軽いもの。帰属表示が必要なら、その書き方も表に残す
-- 色は捨てて形（透明度）だけを使う。色は CSS の変数（`--color-tape`・`--color-deco`・`--color-deco-2`・`--color-sticky-fold`）が付けるので、白〜灰色の単色の素材がいちばん扱いやすい
+- 色は捨てて形（透明度）だけを使う。色は CSS の変数（`--color-tape`）が付けるので、白〜灰色の単色の素材がいちばん扱いやすい
 - 背景が透明な素材は透明度を、白地の素材は暗さを、形として使う。余白は自動で切り詰め、縦横比を保って中央に置く
 - 1枚 40KB 未満（`test/unit/theme.test.js` が見張る）。紙の繊維は可逆圧縮なので、細かすぎる素材だと大きくなりやすい
 - 紙の繊維の濃さは、素材の明暗の差にかかわらず、上の「文字の読みやすさ」の上限（`GRAIN_DARK`・`GRAIN_LIGHT`）にそろえる。文字の配色比は変わらない
@@ -73,9 +60,9 @@ python3 scripts/prep-adobe-stock.py <元画像のフォルダ> <作業用のフ�
 python3 scripts/import-textures.py <作業用のフォルダ>
 ```
 
-`scripts/make-textures.py` は自作の画像を描くスクリプト。動かすと8枚すべてが自作の画像に戻るので、紙の繊維だけ作り直したいときは、出力された `paper-grain.webp` 以外を `git checkout` で戻すこと。
+`scripts/make-textures.py` は自作の画像を描くスクリプト。動かすと紙の繊維とテープの2枚が自作の画像に戻るので、紙の繊維だけ作り直したいときは、出力された `paper-grain.webp` 以外（`tape-mask.webp`）を `git checkout` で戻すこと。
 
-どれもビルド（`scripts/build.mjs`）とは無関係で、素材を変えるときだけ手で動かす。`--color-sticky-fold` を変えたら、折れの2枚を `import-textures.py` で作り直すこと（`import-textures.py` の `THEMES` の色も合わせる）。地の色（`--color-background-body`）を変えるときの手順は、下の「和紙の背景」にまとめてある。
+どれもビルド（`scripts/build.mjs`）とは無関係で、素材を変えるときだけ手で動かす。地の色（`--color-background-body`）を変えるときの手順は、下の「和紙の背景」にまとめてある。
 
 ## 文字の読みやすさ（紙の繊維）
 
@@ -116,11 +103,8 @@ python3 scripts/import-textures.py <作業用のフォルダ>
 
 地の色（`--color-background-body`）を変えるときの手順：
 
-1. 次の5か所を同じ値にそろえる（`test/unit/theme.test.js` が見張る）：`css/styles.css` の `--color-background-body`・`--color-hole`、`index.html` の `theme-color`（柿の地。墨はテーマを切り替えたときに JS が css から読む）、`scripts/import-textures.py` の `THEMES`、`scripts/make-textures.py` の折れの色（`fold('fold-*.webp', …)`。ふだんは動かさないが、自作の画像に戻すときに地と合った折れになるよう、色はそろえておく）。`prep-washi.py` は地の色を `css/styles.css` から読むので、直す必要はない
+1. 次の4か所を同じ値にそろえる（`test/unit/theme.test.js` が見張る）：`css/styles.css` の `--color-background-body`・`--color-hole`、`index.html` の `theme-color`（柿の地。墨はテーマを切り替えたときに JS が css から読む）、`scripts/import-textures.py` の `THEMES`（Adobe Stock の素材から画像を作り直すときに使う）。`prep-washi.py` は地の色を `css/styles.css` から読むので、直す必要はない
 2. `prep-washi.py` で和紙を作り直す（上の表も書き換わる）
-3. 折れ（`fold-*.webp`）を作り直す
-   - Adobe Stock の元画像が手元にあるとき：`import-textures.py` で作る（上の「作り直し方」）。`make-textures.py` は動かさない（今の Adobe Stock の折れが自作の画像に置き換わる）
-   - 元画像が無いとき：今の `fold-*.webp` の欠けた角の色だけを、新しい地の色に塗り替える（めくれの形と陰はそのまま）。2026-12-02 に柿の地を `#F4F6F8` から `#F3F0EA` に変えたときは、この方法で塗り替えた
 
 ```
 python3 -m pip install pillow numpy
