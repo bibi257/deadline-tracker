@@ -138,9 +138,9 @@ function postpone(it){
   if(techoStyle()) playSfx("pita"); // 手帳風：付箋を貼り直す控えめな「ぴたっ」
   var pid=it.id;
   toast("締切を "+fmtDue(nd,it.allDay)+" に延期しました", "元に戻す", function(){
-    // 同期で一覧の項目が差し替わっていることがあるので、ID で探し直してから戻す（移す場合と同じ）
+    // 同期で一覧の項目が差し替わっていることがあるので、ID で探し直してから戻す（moveToDay と同じ）
     var cur=db.items.find(function(x){ return x.id===pid; });
-    if(!cur) return;
+    if(!cur){ toast("元に戻せませんでした（項目が見つかりませんでした）"); return; }
     cur.due=before.due;
     if(before.start) cur.start=before.start; else delete cur.start;
     if(before.pick) cur.pick=before.pick;

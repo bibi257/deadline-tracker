@@ -275,3 +275,13 @@ test('メール: 題名に改行があっても、1件は1行に収まる（一�
   const rows = body.split('\n').filter((l) => l.includes('提出'));
   assert.ok(rows.some((l) => /^- 提出 物 ［課題］/.test(l)), rows.join(' | '));
 });
+
+test('メール: 分類・繰り返し・場所・メモに改行があっても、1件は1行に収まる（場所・メモは次の行の字下げ）', () => {
+  const body = buildMailBody({ items: [
+    { title: '提出', due_date: '2026-02-02', due_time: null, category: '課\n題', recurring: false, repeat: '毎\n週', place: '図書\n館', memo: 'a\r\nb' },
+  ], source_updated_at: null }, '2026-02-02');
+  const lines = body.split('\n');
+  assert.ok(lines.some((l) => /^- 提出 ［課 題］ .* ／毎 週$/.test(l)), lines.join(' | '));
+  assert.ok(lines.includes('    場所： 図書 館'), lines.join(' | '));
+  assert.ok(lines.includes('    メモ： a b'), lines.join(' | '));
+});

@@ -44,9 +44,10 @@ function world() {
       saved: [], local: [], storedCfg: undefined,
       store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v)) },
     };
+    // intercept(url, opts, 本物の fetch) は応答を返す。応答を差し替えない要求は、本物（Worker）へ回す
     const g = {
       db: d.db, store: d.store, location: { origin: 'https://x.test' },
-      fetch: (u, o) => (d.override ? d.override(u, o, fetchToWorker) : d.down ? Promise.reject(new Error('offline')) : d.delay ? sleep(d.delay).then(() => fetchToWorker(u, o)) : fetchToWorker(u, o)),
+      fetch: (u, o) => (d.intercept ? d.intercept(u, o, fetchToWorker) : d.down ? Promise.reject(new Error('offline')) : d.delay ? sleep(d.delay).then(() => fetchToWorker(u, o)) : fetchToWorker(u, o)),
       toast: (m) => d.toasts.push(m),
       confirm: (m) => { d.confirms.push(m); return d.answers.length ? d.answers.shift() : false; },
       editingBusy: () => d.busy, setSrvState: (st) => d.states.push(st), autoSyncIfConfigured() {},
@@ -749,8 +750,18 @@ test('同期の保存が、JSON でないエラー（HTML のエラーページ�
   const A = w.device('A', () => '2026-10-26T10:00:00.000Z');
   A.edit('締切 1');
   // 読み込みは通り、保存（PUT）だけが HTML のエラーページ（JSON でない）を返す場合
-  A.override = (u, o, real) => (o && o.method === 'PUT' ? Promise.resolve(new Response('<html>503</html>', { status: 503, headers: { 'Content-Type': 'text/html' } })) : real(u, o));
+  A.intercept = (u, o, real) => (o && o.method === 'PUT' ? Promise.resolve(new Response('<html>503</html>', { status: 503, headers: { 'Content-Type': 'text/html' } })) : real(u, o));
   await A.ctx.doSync(A.cfg, A.status, false).catch(() => {});
   assert.doesNotMatch(A.status.textContent, /Unexpected|JSON|SyntaxError/);
+  assert.match(A.status.textContent, /HTTP 503/);
+});
+
+test('同期の保存が、null の JSON のエラーを返しても、TypeError ではなく HTTP の状態を伝える', async () => {
+  const w = world();
+  const A = w.device('A', () => '2026-10-26T10:00:00.000Z');
+  A.edit('締切 1');
+  A.intercept = (u, o, real) => (o && o.method === 'PUT' ? Promise.resolve(new Response('null', { status: 503, headers: { 'Content-Type': 'application/json' } })) : real(u, o));
+  await A.ctx.doSync(A.cfg, A.status, false).catch(() => {});
+  assert.doesNotMatch(A.status.textContent, /Cannot|TypeError|null/);
   assert.match(A.status.textContent, /HTTP 503/);
 });

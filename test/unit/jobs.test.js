@@ -91,7 +91,7 @@ test('締切データがまだ無いときは、その旨を送る', async () =>
   assert.match(discord.calls[0].body.content, /締切データがまだ保存されていません/);
 });
 
-test('Discord が一時的に失敗したらやり直す。ずっと失敗したら例外にし、Cron の履歴に失敗として残す', async () => {
+test('Discord が 429（回数制限）で断られたらやり直す。ずっと 429 なら例外にし、Cron の履歴に失敗として残す', async () => {
   const flaky = fakeDiscord(429, 429, 204, 204, 204, 204);
   const a = await setup({ FETCH: flaky.fetchFn });
   await runScheduled(CRON_DIGEST, a.env, MORNING);
