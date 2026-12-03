@@ -299,15 +299,15 @@ export function discordBodies(content) {
   }));
 }
 
-const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
-
 /**
- * Webhook に順番に送る。一時的なエラー（429・5xx・通信エラー）は数回やり直す。
+ * Webhook に順番に送る。やり直すのは、処理されなかったとわかる 429（回数制限）だけ。
+ * 5xx・408・通信エラーは、Discord が受け付けたあとに起きたかもしれないので、やり直さない（同じ通知が二重に届くのを防ぐ。
+ * 送信（mail.js の sendGmail）と同じ方針）。その場合は、取り込みの失敗として知らせる。
  * エラー文に Webhook の URL を含めない。
  */
 export async function postDiscord(url, bodies, { fetchFn = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retries = 3 } = {}) {
   for (const body of bodies) {
-    let last = '通信エラー';
+    let last = null;
     for (let attempt = 0; attempt <= retries; attempt++) {
       if (attempt > 0) await sleep(2000);
       let res;
@@ -315,14 +315,14 @@ export async function postDiscord(url, bodies, { fetchFn = fetch, sleep = (ms) =
         res = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       } catch {
         last = '通信エラー';
-        continue;
+        break;
       }
       if (res.ok) {
         last = null;
         break;
       }
       last = `HTTP ${res.status}`;
-      if (!RETRY_STATUS.has(res.status)) break;
+      if (res.status !== 429) break;
     }
     if (last !== null) throw new Error(`Discord への送信に失敗しました（${last}）`);
   }

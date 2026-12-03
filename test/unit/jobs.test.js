@@ -92,15 +92,15 @@ test('締切データがまだ無いときは、その旨を送る', async () =>
 });
 
 test('Discord が一時的に失敗したらやり直す。ずっと失敗したら例外にし、Cron の履歴に失敗として残す', async () => {
-  const flaky = fakeDiscord(500, 429, 204, 204, 204, 204);
+  const flaky = fakeDiscord(429, 429, 204, 204, 204, 204);
   const a = await setup({ FETCH: flaky.fetchFn });
   await runScheduled(CRON_DIGEST, a.env, MORNING);
   assert.ok(flaky.calls.length >= 3);
-  const down = fakeDiscord(500, 500, 500, 500);
+  const down = fakeDiscord(429, 429, 429, 429);
   const b = await setup({ FETCH: down.fetchFn });
   const e = await runScheduled(CRON_DIGEST, b.env, MORNING).catch((x) => x);
   assert.ok(e instanceof Error);
-  assert.match(e.message, /HTTP 500/);
+  assert.match(e.message, /HTTP 429/);
   assert.doesNotMatch(e.message, /SECRET-TOKEN/);
 });
 
