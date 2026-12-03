@@ -43,7 +43,7 @@ export function expand(it, frm, to, now) {
   const limit = it.repCount || 0;
   const out = [];
   // 自動完了でない回が締切を過ぎて残っている＝完了にし忘れ。超過として1件出す
-  if (base < now && !it.autoComplete && dateStr(base) < frm) {
+  if (base < now && !it.autoComplete && dateStr(base) < frm && !skip.has(dateStr(base))) {
     out.push(entry(it, base, span !== null ? base - span : null));
   }
   for (let n = 0; n < 2000; n++) {

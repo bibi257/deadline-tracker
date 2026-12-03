@@ -134,3 +134,12 @@ test('同じ日の開始〜締切（時間帯）は、DTSTART・DTEND が開始�
   assert.match(ics, /^DTSTART:20260203T050000Z\r?$/m); // JST 14:00
   assert.match(ics, /^DTEND:20260203T060000Z\r?$/m); // JST 15:00
 });
+
+test('feed: 取りやめた、締切を過ぎた回は「期限切れ」として出さない', () => {
+  const due = new Date(parseNow('2026-01-20 10:00')).toISOString();
+  const it = { id: 'skipped-overdue', title: '毎週の課題', cat: '課題', rep: 'weekly', repCount: 0, due, skip: ['2026-01-20'], done: false };
+  const { feed } = buildFeed({ items: [it] }, { now: parseNow('2026-01-23 08:00') });
+  assert.equal(feed.items.some((x) => x.title === '毎週の課題' && x.due_date === '2026-01-20'), false);
+  const kept = buildFeed({ items: [{ ...it, skip: [] }] }, { now: parseNow('2026-01-23 08:00') }).feed;
+  assert.equal(kept.items.some((x) => x.title === '毎週の課題' && x.due_date === '2026-01-20'), true);
+});
