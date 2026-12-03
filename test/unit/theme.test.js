@@ -228,6 +228,8 @@ test('styles.css: 日数タイルの色は超過だけ。今日・3日以内・7
   assert.doesNotMatch(components, /\.card\.over \.left\{[^}]*background/);
   assert.match(components, /\.card\.over \.left \.n\{[^}]*color:var\(--color-status-overdue-text\)/);
   assert.match(components, /\.card\.over \.meta-when \.num\{[^}]*color:var\(--color-status-overdue-text\)/);
+  assert.match(components, /\.card\.over \.left \.u\{[^}]*color:var\(--color-status-overdue-text\)/, '「超過」の語も赤');
+  assert.match(compBlock('.card.over'), /background:var\(--color-sticky\)/, '超過の地は色を混ぜず元の付箋色のまま');
   assert.doesNotMatch(components, /\.card\.today \.left[^{]*\{[^}]*overdue/);
   assert.doesNotMatch(components, /\.card\.soon \.left[^{]*\{/);
   assert.doesNotMatch(components, /\.card\.near \.left[^{]*\{/);
@@ -457,22 +459,45 @@ test('付箋の影は、畳む演出でも切れない（切る線は付箋の�
   assert.doesNotMatch(compBlock('.card.leaving'), /overflow:hidden/);
 });
 
-test('付箋: 地と予定カードの文字は、2つのテーマで WCAG AA を満たす（本文・副次の文字・単位）', () => {
+/* 付箋の文字は、実際の地（予定の色を --sticky-tint の割合で用紙に混ぜた色）の上で見る。CAT_PALETTE の全色について */
+const CAT_PALETTE = JSON.parse(/var CAT_PALETTE=(\[[^\]]*\])/.exec(read('js/app-view.js'))[1]);
+const pctIn = (re, what) => { const m = re.exec(components); assert.ok(m, what); return Number(m[1]) / 100; };
+const CAT_SHARE = pctIn(/\.meta-attr \.cat\{color:color-mix\(in srgb,var\(--card-col,var\(--color-text-primary\)\) (\d+)%/, 'カテゴリ名の混ぜ率');
+const BTN_SHARE = pctIn(/\.card \.done-btn\{[^}]*border:1\.5px solid color-mix\(in srgb,var\(--card-col,var\(--color-sticky\)\) (\d+)%/, '完了の丸の枠の混ぜ率');
+
+test('付箋: 実際の地の上で、題名・日時・単位・超過・カテゴリ名は WCAG AA（4.5 以上）、完了の丸の枠は 3 以上（CAT_PALETTE の全色・2つのテーマ）', () => {
+  assert.ok(CAT_PALETTE.length >= 30, 'CAT_PALETTE を app-view.js から読めている');
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary']) {
-      assert.ok(ratio(v[fg], v['--color-sticky']) >= 4.5, `${t}: ${fg} on --color-sticky = ${ratio(v[fg], v['--color-sticky']).toFixed(2)}`);
+    const tint = Number(v['--sticky-tint'].replace('%', '')) / 100;
+    for (const c of CAT_PALETTE) {
+      const bg = mixSrgb(c, v['--color-paper'], tint);
+      const check = (fg, min, what) => assert.ok(ratio(fg, bg) >= min, `${t} ${c}: ${what} = ${ratio(fg, bg).toFixed(2)}（${min} 以上）`);
+      check(v['--color-text-primary'], 4.5, '題名・本文');
+      check(v['--color-text-secondary'], 4.5, '日時・メモ・単位');
+      check(mixSrgb(c, v['--color-text-primary'], CAT_SHARE), 4.5, 'カテゴリ名');
+      check(mixSrgb(c, v['--color-text-primary'], BTN_SHARE), 3, '完了の丸の枠');
+    }
+    // 超過の地は混ぜず元の付箋色のままなので、赤い文字はその上で見る
+    assert.ok(ratio(v['--color-status-overdue-text'], v['--color-sticky']) >= 4.5, `${t}: 超過 on --color-sticky = ${ratio(v['--color-status-overdue-text'], v['--color-sticky']).toFixed(2)}（4.5 以上）`);
+  }
+});
+
+test('付箋: 補足と判子の文字は secondary（tertiary は付箋の地の上で割れるため使わない）', () => {
+  assert.match(components, /\.meta-attr\{[^}]*color:var\(--color-text-secondary\)/);
+  assert.match(components, /\.card \.badge i\{color:var\(--color-text-secondary\)\}/);
+  assert.match(components, /\.badge\.ok\{[^}]*color:var\(--color-text-secondary\)/);
+});
+
+test('付箋: 完了の地の上の文字は、2つのテーマで WCAG AA を満たす', () => {
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
+      assert.ok(ratio(v[fg], v['--color-sticky-done']) >= 4.5, `${t}: ${fg} on --color-sticky-done = ${ratio(v[fg], v['--color-sticky-done']).toFixed(2)}`);
     }
   }
 });
 
-test('付箋: 地・日数の列・完了の地の上の文字は、2つのテーマで WCAG AA を満たす', () => {
-  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    for (const bg of ['--color-sticky-tile', '--color-sticky-done']) {
-      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger']) {
-        assert.ok(ratio(v[fg], v[bg]) >= 4.5, `${t}: ${fg} on ${bg} = ${ratio(v[fg], v[bg]).toFixed(2)}`);
-      }
-    }
-  }
+test('刊頭: 左の列（題字と1行の日付）は、右の歯車2つ分（96px）を空けて、歯車の下に潜らない', () => {
+  assert.match(components, /\.head-in>div:first-child\{padding-right:96px\}/);
 });
 
 test('付箋: 予定カードは角の小さい四角・枠なし・地色だけ。紙の繊維・折れの画像・傾き（rotate）は持たない', () => {
@@ -612,14 +637,11 @@ test('ページの地の和紙: いちばん後ろの固定の層（html::before
   assert.notEqual(THEME_BLOCKS.kaki['--img-washi'], THEME_BLOCKS.dark['--img-washi']);
 });
 
-test('ページの地の和紙: 地の色を焼き込むスクリプト（import-textures.py）と index.html が、css の地の色（--color-background-body）と同じ値を使う', () => {
+test('ページの地の和紙: パンチ穴の色と index.html の theme-color が、css の地の色（--color-background-body）と同じ値を使う', () => {
   // パンチ穴は、地の色とそろっていないと、和紙の上で丸の色違いに見える
   // （和紙の画像を作る scripts/prep-washi.py は、地の色を css から読むので、ここでは見ない）
-  const imp = read('scripts/import-textures.py');
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    const body = v['--color-background-body'];
-    assert.match(imp, new RegExp(`'${t}': \\('${body}'`), `import-textures.py の ${t}`);
-    assert.equal(v['--color-hole'], body, `${t}: パンチ穴は地の色`);
+    assert.equal(v['--color-hole'], v['--color-background-body'], `${t}: パンチ穴は地の色`);
   }
   assert.match(read('index.html'), new RegExp(`<meta name="theme-color" content="${THEME_BLOCKS.kaki['--color-background-body']}">`));
 });

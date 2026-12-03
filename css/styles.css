@@ -113,8 +113,6 @@
   --shadow-popover:0 2px 6px rgba(120,80,50,.06), 0 14px 32px -6px rgba(120,80,50,.16);
   /* 予定カード（付箋）：地は用紙より少し色のある淡い温かい色。影は背景から少し浮く程度 */
   --color-sticky:#FFF4DE;
-  --color-sticky-tile:#F8E9CC; /* 付箋の左の日数の列（付箋の地を少し濃くした色） */
-  --color-sticky-fold:#EBD6B0; /* 右下の折れの裏側（折れの画像に焼き込んだ色と同じ。日数の列の境目にも使う） */
   --color-sticky-done:#FAF7F1; /* 完了した付箋（色あせた地。透明にしない＝背景の装飾を透かさない） */
   --img-washi:url("../assets/texture/washi-kaki.webp"); /* ページの地の和紙（継ぎ目なく並ぶタイル。平均の色が --color-background-body） */
   --sticky-tint:14%; /* 付箋の地：予定の色をこの割合で紙の色に混ぜる */
@@ -170,8 +168,6 @@ html[data-theme="dark"]{
   --shadow-popover:0 0 0 1px rgba(255,255,255,.06), 0 10px 24px -6px rgba(0,0,0,.55);
   /* 予定カード（付箋）：墨では面より少し明るい温かい色 */
   --color-sticky:#2E2820;
-  --color-sticky-tile:#352E25;
-  --color-sticky-fold:#463C30;
   --color-sticky-done:#211D18;
   --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨では、地の色のまま繊維がかすかに見える程度に暗く薄くしたもの */
   --sticky-tint:16%; /* 墨では暗い地に混ぜるので、少し強く */
@@ -212,6 +208,8 @@ header{
   border-bottom:1.5px dotted var(--color-rule-dotted);
 }
 .head-in{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--spacing-3);padding:var(--spacing-4) 0 10px}
+/* 左の列（題字と1行の日付）は、右の歯車2つ分（96px）を空けて、歯車の下に潜らない */
+.head-in>div:first-child{padding-right:96px}
 .brand{font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-xl);letter-spacing:.04em;margin:0;line-height:1.2}
 /* 日付・Lv・件数は題字の下の1行（文字は 13px。数字だけ 600） */
 .head-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--spacing-3);margin-top:var(--spacing-1);font-size:var(--font-size-m)}
@@ -259,7 +257,7 @@ header{
 .group-label.is-late{color:var(--color-danger)}
 
 /* ---- 台帳の一枚（カード）：予定カードは付箋。淡い地と浅い影だけ。テープ・傾き・折れ・紙の繊維は付けない。
-   地は予定の色を --sticky-tint の割合で紙の色に混ぜたもの（超過も同じ）。日数の列は地を持たず、境目は予定の色の点線1本 ---- */
+   地は予定の色を --sticky-tint の割合で紙の色に混ぜたもの（超過は混ぜず、元の付箋色のまま）。日数の列は地を持たず、境目は予定の色の点線1本 ---- */
 .card{
   position:relative;display:grid;grid-template-columns:var(--tile-w) 1fr auto;gap:0;
   --tile-w:64px;--tile-h:72px;--card-col:var(--color-sticky);
@@ -269,8 +267,8 @@ header{
 .card .body{padding:17px var(--spacing-3) var(--spacing-3) 14px;min-width:0}
 /* 完了：色あせた付箋。地は不透明（透明にすると固定の背景の装飾が透けて、カードの上に出て見える） */
 .card.done{border:1px dashed var(--color-border);background:var(--color-sticky-done);box-shadow:none}
-/* 超過は枠を付けない。地は予定の色のまま。赤は日数の列の数字・「超過」・日時の文字だけ */
-.card.over{border-color:transparent}
+/* 超過は枠を付けない。地は色を混ぜず元の付箋色のまま。赤は日数の列の数字・「超過」・日時の文字だけ */
+.card.over{border-color:transparent;background:var(--color-sticky)}
 .left{
   width:var(--tile-w);min-height:var(--tile-h);align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -281,6 +279,7 @@ header{
 .card.stale:not(.done) .left{background-color:var(--color-status-overdue-bg);background-image:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--color-danger) 25%,transparent) 0 1px,transparent 1px 5px)}
 .card.done .left{border-right:1px dotted var(--color-border)}
 .card.over .left .n{color:var(--color-status-overdue-text)}
+.card.over .left .u{color:var(--color-status-overdue-text)}
 .card.over .meta-when .num{color:var(--color-status-overdue-text)}
 .left .n{font-family:var(--font-family-num);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1;display:block}
 .left .n.word{font-family:var(--font-family-body);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1.2}
@@ -290,7 +289,7 @@ header{
 .card .done-btn{
   align-self:start;flex:none;width:var(--target-min);height:var(--target-min);margin:var(--spacing-1) var(--spacing-2) 0 0;padding:0;
   display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-full);
-  border:1.5px solid color-mix(in srgb,var(--card-col,var(--color-sticky)) 75%,var(--color-text-primary));
+  border:1.5px solid color-mix(in srgb,var(--card-col,var(--color-sticky)) 40%,var(--color-text-primary));
   background:transparent;color:var(--color-text-primary);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1
 }
 .card .done-btn:hover{background:var(--color-background-surface)}
@@ -298,8 +297,9 @@ header{
 .card.done .title{text-decoration:line-through;text-decoration-color:var(--color-text-tertiary);color:var(--color-text-secondary)}
 .meta{font-size:var(--font-size-m);color:var(--color-text-secondary);display:flex;flex-wrap:wrap;gap:2px var(--spacing-3);align-items:center}
 .cat{font-size:var(--font-size-m);color:var(--color-text-primary);font-weight:var(--font-weight-regular);letter-spacing:.04em}
-.meta-attr{margin-top:3px;gap:3px 10px;color:var(--color-text-tertiary)}
-.meta-attr .cat{color:color-mix(in srgb,var(--card-col,var(--color-text-primary)) 75%,var(--color-text-primary))}
+/* 付箋の中の補足は secondary（tertiary は付箋の地の上で 4.5 を割るため）。カテゴリ名は予定の色を 40% だけ混ぜる（淡い色・暗い色でも 4.5 を保つ） */
+.meta-attr{margin-top:3px;gap:3px 10px;color:var(--color-text-secondary)}
+.meta-attr .cat{color:color-mix(in srgb,var(--card-col,var(--color-text-primary)) 40%,var(--color-text-primary))}
 .meta-attr .cat.place{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .catg::before{content:"#";color:var(--color-text-tertiary);margin-right:1px}
 /* 判子：枠と記号に状態色、文字はインク */
@@ -308,11 +308,12 @@ header{
   padding:0 5px;font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);letter-spacing:.06em;color:var(--color-text-primary);line-height:1.6
 }
 .badge i{font-style:normal;font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
+.card .badge i{color:var(--color-text-secondary)}
 .badge.ai{border-color:var(--color-border-strong);color:var(--color-text-secondary);font-weight:var(--font-weight-regular)}
 .badge.ai i{color:var(--color-text-secondary)}
 .badge.rt{border-color:var(--color-routine)}
 .badge.rt i{color:var(--color-text-secondary)}
-.badge.ok{border-color:var(--color-border);color:var(--color-text-tertiary)}
+.badge.ok{border-color:var(--color-border);color:var(--color-text-secondary)}
 .memo{font-family:var(--font-family-hand);font-size:var(--font-size-m);color:var(--color-text-secondary);margin:6px 0 0;white-space:pre-wrap;padding:0;border:0;background:none}
 /* AI が Discord から足した未確認の項目（docs/DISCORD-IMPORT.md のフェーズ5） */
 .badge.ai-unverified{border-color:var(--color-info);border-style:dashed}
