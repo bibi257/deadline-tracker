@@ -482,7 +482,8 @@ function cardStateOf(it){
     var n=daysBetween(now, ongoing?due:refDate(it));
     st=n<=0?"today":n<=3?"soon":n<=7?"near":"far";
   }
-  var badge=ongoing?["→","進行中","st"]:(STATE_STAMP[st]?STATE_STAMP[st].concat("st"):null);
+  // 日数の列の「超過／あと」と同じことを言う判子は付けない。進行中だけ、文字の印で示す
+  var badge=ongoing?["→","進行中","ok"]:null;
   return {cls:st, badge:badge};
 }
 /* カードの下の線（経過メーター）の長さ（0〜100）。
@@ -574,7 +575,8 @@ function cardOf(it){
     } else {
       // AI が足した未確認の項目は、まず確認（題名と期日を直してから保存）を促す
       if(aiPending) add("確認する","main",function(){ openDialog(it); });
-      add("完了にする",aiPending?"":"main",function(){ complete(it, el); });
+      // 完了（未確認でないもの）は、付箋の右の丸ボタン（下で付ける）。未確認のものは、ふつうの操作の中に置く
+      if(aiPending) add("完了にする","",function(){ complete(it, el); });
       var tkP=toLocalISO(new Date()), tmP=tomorrowKey();
       if(it.pick===tkP||it.pick===tmP) add("一手から外す","",function(){ clearPick(it.id); });
       if(it.pick!==tkP) add("今日の一手にする","",function(){ setPick(it.id, tkP); });
@@ -605,13 +607,20 @@ function cardOf(it){
   }
   add("削除","danger",function(){ if(confirm("「"+it.title+"」を削除します。よろしいですか？")){ animateCardOut(el, "deleting", "", function(){ deleteItem(it); }); } });
   var mainAct=acts.querySelector(".act.main");
-  if(mainAct){
+  // 完了の丸ボタンを出すカード（未確認でない・未完了・複製でない）は、「…」を出して、ほかの操作をそこに畳む
+  var roundDone=!aiPending && !it.done && !isCopy;
+  if(mainAct || roundDone){
     var more=h('<div class="more" hidden></div>');
     Array.prototype.slice.call(acts.children).forEach(function(b){ if(b!==mainAct) more.appendChild(b); });
     var tg=h('<button type="button" class="act more-btn" aria-expanded="false" aria-label="ほかの操作" title="ほかの操作">…</button>');
     tg.onclick=function(){ more.hidden=!more.hidden; tg.setAttribute("aria-expanded", more.hidden?"false":"true"); };
     acts.appendChild(tg);
     acts.parentNode.appendChild(more);
+  }
+  if(roundDone){
+    var doneBtn=h('<button type="button" class="done-btn" data-sfx="own" aria-label="完了にする" title="完了にする">✓</button>');
+    doneBtn.onclick=function(){ complete(it, el); };
+    el.appendChild(doneBtn);
   }
   // 付箋の地の色は、予定につけた色（個別の色が無ければカテゴリの色）を薄めたものにする（混ぜ方は CSS 側）
   el.style.setProperty("--card-col", itemColor(it));
