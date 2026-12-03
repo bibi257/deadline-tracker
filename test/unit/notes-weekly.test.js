@@ -107,11 +107,11 @@ test('failure の送信が届かなかったら、その日のうちにもう一
   assert.deepEqual((await retry.call('POST', '/api/notes/weekly', failure)).body, { ok: true, skipped: true });
 });
 
-test('送信中の要約（印が新しい）には、2つ目を送らない。印が古く止まったものは取り直せる', async () => {
+test('送信中の要約（印が新しい）には、2つ目を送らず 409 を返す。印が古く止まったものは取り直せる', async () => {
   const t = setup();
   const now = parseNow('2026-11-24 06:47') / 1000;
   await t.env.DB.prepare('INSERT INTO notes_weekly (week, at, ok) VALUES (?, ?, 2)').bind('2026-W48', now - 60).run();
-  assert.deepEqual((await t.call('POST', '/api/notes/weekly', summary)).body, { ok: true, skipped: true });
+  assert.equal((await t.call('POST', '/api/notes/weekly', summary)).status, 409, '送信中は、送れていないと返す');
   assert.equal(t.posts.length, 0);
   await t.env.DB.prepare('UPDATE notes_weekly SET at = ? WHERE week = ?').bind(now - 3600, '2026-W48').run();
   assert.equal((await t.call('POST', '/api/notes/weekly', summary)).status, 200);

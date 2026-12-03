@@ -3,6 +3,7 @@ import { postDiscord } from './digest.js';
 import { splitLines } from './discord-import.js';
 import { dateStr, jstParts } from './time.js';
 
+// notes_weekly.ok は送信の状態（NOTE_* の定数）。at は、印を取った時刻（送信中）・送信できた時刻（送信済み）
 export const NOTES_WEEKLY_SCHEMA = [
   'CREATE TABLE IF NOT EXISTS notes_weekly (week TEXT PRIMARY KEY, at INTEGER NOT NULL, ok INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS notes_weekly_fail (week TEXT NOT NULL, stage TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (week, stage, day))',
@@ -14,6 +15,9 @@ const SUMMARY_KEYS = ['kind', 'week', 'start', 'end', 'log_count', 'projects', '
 const FAILURE_KEYS = ['kind', 'week', 'stage'];
 const STAGES = { generate: '生成', auth: '認証', limit: '利用上限', push: '保存', validate: '検査' };
 const SECRET_TEXT = /https?:\/\/|\bghp_|\bgithub_pat_|\bsk-|discord\.com\/api\/webhooks|[A-Za-z0-9!#$%&'()*+,\-.\/:;<=>?@[\\\]^_`{|}~]{32,}/i;
+const NOTE_OPEN = 0; // notes_weekly.ok: 未送信
+const NOTE_SENT = 1; // 送信済み
+const NOTE_SENDING = 2; // 送信中（送る前に印を取る）
 const SENDING_STALE_SEC = 600; // 送信中の印が、この秒数より古ければ送信は止まったとみなして取り直す
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const ownKeys = (v) => Object.keys(v).filter((k) => !SUMMARY_KEYS.includes(k));
@@ -111,7 +115,7 @@ export async function getNotesWeekly(env, url) {
   const week = url.searchParams.get('week');
   if (!week || !WEEK.test(week) || !weekDates(week)) throw new HttpError(400, 'week は実在する ISO 週（YYYY-Www）にしてください');
   const row = await env.DB.prepare('SELECT at, ok FROM notes_weekly WHERE week = ?').bind(week).first();
-  return { ok: true, week, sent: !!(row && row.ok === 1), at: row ? row.at : null };
+  return { ok: true, week, sent: !!(row && row.ok === NOTE_SENT), at: row ? row.at : null };
 }
 
 export async function postNotesWeekly(env, nowSec, url, body) {
@@ -124,12 +128,17 @@ export async function postNotesWeekly(env, nowSec, url, body) {
   if (!/^https:\/\/(?:[a-z]+\.)?discord(?:app)?\.com\/api\/webhooks\/\S+$/.test(rawHook)) throw new HttpError(400, 'DISCORD_WEBHOOK_URL が未設定か URL の形が正しくありません');
   const day = dateStr(nowSec * 1000);
   if (body.kind === 'summary') {
-    await env.DB.prepare('INSERT OR IGNORE INTO notes_weekly (week, at, ok) VALUES (?, ?, 0)').bind(body.week, nowSec).run();
-    // 送信中の印（ok=2）を取ってから送る。同時に来た2つ目は取れないので送らない（二重投稿を防ぐ）。
+    await env.DB.prepare('INSERT OR IGNORE INTO notes_weekly (week, at, ok) VALUES (?, ?, ?)').bind(body.week, nowSec, NOTE_OPEN).run();
+    // 送信中の印を取ってから送る。同時に来た2つ目は取れないので送らない（二重投稿を防ぐ）。
     // 印が古いまま残った（送信の途中で止まった）ときだけ、10分たってから取り直せる
-    const claim = await env.DB.prepare('UPDATE notes_weekly SET ok = 2, at = ? WHERE week = ? AND (ok = 0 OR (ok = 2 AND at < ?))')
-      .bind(nowSec, body.week, nowSec - SENDING_STALE_SEC).run();
-    if (!claim.meta.changes) return { status: 200, body: { ok: true, skipped: true } };
+    const claim = await env.DB.prepare('UPDATE notes_weekly SET ok = ?, at = ? WHERE week = ? AND (ok = ? OR (ok = ? AND at < ?))')
+      .bind(NOTE_SENDING, nowSec, body.week, NOTE_OPEN, NOTE_SENDING, nowSec - SENDING_STALE_SEC).run();
+    if (!claim.meta.changes) {
+      const row = await env.DB.prepare('SELECT ok FROM notes_weekly WHERE week = ?').bind(body.week).first();
+      // 別の要求が送信中なら、送れていないと返す（送信済みなら 200 で skipped）
+      if (row && row.ok === NOTE_SENDING) return { status: 409, body: { ok: false, error: '同じ週のまとめを送信中です。少し待ってから送り直してください' } };
+      return { status: 200, body: { ok: true, skipped: true } };
+    }
   } else {
     const result = await env.DB.prepare('INSERT OR IGNORE INTO notes_weekly_fail (week, stage, day, at) VALUES (?, ?, ?, ?)').bind(body.week, body.stage, day, nowSec).run();
     if (!result.meta.changes) return { status: 200, body: { ok: true, skipped: true } };
@@ -138,17 +147,17 @@ export async function postNotesWeekly(env, nowSec, url, body) {
     await postDiscord(rawHook, wouldPost, { fetchFn: env.FETCH ?? fetch, ...(env.SLEEP ? { sleep: env.SLEEP } : {}) });
   } catch (e) {
     // 送れなかったら記録を戻す（次の回にもう一度送れるように）
-    if (body.kind === 'summary') await env.DB.prepare('UPDATE notes_weekly SET ok = 0 WHERE week = ?').bind(body.week).run();
+    if (body.kind === 'summary') await env.DB.prepare('UPDATE notes_weekly SET ok = ? WHERE week = ?').bind(NOTE_OPEN, body.week).run();
     else await env.DB.prepare('DELETE FROM notes_weekly_fail WHERE week = ? AND stage = ? AND day = ?').bind(body.week, body.stage, day).run();
     throw new HttpError(502, e.message);
   }
-  if (body.kind === 'summary') await env.DB.prepare('UPDATE notes_weekly SET ok = 1, at = ? WHERE week = ?').bind(nowSec, body.week).run();
+  if (body.kind === 'summary') await env.DB.prepare('UPDATE notes_weekly SET ok = ?, at = ? WHERE week = ?').bind(NOTE_SENT, nowSec, body.week).run();
   return { status: 200, body: { ok: true } };
 }
 
 export async function notesWeeklySent(env, week) {
   const row = await env.DB.prepare('SELECT ok FROM notes_weekly WHERE week = ?').bind(week).first();
-  return !!(row && row.ok === 1);
+  return !!(row && row.ok === NOTE_SENT);
 }
 
 export function previousIsoWeek(nowSec) {
