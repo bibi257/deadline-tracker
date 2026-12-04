@@ -259,3 +259,29 @@ test('おすすめの順番: 期限切れ・今日が締切の行には締切日
   assert.match(body, /1\. 昨日の課題 ［課題］ … 2日超過(?:・[^\n]+)?\n2\. 今日の課題 ［課題］ … 今日が締切(?:・[^\n]+)?\n/);
   assert.doesNotMatch(body, /1\/28（水）・2日超過|1\/30（金）・今日が締切/);
 });
+
+test('送信の429が再試行の上限まで続いたら、つながらなかったとは言わず、上限に達したと伝える', async () => {
+  const g = fakeGoogle({ send: [{ status: 429 }, { status: 429 }, { status: 429 }] });
+  const e = await sendGmail(CFG, { subject: 's', body: 'b', nowMs: 0, messageId: 'm' }, { fetchFn: g.fetchFn, ...quick }).catch((x) => x);
+  assert.match(e.message, /HTTP 429/);
+  assert.match(e.message, /上限/);
+  assert.doesNotMatch(e.message, /接続できませんでした/);
+});
+
+test('メール: 題名に改行があっても、1件は1行に収まる（一覧の行が崩れない）', () => {
+  const body = buildMailBody({ items: [
+    { title: '提出\n物', due_date: '2026-02-02', due_time: null, category: '課題', recurring: false },
+  ], source_updated_at: null }, '2026-02-02');
+  const rows = body.split('\n').filter((l) => l.includes('提出'));
+  assert.ok(rows.some((l) => /^- 提出 物 ［課題］/.test(l)), rows.join(' | '));
+});
+
+test('メール: 分類・繰り返し・場所・メモに改行があっても、1件は1行に収まる（場所・メモは次の行の字下げ）', () => {
+  const body = buildMailBody({ items: [
+    { title: '提出', due_date: '2026-02-02', due_time: null, category: '課\n題', recurring: false, repeat: '毎\n週', place: '図書\n館', memo: 'a\r\nb' },
+  ], source_updated_at: null }, '2026-02-02');
+  const lines = body.split('\n');
+  assert.ok(lines.some((l) => /^- 提出 ［課 題］ .* ／毎 週$/.test(l)), lines.join(' | '));
+  assert.ok(lines.includes('    場所： 図書 館'), lines.join(' | '));
+  assert.ok(lines.includes('    メモ： a b'), lines.join(' | '));
+});

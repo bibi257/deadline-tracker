@@ -104,3 +104,19 @@ test('夜の再通知・週次レビュー: オフセット付きの締切（+09
   assert.match(night, /今日 18:00 まで/);
   assert.match(weekly(data, '2026-01-29 20:23')[0], /オフセットの締切/);
 });
+
+// 負荷予報の回の数え方（残り回数・取りやめ）。毎週の予定も、2回目以降を残り回数と取りやめに従って数える
+test('負荷予報: 残り回数を超える回は数えない（残り1回の毎週の予定は来週だけ）', () => {
+  const due = new Date(parseNow('2026-12-07 10:00')).toISOString();
+  const lines = weekly({ items: [{ id: 'a', title: '残り1回', cat: '課題', rep: 'weekly', repCount: 1, due, done: false }], completions: [] }, '2026-12-06 20:00')[1].split('\n');
+  assert.match(lines.find((l) => l.startsWith('- 来週')), /：1件/);
+  assert.match(lines.find((l) => l.startsWith('- 再来週')), /：0件/);
+});
+
+test('負荷予報: 取りやめた回（skip）は数えない（2回目以降も）', () => {
+  const due = new Date(parseNow('2026-12-07 10:00')).toISOString();
+  const data = { items: [{ id: 'b', title: '毎週', cat: '課題', rep: 'weekly', repCount: 0, due, skip: ['2026-12-14'], done: false }], completions: [] };
+  const lines = weekly(data, '2026-12-06 20:00')[1].split('\n');
+  assert.match(lines.find((l) => l.startsWith('- 来週')), /：1件/);
+  assert.match(lines.find((l) => l.startsWith('- 再来週')), /：0件/);
+});

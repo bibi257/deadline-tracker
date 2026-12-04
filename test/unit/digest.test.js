@@ -129,16 +129,24 @@ test('postDiscord: 本文を順番に送る。allowed_mentions も一緒に送�
   assert.ok(calls.every((c) => c.url === WEBHOOK && c.type === 'application/json'));
 });
 
-test('postDiscord: 429・5xx・通信エラーはやり直す。4xx（その他）はやり直さない', async () => {
+test('postDiscord: 429（回数制限）だけやり直す。5xx・通信エラー・4xx はやり直さない（届いた可能性があるものは二重に送らない）', async () => {
   const slept = [];
   const sleep = async (ms) => { slept.push(ms); };
   const seq = (...r) => { const q = [...r]; return async () => { const x = q.shift(); if (x instanceof Error) throw x; return new Response(null, { status: x }); }; };
-  await postDiscord(WEBHOOK, [{ content: 'a' }], { fetchFn: seq(429, 500, new Error('net'), 204), sleep });
-  assert.deepEqual(slept, [2000, 2000, 2000]);
-  await assert.rejects(postDiscord(WEBHOOK, [{ content: 'a' }], { fetchFn: seq(500, 500, 500, 500), sleep }), /HTTP 500/);
+  await postDiscord(WEBHOOK, [{ content: 'a' }], { fetchFn: seq(429, 429, 204), sleep });
+  assert.deepEqual(slept, [2000, 2000]);
+  for (const bad of [500, 503]) {
+    let n = 0;
+    await assert.rejects(postDiscord(WEBHOOK, [{ content: 'a' }], { fetchFn: async () => { n++; return new Response(null, { status: bad }); }, sleep }), new RegExp(`HTTP ${bad}`));
+    assert.equal(n, 1, `${bad} は1回だけ送る`);
+  }
+  let m = 0;
+  await assert.rejects(postDiscord(WEBHOOK, [{ content: 'a' }], { fetchFn: async () => { m++; throw new Error('reset'); }, sleep }), /通信エラー/);
+  assert.equal(m, 1, '通信エラーは1回だけ送る');
   let n = 0;
   await assert.rejects(postDiscord(WEBHOOK, [{ content: 'a' }], { fetchFn: async () => { n++; return new Response(null, { status: 404 }); }, sleep }), /HTTP 404/);
   assert.equal(n, 1);
+  await assert.rejects(postDiscord(WEBHOOK, [{ content: 'a' }], { fetchFn: seq(429, 429, 429, 429), sleep }), /HTTP 429/);
 });
 
 test('postDiscord: エラー文に Webhook の URL（トークン）を含めない', async () => {

@@ -91,3 +91,29 @@ test('notesStaleNote は火曜の未送信だけに出す', async () => {
   await t.env.DB.prepare('INSERT INTO notes_weekly (week, at, ok) VALUES (?, ?, 1)').bind('2026-W47', tue).run();
   assert.equal(await notesStaleNote(t.env, tue), null);
 });
+
+test('previousIsoWeek は、火曜以外の曜日でも、1週前の ISO 週を返す', () => {
+  assert.equal(previousIsoWeek(parseNow('2026-01-09 10:00') / 1000), '2026-W01'); // 金曜: 1週前の日は 1/2（W01）
+  assert.equal(previousIsoWeek(parseNow('2026-01-13 10:00') / 1000), '2026-W02'); // 火曜
+  assert.equal(previousIsoWeek(parseNow('2026-01-04 10:00') / 1000), '2025-W52'); // 日曜: 年をまたぐ週
+});
+
+test('failure の送信が届かなかったら、その日のうちにもう一度送れる', async () => {
+  const retry = setup({ FETCH: async () => new Response(null, { status: 500 }), SLEEP: async () => {} });
+  const failure = { kind: 'failure', week: '2026-W48', stage: 'auth' };
+  assert.equal((await retry.call('POST', '/api/notes/weekly', failure)).status, 502);
+  retry.env.FETCH = async () => new Response(null, { status: 204 });
+  assert.equal((await retry.call('POST', '/api/notes/weekly', failure)).status, 200);
+  assert.deepEqual((await retry.call('POST', '/api/notes/weekly', failure)).body, { ok: true, skipped: true });
+});
+
+test('送信中の要約（印が新しい）には、2つ目を送らず 409 を返す。印が古く止まったものは取り直せる', async () => {
+  const t = setup();
+  const now = parseNow('2026-11-24 06:47') / 1000;
+  await t.env.DB.prepare('INSERT INTO notes_weekly (week, at, ok) VALUES (?, ?, 2)').bind('2026-W48', now - 60).run();
+  assert.equal((await t.call('POST', '/api/notes/weekly', summary)).status, 409, '送信中は、送れていないと返す');
+  assert.equal(t.posts.length, 0);
+  await t.env.DB.prepare('UPDATE notes_weekly SET at = ? WHERE week = ?').bind(now - 3600, '2026-W48').run();
+  assert.equal((await t.call('POST', '/api/notes/weekly', summary)).status, 200);
+  assert.equal(t.posts.length, 1);
+});

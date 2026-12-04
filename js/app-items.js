@@ -136,11 +136,15 @@ function postpone(it){
   it.seq=(it.seq||0)+1;
   save(); render();
   if(techoStyle()) playSfx("pita"); // 手帳風：付箋を貼り直す控えめな「ぴたっ」
+  var pid=it.id;
   toast("締切を "+fmtDue(nd,it.allDay)+" に延期しました", "元に戻す", function(){
-    it.due=before.due;
-    if(before.start) it.start=before.start; else delete it.start;
-    if(before.pick) it.pick=before.pick;
-    it.seq=(it.seq||0)+1;
+    // 同期で一覧の項目が差し替わっていることがあるので、ID で探し直してから戻す（moveToDay と同じ）
+    var cur=db.items.find(function(x){ return x.id===pid; });
+    if(!cur){ toast("元に戻せませんでした（項目が見つかりませんでした）"); return; }
+    cur.due=before.due;
+    if(before.start) cur.start=before.start; else delete cur.start;
+    if(before.pick) cur.pick=before.pick;
+    cur.seq=(cur.seq||0)+1;
     save(); render(); scheduleAutoSync();
   });
   scheduleAutoSync();

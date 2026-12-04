@@ -28,6 +28,9 @@ export function targetDate(nowMs, mode = 'auto') {
 
 export const subjectFor = (target) => `${SUBJECT_PREFIX}${jp(target)}の予定と締切`;
 
+// 題名に改行があると、1件の行が崩れるため空白にする（場所・メモと同じ扱い）
+const oneLine = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ');
+
 function line(e, today) {
   let when = jp(e.due_date) + (e.due_time ? ` ${e.due_time}` : ' 終日');
   if (e.start_date === e.due_date && e.start_time && e.due_time) {
@@ -39,10 +42,10 @@ function line(e, today) {
   let extra = '';
   if (today && e.due_date < today) extra = `（${diffDays(today, e.due_date)}日超過）`;
   else if (today && e.due_date > today) extra = `（あと${diffDays(e.due_date, today)}日）`;
-  let s = `- ${mark}${e.title} ［${e.category ?? ''}］ ${when}${extra}`;
-  if (e.repeat) s += ` ／${e.repeat}`;
-  if (typeof e.place === 'string' && e.place) s += `\n    場所： ${e.place.replaceAll('\n', ' ')}`;
-  if (typeof e.memo === 'string' && e.memo) s += `\n    メモ： ${e.memo.replaceAll('\n', ' ')}`;
+  let s = `- ${mark}${oneLine(e.title)} ［${oneLine(e.category)}］ ${when}${extra}`;
+  if (e.repeat) s += ` ／${oneLine(e.repeat)}`;
+  if (typeof e.place === 'string' && e.place) s += `\n    場所： ${oneLine(e.place)}`;
+  if (typeof e.memo === 'string' && e.memo) s += `\n    メモ： ${oneLine(e.memo)}`;
   return s;
 }
 
@@ -74,7 +77,7 @@ function score(e, target) {
   const w = CAT_WEIGHT[e.category ?? ''] ?? 0;
   if (w) {
     s += w;
-    if (w > 0) why += `・${e.category}を優先`;
+    if (w > 0) why += `・${oneLine(e.category)}を優先`;
   }
   return { s, why };
 }
@@ -92,7 +95,7 @@ function prioritySection(items, target) {
   rows.slice(0, TOP_N).forEach((r, i) => {
     const d = diffDays(r.e.due_date, target);
     const dayText = d > 0 ? `${jp(r.e.due_date)}・` : '';
-    out.push(`${i + 1}. ${r.e.title} ［${r.e.category ?? ''}］ … ${dayText}${r.why}`);
+    out.push(`${i + 1}. ${oneLine(r.e.title)} ［${oneLine(r.e.category)}］ … ${dayText}${r.why}`);
   });
   out.push('');
   return out;
@@ -238,6 +241,7 @@ async function withRetry(fn, { sleep, retries, statuses = RETRY_STATUS, onError 
       const res = await fn();
       if (!statuses.has(res.status)) return res;
       last = new Error(`HTTP ${res.status}`);
+      last.status = res.status; // 呼び出し元が、状態で判定できるように
     } catch (e) {
       if (!onError) throw e;
       last = e;
@@ -278,11 +282,18 @@ export async function getAccessToken(cfg, { fetchFn, sleep, retries }) {
 export async function sendGmail(cfg, { subject, body, nowMs, messageId }, { fetchFn = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retries = 2 } = {}) {
   const token = await getAccessToken(cfg, { fetchFn, sleep, retries });
   const raw = toBase64Url(encoder.encode(buildRawMessage({ from: cfg.from, to: cfg.to, subject, body, date: nowMs, messageId })));
-  const res = await withRetry(() => fetchFn(SEND_URL, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ raw }),
-  }), { sleep, retries, statuses: SEND_RETRY_STATUS, onError: false }).catch(() => { throw new Error('Gmail に接続できませんでした'); });
+  let res;
+  try {
+    res = await withRetry(() => fetchFn(SEND_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ raw }),
+    }), { sleep, retries, statuses: SEND_RETRY_STATUS, onError: false });
+  } catch (e) {
+    // 429 が続いたときは、つながらなかったのではなく上限に達している（withRetry は最後の HTTP 状態を status に入れて投げる）
+    if (e && e.status === 429) throw new Error('Gmail の送信が上限に達しました（HTTP 429）。しばらくしてから、もう一度お試しください');
+    throw new Error('Gmail に接続できませんでした');
+  }
   const j = await readJson(res);
   if (!res.ok) {
     const msg = typeof j?.error?.message === 'string' ? j.error.message.slice(0, 150) : '';

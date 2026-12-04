@@ -7,6 +7,7 @@
 // 見出しの件数と負荷予報には、自動完了の予定（締切を過ぎると自動で完了になる）を数えない（アプリのカレンダーと同じ規則。一覧には出す）。
 // 月曜の data.json の添付（send_backup）は移植しない。世代バックアップが D1 にあり、メモを含む全データを Discord に置かないため。
 import { alt, clean, count, ep, nextOcc, parsable, uriEncode } from './digest.js';
+import { occurrences } from './recurrence.js';
 import { cmpStr, dateStr, diffDays, fromJst, isObj, jstDow, jstParts } from './time.js';
 
 // 負荷予報で ⚠️ を付ける件数（1週間の合計 / 1カテゴリ）。app-calendar.js の LOAD_WARN / CAT_WARN と同じ。変えるときは両方そろえる
@@ -217,6 +218,23 @@ function repStats(data, nowS) {
   });
 }
 
+/**
+ * 繰り返しの予定の回のうち、from〜to（epoch 秒、to は含まない）に入るものを返す。
+ * 残り回数（repCount）は nextOcc と同じく「今の回から数えた残り」、取りやめた回（skip）は飛ばす。回の数え方は recurrence.js の occurrences に任せる。
+ */
+export function repeatOccurrences(it, from, to) {
+  const out = [];
+  const occ = occurrences(ep(it.due), alt(it.rep, 'none'), {
+    anchor: alt(it.repDay, null), repCount: alt(it.repCount, 0),
+    skip: Array.isArray(it.skip) ? it.skip : [], fromSec: from,
+  });
+  for (const o of occ) {
+    if (o >= to) break;
+    if (o >= from) out.push(o);
+  }
+  return out;
+}
+
 /** 負荷予報（来週・再来週）。自動完了の予定は数えない */
 function loadForecast(data, s) {
   const to = s + 14 * DAY_S;
@@ -226,11 +244,7 @@ function loadForecast(data, s) {
     const c = alt(it.cat, 'その他');
     const occs = [];
     if (alt(it.rep, 'none') === 'none') occs.push(ep(it.due));
-    else {
-      const f = nextOcc(it, s);
-      const p = { weekly: 7, biweekly: 14 }[it.rep] ?? null;
-      if (f !== null) for (let k = 0; k < (p === null ? 1 : 3); k++) occs.push(f + (p === null ? 0 : k * p * DAY_S));
-    }
+    else occs.push(...repeatOccurrences(it, s, to));
     for (const o of occs) if (o >= s && o < to) all.push({ c, w: Math.floor((o - s) / (7 * DAY_S)) });
   }
   const md = (sec) => { const p = jstParts(sec * 1000); return `${p.mo}/${p.d}`; };

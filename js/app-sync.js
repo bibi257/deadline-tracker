@@ -627,7 +627,12 @@ function doSync(cfg,statusEl,backedUp){
       return res;
     })
     .then(function(res){
-      if(!res.ok) return res.json().then(function(e){ throw new Error(e.message||e.error||("HTTP "+res.status)); });
+      if(!res.ok){
+        // JSON でない応答（HTML のエラーページなど）や null でも、HTTP の状態だけを伝える
+        return res.json().catch(function(){ return {}; }).then(function(e){
+          throw new Error((e&&(e.message||e.error))||("HTTP "+res.status));
+        });
+      }
       markSynced("同期");
       markPulled(); // 自分が今アップロードした内容＝この端末の最新状態、として扱う
       _autoSyncFailShown=""; _lastAutoSyncError=null; // 手動の同期が通ったので、自動同期の失敗の表示は消す
