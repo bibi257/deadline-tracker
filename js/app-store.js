@@ -224,7 +224,16 @@ function adoptIncoming(d,opts){
   opts=opts||{};
   var check=opts.check||sanitizeIncomingItems(Array.isArray(d.items)?d.items:[]);
   if(Array.isArray(d.items)) db.items=check.kept;
-  if(check.quarantined.length) db.quarantine=db.quarantine.concat(check.quarantined);
+  if(check.quarantined.length){
+    // 「idが重複している」は、同じ id の隔離が既にあれば足さない（同じデータを取り込み直すたびに隔離が重なって増えないように）。他の理由は従来どおり足す
+    var dupIds=Object.create(null);
+    db.quarantine.forEach(function(q){ if(q&&q.reason==="idが重複している"&&q.raw&&typeof q.raw.id==="string") dupIds[q.raw.id]=true; });
+    db.quarantine=db.quarantine.concat(check.quarantined.filter(function(q){
+      if(q.reason!=="idが重複している") return true;
+      if(dupIds[q.raw.id]) return false; // 既にある分と、同じ取り込みの中で先に足した分は重ねない
+      dupIds[q.raw.id]=true; return true;
+    }));
+  }
   var meta=sanitizeIncomingMeta(d);
   if(meta.templates) db.templates=meta.templates;
   if(Array.isArray(d.trash)) db.trash=tidyTrash(d.trash); // 起動時の load と同じ整理（30日・30件）をかける

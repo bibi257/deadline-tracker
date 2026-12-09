@@ -257,18 +257,23 @@ function loadForecast(data, s) {
   });
 }
 
-/** 月の最初の日曜（1〜7日）だけ出す、サブスクなどの月あたりの支出 */
-function subscriptions(data) {
+/** 月の最初の日曜（1〜7日）だけ出す、サブスクなどの月あたりの支出。now はミリ秒 */
+function subscriptions(data, now) {
   const yen = (it) => {
     const m = /(?:¥|￥)\s*([0-9][0-9,]*)|([0-9][0-9,]*)\s*円/.exec(typeof it.memo === 'string' ? it.memo : '');
     return m ? Number((m[1] ?? m[2]).replace(/,/g, '')) : null;
   };
   const factor = { monthly: 1, yearly: 1 / 12, weekly: 52 / 12, biweekly: 26 / 12 };
   const xs = items(data).filter((it) => !truthy(it.done) && alt(it.cat, '') === SUBSC_CAT)
-    .map((it) => ({ t: clean(alt(it.title, '')), v: yen(it), rep: alt(it.rep, 'none') }));
+    .map((it) => ({ t: clean(alt(it.title, '')), v: yen(it), rep: alt(it.rep, 'none'), e: ep(it.due) }));
   const ok = xs.filter((x) => x.v !== null && factor[x.rep] !== undefined).map((x) => ({ ...x, m: cround(x.v * factor[x.rep]) }));
+  // 単発（繰り返しなし・金額あり）は、締切が「今月の1日〜来月の末日」の範囲にあるものだけ出す（過ぎた分は今月まで、来月分は予告）。
+  // 締切が読めないもの（e が NaN）は範囲に入らない
+  const p = jstParts(now);
+  const rangeFrom = fromJst(p.y, p.mo, 1) / 1000;
+  const rangeTo = fromJst(p.y, p.mo + 2, 1) / 1000; // 来月の末日の次の日の0時（この時刻より前まで）
   // 繰り返しなし（rep='none'）で金額がある項目は「単発」。月あたりには混ぜず、金額と件数だけ別に出す
-  const one = xs.filter((x) => x.v !== null && x.rep === 'none');
+  const one = xs.filter((x) => x.v !== null && x.rep === 'none' && x.e >= rangeFrom && x.e < rangeTo);
   const no = xs.filter((x) => x.v === null).map((x) => x.t);
   const out = [];
   if (ok.length > 0) {
@@ -334,7 +339,7 @@ export function buildWeekly(data, { now, appUrl = '' }) {
   if (reps.length > 0) extra += `\n## 🔁 繰り返しの調子（直近4週）\n${reps.join('\n')}`;
   extra += `\n\n## 📈 負荷予報\n${loadForecast(data, ws).join('\n')}`;
   if (SUBSC_CAT && p.d <= 7) {
-    const sub = subscriptions(data);
+    const sub = subscriptions(data, now);
     if (sub.length > 0) extra += `\n\n## 💳 ${SUBSC_CAT}\n${sub.join('\n')}`;
   }
   if (appUrl) extra += `\n\n## 🔗 リンク\n- [アプリを開く](<${appUrl}>)`;

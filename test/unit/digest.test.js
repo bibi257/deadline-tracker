@@ -23,6 +23,11 @@ test('clean: 改行・タブ・制御文字（\\u0000〜\\u001f と \\u007f）�
   assert.equal(clean('通常の文字 abc'), '通常の文字 abc');
 });
 
+test('clean: Unicode の改行（U+0085・U+2028・U+2029）も空白にする。全角スペースは変えない', () => {
+  assert.equal(clean('a\u0085b\u2028c\u2029d'), 'a b c d');
+  assert.equal(clean('通常の文字　と全角スペース'), '通常の文字　と全角スペース');
+});
+
 test('テスト用データの締切一覧が bash 版と1文字まで同じ', () => {
   const { content } = buildDigest(JSON.parse(read('fixtures/data.json')), { now: parseNow('2026-01-30 06:47'), ...cfg });
   matchExpected(dryRun(discordBodies(content)), 'expected/digest-daily.txt');

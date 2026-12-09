@@ -39,6 +39,38 @@ export function createD1() {
 }
 
 /**
+ * テスト用: SQL が pattern に合う書き込みを、最初の times 回だけ失敗させ、それ以降は成功させる（一時的な失敗の再現）。
+ * run も batch の中の文も対象。batch は途中で失敗すると全体が戻る（D1 と同じ）
+ */
+export function withTransientWriteFailures(db, pattern, times) {
+  let left = times;
+  const failOnce = () => {
+    if (left > 0) {
+      left -= 1;
+      throw new Error('D1 の書き込みに失敗（テスト・一時的）');
+    }
+  };
+  const wrap = (s) => ({
+    bind: (...p) => wrap(s.bind(...p)),
+    first: (col) => s.first(col),
+    all: () => s.all(),
+    run: async () => {
+      failOnce();
+      return s.run();
+    },
+    _runSync: () => {
+      failOnce();
+      return s._runSync();
+    },
+  });
+  return {
+    prepare: (sql) => (pattern.test(sql) ? wrap(db.prepare(sql)) : db.prepare(sql)),
+    batch: (list) => db.batch(list),
+    _raw: db._raw,
+  };
+}
+
+/**
  * テスト用: SQL が pattern に合う文だけ、書き込みを失敗させる（run も batch の中の文も）。
  * それ以外の文は、渡した D1 シム（createD1 の結果）にそのまま流す。
  */

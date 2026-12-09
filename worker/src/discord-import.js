@@ -25,6 +25,8 @@ export const DISCORD_IMPORT_SCHEMA = [
 export const BATCH_TTL = 6 * 3600; // 受付番号の有効期間（秒）
 export const MAX_CONTENT = 3000; // 1件の本文・コメントの上限（文字）。超えた分は切る
 export const MAX_TOTAL = 40000; // 1回に渡す中間データの上限（文字の合計）。超えた分は次の回に回す
+const RECORD_RETRIES = 3; // 記録の書き込みの再試行の上限（最初の1回を除く）
+const RECORD_RETRY_MS = 500; // 再試行の間隔（ミリ秒）
 const MAX_DEADLINES = 50;
 const MAX_TEXT = 300;
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -128,6 +130,21 @@ export async function lastImportAt(env) {
 }
 
 const isStr = (v) => typeof v === 'string';
+
+/**
+ * 記録の書き込み（振り返りの記録・続きの位置・done への更新）を、一時的な失敗のために短い間隔で最大 RECORD_RETRIES 回まで試し直す。
+ * 上限まで失敗したら最後の例外を投げる（呼び出し側が握ってログに残す）。notes-weekly.js の送信済みの記録でも使う
+ */
+export async function withRecordRetry(fn, sleep) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (attempt >= RECORD_RETRIES) throw e;
+      await sleep(RECORD_RETRY_MS);
+    }
+  }
+}
 // ids は JSON から作った普通のオブジェクト。`in` だと constructor などの継承したキーも通るので、自身のキーだけを見る（Object.hasOwn）
 const realDate = (s) => DAY_KEY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
@@ -339,6 +356,7 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
   const claimed = await env.DB.prepare("UPDATE discord_batch SET status = 'importing' WHERE id = ? AND status = 'pending'").bind(body.batch).run();
   if (claimed.meta.changes !== 1) throw new HttpError(409, 'この受付番号は取り込み中か、取り込み済みです');
   const opts = { fetchFn: env.FETCH ?? fetch, ...(env.SLEEP ? { sleep: env.SLEEP } : {}) };
+  const sleep = env.SLEEP ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const fail = async (status, msg, notify) => {
     await env.DB.prepare("UPDATE discord_batch SET status = 'failed' WHERE id = ?").bind(body.batch).run();
     // 失敗したことだけを短く知らせる（メッセージの本文は含めない）
@@ -367,10 +385,10 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
   // 振り返りは投稿済みなので、ここから後の記録が失敗しても取り込みは成功として終える（握って続行し、失敗はログに残す）。
   // 締切の追加自体の失敗は、従来どおり失敗として返す。done への更新は必ず試みる（「取り込み中」のまま残ると、同じ受付番号の再送が 409 で止まるため）
   if (msgIds.length) {
-    await env.DB.batch([
+    await withRecordRetry(() => env.DB.batch([
       ...msgIds.map((m) => env.DB.prepare('INSERT OR IGNORE INTO discord_reviewed (message_id, at) VALUES (?, ?)').bind(m, nowSec)),
       env.DB.prepare('DELETE FROM discord_reviewed WHERE at < ?').bind(nowSec - 30 * 86400),
-    ]).catch((e) => { console.error('Discord の取り込みの記録に失敗しました', e.message); });
+    ]), sleep).catch((e) => { console.error('Discord の取り込みの記録に失敗しました', e.message); });
   }
   let added = [];
   if (items.length) {
@@ -380,7 +398,7 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
       return fail(e instanceof HttpError ? e.status : 500, `締切の追加に失敗しました（${e.message}）`, 'Discord の取り込みで、締切の追加に失敗しました。次の回にやり直します');
     }
   }
-  await saveCursors(env, JSON.parse(row.cursors), nowSec).catch((e) => { console.error('Discord の取り込みの続きの位置の保存に失敗しました', e.message); });
-  await env.DB.prepare("UPDATE discord_batch SET status = 'done' WHERE id = ?").bind(body.batch).run().catch((e) => { console.error('Discord の取り込みの完了の記録に失敗しました', e.message); });
+  await withRecordRetry(() => saveCursors(env, JSON.parse(row.cursors), nowSec), sleep).catch((e) => { console.error('Discord の取り込みの続きの位置の保存に失敗しました', e.message); });
+  await withRecordRetry(() => env.DB.prepare("UPDATE discord_batch SET status = 'done' WHERE id = ?").bind(body.batch).run(), sleep).catch((e) => { console.error('Discord の取り込みの完了の記録に失敗しました', e.message); });
   return { ok: true, valid: true, posted, reposting, added: added.length, skipped: items.length - added.length };
 }

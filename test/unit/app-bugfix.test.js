@@ -98,27 +98,69 @@ test('A1b 回の移動（openOccurrenceMove）: 設定から消えたカテゴ�
 
 /* ---- A2 ---- */
 
-test('A2 goToCard: 定期予定がオフでカードが見つからないとき、定期予定を表示に戻してから描き直し、カードへ寄せる', () => {
-  const state = { 'list-show-routine': '0', 'ui-ai-filter': 'only' };
+/**
+ * goToCard を、偽の一覧の画面で動かす。描き直したあとにカードが見えるかは visibleAfter（表示の設定を受け取る）で決める。
+ * 戻り値: 設定の最後の値・描き直したときの定期表示・カードまで寄せたか・画面の変数
+ */
+function runGoToCard(id, { items, routine, visibleAfter }) {
+  const state = { 'list-show-routine': routine, 'ui-ai-filter': 'only' };
   let rendered = false;
   let routineAtRender = null;
   let scrolled = false;
   const card = { classList: { add() {}, remove() {} }, scrollIntoView() { scrolled = true; } };
   const ctx = loadAppFunctions(['goToCard'], {
     window: {},
-    document: { querySelector: () => (rendered ? card : null) },
+    db: { items },
+    document: { querySelector: () => (rendered && visibleAfter(state) ? card : null) },
     store: { get: (k) => state[k] ?? null, set: (k, v) => { state[k] = v; } },
     render() { rendered = true; routineAtRender = state['list-show-routine']; },
     motionOn: () => false,
     filter: '仕事', searchKw: '会議',
   });
-  ctx.goToCard('r1');
+  ctx.goToCard(id);
+  return { state, ctx, routineAtRender, scrolled };
+}
+
+test('A2 goToCard: 対象が定期予定でカードが見つからないとき、定期予定を表示に戻してから描き直し、カードへ寄せる', () => {
+  const { state, ctx, routineAtRender, scrolled } = runGoToCard('r1', {
+    items: [{ id: 'r1', title: '定期', rep: 'weekly' }],
+    routine: '0',
+    visibleAfter: (s) => s['list-show-routine'] === '1',
+  });
   assert.equal(routineAtRender, '1', '描き直すときには定期予定が表示に戻っている');
   assert.equal(state['list-show-routine'], '1');
   assert.equal(state['ui-ai-filter'], 'all');
   assert.equal(ctx.filter, 'ALL');
   assert.equal(ctx.searchKw, '');
   assert.equal(scrolled, true, 'カードまで寄せられる');
+});
+
+test('A2 goToCard: 対象が定期予定でない（rep なし・none）ときは、定期予定の表示を戻さない。絞り込みなどは外す', () => {
+  for (const item of [{ id: 'n1', title: '単発' }, { id: 'n1', title: '単発', rep: 'none' }]) {
+    const { state, ctx, routineAtRender, scrolled } = runGoToCard('n1', {
+      items: [item],
+      routine: '0',
+      visibleAfter: () => true,
+    });
+    assert.equal(routineAtRender, '0', '描き直すときも、定期予定の表示はオフのまま');
+    assert.equal(state['list-show-routine'], '0');
+    assert.equal(state['ui-ai-filter'], 'all');
+    assert.equal(ctx.filter, 'ALL');
+    assert.equal(scrolled, true, 'カードまで寄せられる');
+  }
+});
+
+test('A2 goToCard: 対象が db.items に無いときは、定期予定の表示を戻さない', () => {
+  const { state, ctx, routineAtRender, scrolled } = runGoToCard('missing', {
+    items: [{ id: 'r1', title: '定期', rep: 'weekly' }],
+    routine: '0',
+    visibleAfter: () => false,
+  });
+  assert.equal(routineAtRender, '0');
+  assert.equal(state['list-show-routine'], '0');
+  assert.equal(state['ui-ai-filter'], 'all');
+  assert.equal(ctx.filter, 'ALL');
+  assert.equal(scrolled, false, '見つからなければ寄せない');
 });
 
 test('A2 goToCard: カードが最初から見えているときは、表示の設定を変えない', () => {
@@ -158,6 +200,34 @@ test('A4 取り込み（adoptIncoming）で、30日を過ぎたゴミ箱と、30
   assert.ok(!ids.includes('bad'), '元の項目の無いものは除く');
   assert.equal(ids[0], 'r2', '上限を超えた古いものから捨てる');
   assert.equal(ids[29], 'r31');
+});
+
+/* ---- R6 ---- */
+
+test('R6 取り込み（adoptIncoming）で、同じ重複 id の隔離を取り込み直しても重ねない。他の理由の隔離は従来どおり足す', () => {
+  const db = { items: [], templates: [], trash: [], quarantine: [], completions: [], categories: ['仕事'], catReminders: {}, catColors: {}, catIcons: {}, wcExcluded: [], dcDropped: [], settings: {}, updatedAt: null };
+  const ctx = loadAppFunctions(
+    ['adoptIncoming', 'tidyTrash', 'normalizeTrash', 'sanitizeIncomingItems', 'normalizeItemTypes', 'sanitizeIncomingMeta', 'adoptCompletions', 'cleanCompletions'],
+    { db, WC: { wcCleanExcluded: (x) => x }, dcCleanDropped: (x) => x },
+  );
+  const due = '2026-11-01T00:00:00.000Z';
+  const incoming = {
+    items: [
+      { id: 'a', title: '一件目', due },
+      { id: 'a', title: '重複（同じ id）', due }, // 「idが重複している」で隔離される
+      { id: 'b', title: '', due }, // 「タイトルが無い」で隔離される（取り込み直すたびに増えるのは従来どおり）
+    ],
+  };
+  ctx.adoptIncoming(incoming);
+  const reasons = () => db.quarantine.map((q) => q.reason);
+  assert.equal(db.items.length, 1);
+  assert.equal(db.quarantine.length, 2);
+  assert.equal(reasons().filter((r) => r === 'idが重複している').length, 1);
+  // 同じデータをもう一度取り込んでも、重複 id の隔離は増えない
+  ctx.adoptIncoming(incoming);
+  assert.equal(reasons().filter((r) => r === 'idが重複している').length, 1, '重複の隔離は重ならない');
+  assert.equal(reasons().filter((r) => r.startsWith('タイトル')).length, 2, '他の理由の隔離は従来どおり足す');
+  assert.equal(db.quarantine.length, 3);
 });
 
 test('A4 取り込み（adoptIncoming）で、整理の範囲内のゴミ箱はそのまま残す（trashId の無い古い形式には振る）', () => {
