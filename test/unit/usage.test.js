@@ -14,6 +14,15 @@ function setup(extra = {}) {
 }
 const codex = { usedPercent: 11, resetsAt: '2026-12-01T00:00:00Z', measuredAt: '2026-11-16T00:00:00Z' };
 
+test('保存済みの使用量の JSON が壊れていても、取得は 500 にせず usage を null（無かったこと）として返す', async () => {
+  const { env, call } = setup();
+  await call('GET', '/api/usage'); // 初回の呼び出しで表を作る
+  await env.DB.prepare('INSERT OR REPLACE INTO docs (id, json, rev, updated_at, saved_at) VALUES (?, ?, ?, ?, ?)').bind('usage', '{壊れた', 1, 'x', 1).run();
+  const res = await call('GET', '/api/usage');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.usage, null);
+});
+
 test('usage GET, dedicated auth, merge and validation', async () => {
   const { call } = setup();
   assert.equal((await call('GET', '/api/usage')).body.usage, null);

@@ -15,7 +15,7 @@ after(() => mock.restoreAll());
 const FNS = [
   'cfKnownRev', 'cfSaveRev', 'cfFetchData', 'cfFetchState', 'cfPut', 'cfAskOverwrite', 'remoteHasUnknownChanges',
   'runAutoSync', 'doSync', 'proceedSync', 'proceedSyncChecked', 'proceedPull', 'getRemoteText', 'autoPullWith', 'backupRemoteBeforeOverwrite', 'syncHint',
-  'sanitizeIncomingItems', 'sanitizeIncomingMeta', 'cleanCompletions', 'adoptCompletions', 'adoptIncoming', 'syncPayload', 'refreshThenAutoComplete', 'autoCompleteOverdueItems', 'cfAutoBlocked', 'cfNoteAuthFailure',
+  'sanitizeIncomingItems', 'sanitizeIncomingMeta', 'cleanCompletions', 'adoptCompletions', 'adoptIncoming', 'normalizeTrash', 'tidyTrash', 'syncPayload', 'refreshThenAutoComplete', 'autoCompleteOverdueItems', 'cfAutoBlocked', 'cfNoteAuthFailure',
   'cfSnapUrl', 'cfGetJson', 'cfFetchSnapshots', 'cfReadSnapshot', 'fmtSnapAt', 'cfRestoreSnapshot',
   'icsViaWorkerOk', 'cfFetchIcs', 'downloadIcsPreferWorker', 'noteAutoSyncFailure', 'normalizeItemTypes', 'markClean', 'hasUnsyncedChanges', 'overwriteLosses', 'conflictLog', 'noteConflict', 'conflictStats', 'runDeferredRefresh',
 ];
@@ -93,7 +93,7 @@ test('adoptIncoming adopts every syncPayload container except updatedAt', () => 
   const keys = Object.keys(d.ctx.syncPayload()).filter((k) => k !== 'updatedAt');
   const incoming = {
     items: [{ id: 'remote', title: 'remote', due: '2026-12-01T00:00:00.000Z', done: false }],
-    templates: [{ name: 'remote-template' }], trash: [{ trashId: 't', item: { id: 'old' } }],
+    templates: [{ name: 'remote-template' }], trash: [{ trashId: 't', deletedAt: new Date(Date.now() - 86400000).toISOString(), item: { id: 'old' } }],
     categories: ['remote-category'], catReminders: { x: [2] }, catColors: { x: '#123456' },
     catIcons: { x: 'icon' }, wcExcluded: ['remote-wc'], completions: [{ id: 'c', doneAt: '2026-01-01T00:00:00.000Z', exp: 4 }], expCarry: 7,
   };

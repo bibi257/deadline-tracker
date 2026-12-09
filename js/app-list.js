@@ -313,7 +313,8 @@ function picksSection(){
 function goToCard(id){
   function find(){ return document.querySelector('.card[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]'); }
   var card=find();
-  if(!card){ filter="ALL"; searchKw=""; store.set("ui-ai-filter","all"); render(); card=find(); }
+  // 隠している理由（絞り込み・検索・AI・定期予定の非表示）を外してから描き直す。定期予定も外さないと、定期のカードが描かれず無反応になる
+  if(!card){ filter="ALL"; searchKw=""; store.set("ui-ai-filter","all"); store.set("list-show-routine","1"); render(); card=find(); }
   if(!card) return;
   try{ card.scrollIntoView({block:"center", behavior:motionOn()?"smooth":"auto"}); }catch(e){}
   if(motionOn()){ card.classList.add("fresh"); setTimeout(function(){ card.classList.remove("fresh"); }, 2200); }

@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildDigest, discordBodies, ep, parsable, postDiscord, splitForDiscord } from '../../worker/src/digest.js';
+import { buildDigest, clean, discordBodies, ep, parsable, postDiscord, splitForDiscord } from '../../worker/src/digest.js';
 import { parseNow } from '../../worker/src/time.js';
 import { matchExpected } from '../support/expected.js';
 
@@ -17,6 +17,11 @@ const cfg = { appUrl: APP };
 /** 正解のファイルと同じ形（旧スクリプトの DRY_RUN の表示）にする */
 const dryRun = (bodies) => bodies.map((b) => `----- [DRY_RUN] 送信内容 -----\n${b.content}\n`).join('');
 const len = (s) => Array.from(s).length;
+
+test('clean: 改行・タブ・制御文字（\\u0000〜\\u001f と \\u007f）はすべて空白にし、通常の文字は変えない', () => {
+  assert.equal(clean('a\nb\rc\u001fd\u0000e\tf\u007fg'), 'a b c d e f g');
+  assert.equal(clean('通常の文字 abc'), '通常の文字 abc');
+});
 
 test('テスト用データの締切一覧が bash 版と1文字まで同じ', () => {
   const { content } = buildDigest(JSON.parse(read('fixtures/data.json')), { now: parseNow('2026-01-30 06:47'), ...cfg });

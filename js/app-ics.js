@@ -257,7 +257,7 @@ function veventOf(it){
     if(it.skip&&it.skip.length){
       it.skip.forEach(function(k){
         var parts=k.split("-");
-        var exDue=new Date(+parts[0],+parts[1]-1,+parts[2],due.getHours(),due.getMinutes(),0);
+        var exDue=new Date(+parts[0],+parts[1]-1,+parts[2],due.getHours(),due.getMinutes(),due.getSeconds());
         if(isNaN(exDue.getTime())) return;
         if(it.allDay){
           var s0=it.start?new Date(it.start):due;

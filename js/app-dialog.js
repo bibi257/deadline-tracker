@@ -54,6 +54,11 @@ function openDialog(item){
     document.getElementById("fTitle").value=item.title;
     document.getElementById("fDate").value=toLocalISO(d);
     document.getElementById("fTime").value=pad(d.getHours())+":"+pad(d.getMinutes());
+    // 削除済みのカテゴリの予定を編集するとき、そのカテゴリを選択肢に1つ足す（設定の「削除しても表示は残る」に合わせる）。
+    // 足さないと catSel.value が "" になり、保存で cat が空になってしまう
+    if(item.cat && db.categories.indexOf(item.cat)<0){
+      var oldOpt=document.createElement("option"); oldOpt.value=item.cat; oldOpt.textContent=item.cat; catSel.appendChild(oldOpt);
+    }
     catSel.value=item.cat||db.categories[0];
     document.getElementById("fRep").value=item.rep||"none";
     setRepCountValue(item.repCount==null?15:item.repCount);
@@ -111,6 +116,11 @@ function openOccurrenceMove(src){
   document.getElementById("fTitle").value=src.title;
   document.getElementById("fPlace").value=src.place||"";
   document.getElementById("fMemo").value=src.memo||"";
+  // 編集のときと同じく、削除済みのカテゴリは選択肢に1つ足してから入れる（足さないと "" になり、保存で cat が空になる）
+  if(src.cat && db.categories.indexOf(src.cat)<0){
+    var mvSel=document.getElementById("fCat"), mvOpt=document.createElement("option");
+    mvOpt.value=src.cat; mvOpt.textContent=src.cat; mvSel.appendChild(mvOpt);
+  }
   document.getElementById("fCat").value=src.cat||db.categories[0];
   document.getElementById("fDate").value=key;
   document.getElementById("fAllDay").checked=!!src.allDay;

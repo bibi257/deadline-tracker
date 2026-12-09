@@ -267,12 +267,19 @@ function subscriptions(data) {
   const xs = items(data).filter((it) => !truthy(it.done) && alt(it.cat, '') === SUBSC_CAT)
     .map((it) => ({ t: clean(alt(it.title, '')), v: yen(it), rep: alt(it.rep, 'none') }));
   const ok = xs.filter((x) => x.v !== null && factor[x.rep] !== undefined).map((x) => ({ ...x, m: cround(x.v * factor[x.rep]) }));
+  // 繰り返しなし（rep='none'）で金額がある項目は「単発」。月あたりには混ぜず、金額と件数だけ別に出す
+  const one = xs.filter((x) => x.v !== null && x.rep === 'none');
   const no = xs.filter((x) => x.v === null).map((x) => x.t);
   const out = [];
   if (ok.length > 0) {
     const sum = ok.reduce((s, x) => s + x.m, 0);
     out.push(`- 月あたり 約${sum}円（年 約${sum * 12}円）`);
     for (const x of [...ok].sort((a, b) => b.m - a.m)) out.push(`  - ${x.t}：${x.m}円/月`);
+  }
+  if (one.length > 0) {
+    const sum = one.reduce((s, x) => s + x.v, 0);
+    out.push(`- 単発 ${one.length}件 合計${sum}円（月あたりには含めない）`);
+    for (const x of [...one].sort((a, b) => b.v - a.v)) out.push(`  - ${x.t}：${x.v}円`);
   }
   if (no.length > 0) out.push(`-# 金額が未記入：${no.join('・')}（メモに ¥1,980 のように書くと集計されます）`);
   return out;

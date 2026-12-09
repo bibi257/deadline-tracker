@@ -25,7 +25,7 @@ export const alt = (v, d) => (v === null || v === undefined || v === false ? d :
 /** 見出しの件数。自動完了の予定（締切を過ぎると自動で完了になる）は件数に数えず、あれば「＋自動完了N件」と分けて書く */
 export const count = (total, auto) => (auto ? `${total - auto}件＋自動完了${auto}件` : `${total}件`);
 /** 1行1件で扱うため、改行と区切り文字を空白にする */
-export const clean = (v) => String(v).replace(/[\n\r\u001f]/g, ' ');
+export const clean = (v) => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ');
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /** 締切日時として読めるか（秒まである ISO8601 で、末尾が Z か +09:00 のようなオフセット。理由はファイル冒頭） */

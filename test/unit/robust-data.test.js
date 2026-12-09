@@ -127,3 +127,26 @@ test('app.js 取り込み: start・memo・cat・rep が文字列でなければ�
   assert.equal(ok.memo, 'm');
   assert.equal(ok.rep, 'weekly');
 });
+
+test('app.js 取り込み: 同じ id の2件目以降は隔離する（理由は「idが重複している」。保存の重複検査で同期が止まるのを防ぐ）', () => {
+  const sanitize = loadSanitize();
+  const r = sanitize([
+    { ...base, id: 'dup', title: '一件目' },
+    { ...base, id: 'other', title: '別の予定' },
+    { ...base, id: 'dup', title: '二件目' },
+    { ...base, id: 'dup', title: '三件目' },
+  ]);
+  assert.equal(r.kept.map((x) => x.title).join(','), '一件目,別の予定', '採用するのは最初の1件だけ（vm の配列なので文字列で比べる）');
+  assert.equal(r.quarantined.length, 2);
+  assert.ok(r.quarantined.every((q) => q.reason === 'idが重複している'));
+  assert.equal(r.quarantined[0].raw.title, '二件目');
+});
+
+test('app.js 取り込み: 先に隔離された項目（締切が不正など）と同じ id の項目は、採用されていないので隔離しない', () => {
+  const sanitize = loadSanitize();
+  const r = sanitize([{ ...base, id: 'same', due: 'not-a-date' }, { ...base, id: 'same', title: '有効' }]);
+  assert.equal(r.kept.length, 1);
+  assert.equal(r.kept[0].title, '有効');
+  assert.equal(r.quarantined.length, 1);
+  assert.match(r.quarantined[0].reason, /締切日/);
+});

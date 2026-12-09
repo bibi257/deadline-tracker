@@ -7,7 +7,7 @@ import { BATCH_TTL, MAX_CONTENT, MAX_TOTAL, fitBudget, lastImportAt, validateRes
 import { CRON_DIGEST, IMPORT_STALE_SEC, importStaleNote, runScheduled } from '../../worker/src/jobs.js';
 import { SAMPLE_EXPECT, SAMPLE_MESSAGES } from '../../worker/src/discord-sample.js';
 import { dateStr, parseNow } from '../../worker/src/time.js';
-import { createD1 } from '../support/d1Shim.js';
+import { createD1, withFailingWrites } from '../support/d1Shim.js';
 
 before(() => {
   mock.method(console, 'log', () => {});
@@ -244,6 +244,37 @@ test('取り込み: 投稿に失敗したら、締切データも続きの位置
   const p2 = await t.call('GET', '/api/discord/pending');
   assert.equal(p2.body.count, 1);
   assert.equal((await t.call('POST', '/api/discord/import', { body: { batch: p2.body.batch, result: goodResult(p2.body.messages, [dl(msg.id)]) } })).body.added, 1);
+});
+
+test('取り込み: 記録の書き込み（done への更新）が失敗しても、締切は足して成功で返す（続きの位置は保存済み）', async () => {
+  const msg = memo('2026-11-20 20:00', '月末までに書類');
+  const t = makeEnv([msg], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  const p = await t.call('GET', '/api/discord/pending');
+  t.env.DB = withFailingWrites(t.env.DB, /SET status = 'done'/);
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result: goodResult(p.body.messages, [dl(msg.id)]) } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.added, 1);
+  assert.equal((await readDoc(t.env)).items.length, 2);
+  assert.equal(await cursorOf(t.env), msg.id);
+});
+
+test('取り込み: 振り返りの記録（discord_reviewed）が失敗しても、done まで進めて成功で返す。次の回は締切を重複させない', async () => {
+  const msg = memo('2026-11-20 20:00', '月末までに書類');
+  const t = makeEnv([msg], { DISCORD_WEBHOOK_URL: HOOK });
+  await seed(t.env, baseData());
+  const p = await t.call('GET', '/api/discord/pending');
+  const real = t.env.DB;
+  t.env.DB = withFailingWrites(real, /INTO discord_reviewed/);
+  const result = goodResult(p.body.messages, [dl(msg.id)]);
+  const r = await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.added, 1);
+  assert.equal(await real.prepare('SELECT status FROM discord_batch WHERE id = ?').bind(p.body.batch).first('status'), 'done');
+  assert.equal(t.posts.length, 1);
+  assert.equal((await readDoc(t.env)).items.length, 2);
+  // 同じ受付番号はもう使えない（done まで進んでいる）
+  assert.equal((await t.call('POST', '/api/discord/import', { body: { batch: p.body.batch, result } })).status, 409);
 });
 
 test('取り込み: ごみ箱にある・削除の記録（dcDropped）にある元メッセージの締切は足さない', async () => {

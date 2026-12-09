@@ -375,8 +375,10 @@ const ICS_TYPE = 'text/calendar; charset=utf-8';
 const EMPTY_FEED = EMPTY_CALENDAR.replace('END:VCALENDAR', `${SUBSCRIBE_HEADERS.join('\r\n')}\r\nEND:VCALENDAR`);
 
 async function getFeed(env, url) {
-  const days = Number(url.searchParams.get('days') ?? 14);
-  if (!Number.isInteger(days) || days < 0 || days > 400) throw new HttpError(400, 'days は 0〜400 の整数にしてください');
+  // 空文字は Number('') = 0 になって通ってしまうので、指定があるときは数字の並びだけ受け付ける（dayHour と同じ書き方）
+  const daysText = url.searchParams.get('days');
+  const days = daysText === null ? 14 : Number(daysText);
+  if (daysText !== null && !(/^\d{1,3}$/.test(daysText) && days <= 400)) throw new HttpError(400, 'days は 0〜400 の整数にしてください');
   const { feed, warnings } = buildFeed(await loadData(env), { now: now(env) * 1000, days });
   return json({ ok: true, feed, warnings });
 }

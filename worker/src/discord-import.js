@@ -364,11 +364,13 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
   } catch (e) {
     return fail(502, e.message, null); // webhook に届かないので、知らせる手段もない（ジョブの報告で分かる）
   }
+  // 振り返りは投稿済みなので、ここから後の記録が失敗しても取り込みは成功として終える（握って続行し、失敗はログに残す）。
+  // 締切の追加自体の失敗は、従来どおり失敗として返す。done への更新は必ず試みる（「取り込み中」のまま残ると、同じ受付番号の再送が 409 で止まるため）
   if (msgIds.length) {
     await env.DB.batch([
       ...msgIds.map((m) => env.DB.prepare('INSERT OR IGNORE INTO discord_reviewed (message_id, at) VALUES (?, ?)').bind(m, nowSec)),
       env.DB.prepare('DELETE FROM discord_reviewed WHERE at < ?').bind(nowSec - 30 * 86400),
-    ]);
+    ]).catch((e) => { console.error('Discord の取り込みの記録に失敗しました', e.message); });
   }
   let added = [];
   if (items.length) {
@@ -378,7 +380,7 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
       return fail(e instanceof HttpError ? e.status : 500, `締切の追加に失敗しました（${e.message}）`, 'Discord の取り込みで、締切の追加に失敗しました。次の回にやり直します');
     }
   }
-  await saveCursors(env, JSON.parse(row.cursors), nowSec);
-  await env.DB.prepare("UPDATE discord_batch SET status = 'done' WHERE id = ?").bind(body.batch).run();
+  await saveCursors(env, JSON.parse(row.cursors), nowSec).catch((e) => { console.error('Discord の取り込みの続きの位置の保存に失敗しました', e.message); });
+  await env.DB.prepare("UPDATE discord_batch SET status = 'done' WHERE id = ?").bind(body.batch).run().catch((e) => { console.error('Discord の取り込みの完了の記録に失敗しました', e.message); });
   return { ok: true, valid: true, posted, reposting, added: added.length, skipped: items.length - added.length };
 }

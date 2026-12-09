@@ -4,7 +4,7 @@ import worker from '../../worker/src/index.js';
 import { validateNotesWeekly, previousIsoWeek } from '../../worker/src/notes-weekly.js';
 import { NOTES_WEEKLY_SCHEMA } from '../../worker/src/notes-weekly.js';
 import { notesStaleNote } from '../../worker/src/jobs.js';
-import { createD1 } from '../support/d1Shim.js';
+import { createD1, withFailingWrites } from '../support/d1Shim.js';
 import { parseNow } from '../../worker/src/time.js';
 
 const token = 'n'.repeat(32);
@@ -105,6 +105,15 @@ test('failure の送信が届かなかったら、その日のうちにもう一
   retry.env.FETCH = async () => new Response(null, { status: 204 });
   assert.equal((await retry.call('POST', '/api/notes/weekly', failure)).status, 200);
   assert.deepEqual((await retry.call('POST', '/api/notes/weekly', failure)).body, { ok: true, skipped: true });
+});
+
+test('送信済みの記録の書き込みが失敗しても、投稿は済んでいるので 200 を返す（500 にしない）', async () => {
+  const t = setup();
+  t.env.DB = withFailingWrites(t.env.DB, /^UPDATE notes_weekly SET ok = \?, at = \? WHERE week = \?$/);
+  const r = await t.call('POST', '/api/notes/weekly', summary);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.ok, true);
+  assert.equal(t.posts.length, 1);
 });
 
 test('送信中の要約（印が新しい）には、2つ目を送らず 409 を返す。印が古く止まったものは取り直せる', async () => {

@@ -37,3 +37,20 @@ export function createD1() {
     _raw: db,
   };
 }
+
+/**
+ * テスト用: SQL が pattern に合う文だけ、書き込みを失敗させる（run も batch の中の文も）。
+ * それ以外の文は、渡した D1 シム（createD1 の結果）にそのまま流す。
+ */
+export function withFailingWrites(db, pattern) {
+  const boom = () => { throw new Error('D1 の書き込みに失敗（テスト）'); };
+  return {
+    prepare: (sql) => {
+      if (!pattern.test(sql)) return db.prepare(sql);
+      const stmt = { bind: () => stmt, run: async () => boom(), _runSync: boom };
+      return stmt;
+    },
+    batch: (list) => db.batch(list),
+    _raw: db._raw,
+  };
+}
