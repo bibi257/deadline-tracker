@@ -151,10 +151,7 @@ function load(){
   // 以前この端末だけに持っていた経験値(settings.exp)は、同期される記録へ移す
   if(db.settings.exp){ db.expCarry=(db.expCarry||0)+db.settings.exp; delete db.settings.exp; }
   // ゴミ箱は、壊れた項目を除いて trashId を補い（古い形式との互換）、30日を過ぎたものと上限(30件)を超えた古いものを整理する
-  db.trash=normalizeTrash(db.trash);
-  var cutoff=Date.now()-30*86400000;
-  db.trash=db.trash.filter(function(t){ return new Date(t.deletedAt).getTime()>=cutoff; });
-  if(db.trash.length>30) db.trash=db.trash.slice(db.trash.length-30);
+  db.trash=tidyTrash(db.trash);
   if(typeFixed) writeDb(); // 型を直した項目があれば、保存し直す（updatedAt は変えない）
   // 「人の未送信の変更」の印が無い端末（この版より前）は、前回同期した時刻との比較で初期値を決める
   if(store.get("sync-dirty")===null) store.set("sync-dirty", (db.updatedAt && store.get("gh-known-updatedAt")!==db.updatedAt) ? "1" : "0");
@@ -186,7 +183,7 @@ function writeDb(){
   store.set(KEY,JSON.stringify(db));
 }
 /* ゴミ箱の項目を整える。元に戻せない（item が無い）項目は除き、trashId が無い古い形式には振る。
-   読み込み・取り込み・同期の取り込みで使う */
+   tidyTrash から使う（読み込み・取り込みの両方） */
 function normalizeTrash(list){
   if(!Array.isArray(list)) return [];
   return list.filter(function(t){ return t && typeof t==="object" && t.item && typeof t.item==="object"; })
@@ -194,6 +191,14 @@ function normalizeTrash(list){
       if(!t.trashId) t.trashId="tr"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
       return t;
     });
+}
+/* ゴミ箱を整える。normalizeTrash のあと、30日を過ぎたものを除き、上限(30件)を超えた古いものを捨てる。
+   起動時の読み込み（load）と、取り込み（adoptIncoming）の両方で使う */
+function tidyTrash(list){
+  var cutoff=Date.now()-30*86400000;
+  var t=normalizeTrash(list).filter(function(x){ return new Date(x.deletedAt).getTime()>=cutoff; });
+  if(t.length>30) t=t.slice(t.length-30);
+  return t;
 }
 /* Cloudflareから受け取った内容をそのまま保存するとき用。
    updatedAtは呼び出し側でリモートの値に合わせてから使うため、ここでは上書きしない */
@@ -219,10 +224,19 @@ function adoptIncoming(d,opts){
   opts=opts||{};
   var check=opts.check||sanitizeIncomingItems(Array.isArray(d.items)?d.items:[]);
   if(Array.isArray(d.items)) db.items=check.kept;
-  if(check.quarantined.length) db.quarantine=db.quarantine.concat(check.quarantined);
+  if(check.quarantined.length){
+    // 「idが重複している」は、同じ id の隔離が既にあれば足さない（同じデータを取り込み直すたびに隔離が重なって増えないように）。他の理由は従来どおり足す
+    var dupIds=Object.create(null);
+    db.quarantine.forEach(function(q){ if(q&&q.reason==="idが重複している"&&q.raw&&typeof q.raw.id==="string") dupIds[q.raw.id]=true; });
+    db.quarantine=db.quarantine.concat(check.quarantined.filter(function(q){
+      if(q.reason!=="idが重複している") return true;
+      if(dupIds[q.raw.id]) return false; // 既にある分と、同じ取り込みの中で先に足した分は重ねない
+      dupIds[q.raw.id]=true; return true;
+    }));
+  }
   var meta=sanitizeIncomingMeta(d);
   if(meta.templates) db.templates=meta.templates;
-  if(Array.isArray(d.trash)) db.trash=normalizeTrash(d.trash);
+  if(Array.isArray(d.trash)) db.trash=tidyTrash(d.trash); // 起動時の load と同じ整理（30日・30件）をかける
   if(meta.categories) db.categories=meta.categories;
   if(d.catReminders) db.catReminders=cleanCatReminders(d.catReminders);
   if(d.catColors) db.catColors=cleanCatColors(d.catColors);
@@ -272,12 +286,14 @@ function normalizeItemTypes(it){
    既定値に補正して使い続けられるようにする */
 function sanitizeIncomingItems(rawItems){
   var kept=[], quarantined=[];
+  var keptIds=Object.create(null); // 採用した id。同じ id の2件目以降は隔離する（Worker の重複検査で同期が止まるのを防ぐ）
   (rawItems||[]).forEach(function(it){
     if(!it || typeof it!=="object"){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"項目の形式が不正", raw:it}); return; }
     if(typeof it.id!=="string" || !it.id){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"idが無い、または不正", raw:it}); return; }
     if(typeof it.title!=="string" || !it.title.trim()){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"タイトルが無い、または不正", raw:it}); return; }
     var due=new Date(it.due);
     if(typeof it.due!=="string" || isNaN(due.getTime())){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"締切日(due)が不正な日付：「"+it.due+"」", raw:it}); return; }
+    if(keptIds[it.id]){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"idが重複している", raw:it}); return; }
     // ここから先は軽微な不正。項目ごと隔離せず、既定値に補正して使う
     var fixed=normalizeItemTypes(it);
     // Z の無い日時は、この端末では端末の時刻（JST）として読まれる。Worker も同じ時刻に読めるよう、Z の付いた形で残す
@@ -287,6 +303,7 @@ function sanitizeIncomingItems(rawItems){
       if(typeof fixed.start!=="string" || isNaN(s.getTime())) delete fixed.start; // 開始日が壊れていれば無かったことにする
       else fixed.start=s.toISOString();
     }
+    keptIds[it.id]=true;
     kept.push(fixed);
   });
   return {kept:kept, quarantined:quarantined};

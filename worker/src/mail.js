@@ -266,7 +266,11 @@ export async function getAccessToken(cfg, { fetchFn, sleep, retries }) {
     body: new URLSearchParams({
       grant_type: 'refresh_token', client_id: cfg.clientId, client_secret: cfg.clientSecret, refresh_token: cfg.refreshToken,
     }).toString(),
-  }), { sleep, retries }).catch(() => { throw new Error('Google の認証サーバーに接続できませんでした'); });
+  }), { sleep, retries }).catch((e) => {
+    // HTTP 応答があった失敗（withRetry が status を入れて投げる）は、切り分けできるようステータスを含める。接続自体の失敗は従来の文
+    if (e && e.status) throw new Error(`Google の認証サーバーがエラーを返しました（HTTP ${e.status}）`);
+    throw new Error('Google の認証サーバーに接続できませんでした');
+  });
   const j = await readJson(res);
   if (!res.ok || !j.access_token) {
     const code = typeof j.error === 'string' ? j.error.slice(0, 40) : `HTTP ${res.status}`;

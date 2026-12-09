@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../worker/src/index.js';
 import { validateNotesWeekly, previousIsoWeek } from '../../worker/src/notes-weekly.js';
-import { NOTES_WEEKLY_SCHEMA } from '../../worker/src/notes-weekly.js';
+import { NOTES_WEEKLY_SCHEMA, notesWeeklySent } from '../../worker/src/notes-weekly.js';
 import { notesStaleNote } from '../../worker/src/jobs.js';
-import { createD1 } from '../support/d1Shim.js';
+import { createD1, withFailingWrites, withTransientWriteFailures } from '../support/d1Shim.js';
 import { parseNow } from '../../worker/src/time.js';
 
 const token = 'n'.repeat(32);
@@ -20,6 +20,7 @@ function setup(extra = {}) {
   const env = {
     DB: createD1(), APP_KEY: 'a'.repeat(32), NOTES_DIGEST_TOKEN: token, DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/123/secret',
     NOW: () => clock.now, FETCH: async (url, init) => { posts.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); },
+    SLEEP: async () => {}, // 再試行の待ち時間を実時間で待たない
     ...extra,
   };
   env.DB.batch(NOTES_WEEKLY_SCHEMA.map((sql) => env.DB.prepare(sql)));
@@ -105,6 +106,43 @@ test('failure の送信が届かなかったら、その日のうちにもう一
   retry.env.FETCH = async () => new Response(null, { status: 204 });
   assert.equal((await retry.call('POST', '/api/notes/weekly', failure)).status, 200);
   assert.deepEqual((await retry.call('POST', '/api/notes/weekly', failure)).body, { ok: true, skipped: true });
+});
+
+test('送信済みの記録の書き込みが失敗しても、投稿は済んでいるので 200 を返す（500 にしない）', async () => {
+  const t = setup();
+  t.env.DB = withFailingWrites(t.env.DB, /^UPDATE notes_weekly SET ok = \?, at = \? WHERE week = \?$/);
+  const r = await t.call('POST', '/api/notes/weekly', summary);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.ok, true);
+  assert.equal(t.posts.length, 1);
+});
+
+test('送信済みの記録が一時的に1回失敗しても、再試行で成功し、印は送信済み（NOTE_SENT）になる', async () => {
+  const t = setup();
+  const real = t.env.DB;
+  t.env.DB = withTransientWriteFailures(real, /^UPDATE notes_weekly SET ok = \?, at = \? WHERE week = \?$/, 1);
+  const r = await t.call('POST', '/api/notes/weekly', summary);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(t.posts.length, 1);
+  assert.equal(await real.prepare('SELECT ok FROM notes_weekly WHERE week = ?').bind('2026-W48').first('ok'), 1);
+  assert.equal(await notesWeeklySent(t.env, '2026-W48'), true);
+});
+
+test('送信済みの記録が恒常的に失敗したら、印は「送信中」のまま残り、古くなった後の再送でもう一度投稿される（現在の限界）', async () => {
+  const t = setup();
+  const real = t.env.DB;
+  t.env.DB = withFailingWrites(real, /^UPDATE notes_weekly SET ok = \?, at = \? WHERE week = \?$/);
+  // 投稿は済んでいるので、成功で返す
+  assert.equal((await t.call('POST', '/api/notes/weekly', summary)).status, 200);
+  assert.equal(t.posts.length, 1);
+  assert.equal(await real.prepare('SELECT ok FROM notes_weekly WHERE week = ?').bind('2026-W48').first('ok'), 2, '印は送信中のまま');
+  // 送信中の印が新しいうちは送らない
+  assert.equal((await t.call('POST', '/api/notes/weekly', summary)).status, 409);
+  assert.equal(t.posts.length, 1);
+  // 10分を過ぎると、送信は止まったとみなして取り直す。記録が失敗し続けるので、同じ週がもう一度投稿される（限界の固定）
+  t.clock.now += 601;
+  assert.equal((await t.call('POST', '/api/notes/weekly', summary)).status, 200);
+  assert.equal(t.posts.length, 2, '古くなった後は二重に投稿される');
 });
 
 test('送信中の要約（印が新しい）には、2つ目を送らず 409 を返す。印が古く止まったものは取り直せる', async () => {

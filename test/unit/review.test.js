@@ -113,6 +113,29 @@ test('負荷予報: 残り回数を超える回は数えない（残り1回の�
   assert.match(lines.find((l) => l.startsWith('- 再来週')), /：0件/);
 });
 
+test('サブスクなど: 金額があり繰り返しなし（単発）の項目は、月あたりに混ぜず「単発」として金額と件数を出す', () => {
+  const data = JSON.parse(read('fixtures/data.json'));
+  data.items.push({ id: 'one', title: 'ドメイン', cat: 'サブスクなど', due: '2026-02-20T14:59:00.000Z', allDay: true, rep: 'none', memo: '年払い ¥6,000', done: false, created: '2026-01-20T00:00:00.000Z', repCount: 0, seq: 99 });
+  data.items.push({ id: 'two', title: '未記入', cat: 'サブスクなど', due: '2026-02-21T14:59:00.000Z', allDay: true, rep: 'none', memo: '', done: false, created: '2026-01-20T00:00:00.000Z', repCount: 0, seq: 100 });
+  const text = weekly(data, '2026-02-01 20:23').join('\n');
+  assert.match(text, /- 単発 1件 合計6000円（月あたりには含めない）\n  - ドメイン：6000円/);
+  assert.doesNotMatch(text, /ドメイン：6000円\/月/);
+  assert.match(text, /金額が未記入：未記入/); // 金額が無いものは従来どおり未記入に出す
+});
+
+test('サブスクなど: 単発は締切が「今月の1日〜来月の末日」の範囲にあるものだけ出す（先月以前・再来月以降は出さない）', () => {
+  const data = JSON.parse(read('fixtures/data.json'));
+  const single = (id, title, due, yen) => ({ id, title, cat: 'サブスクなど', due, allDay: true, rep: 'none', memo: `¥${yen}`, done: false, created: '2026-01-20T00:00:00.000Z', repCount: 0, seq: 90 });
+  // 2026-02-01 20:23（JST）の週次。今月は2月、範囲は 2/1〜3/31（JST）
+  data.items.push(single('before', '先月の末日', '2026-01-31T14:59:00.000Z', 100)); // JST 1/31 23:59
+  data.items.push(single('first', '今月の1日', '2026-01-31T15:00:00.000Z', 1000)); // JST 2/1 0:00（範囲の最初）
+  data.items.push(single('lastNext', '来月の末日', '2026-03-31T14:59:00.000Z', 2000)); // JST 3/31 23:59（範囲の最後）
+  data.items.push(single('after', '再来月の1日', '2026-03-31T15:00:00.000Z', 4000)); // JST 4/1 0:00（範囲の外）
+  const text = weekly(data, '2026-02-01 20:23').join('\n');
+  assert.match(text, /- 単発 2件 合計3000円（月あたりには含めない）\n  - 来月の末日：2000円\n  - 今月の1日：1000円/);
+  assert.doesNotMatch(text, /先月の末日|再来月の1日/);
+});
+
 test('負荷予報: 取りやめた回（skip）は数えない（2回目以降も）', () => {
   const due = new Date(parseNow('2026-12-07 10:00')).toISOString();
   const data = { items: [{ id: 'b', title: '毎週', cat: '課題', rep: 'weekly', repCount: 0, due, skip: ['2026-12-14'], done: false }], completions: [] };

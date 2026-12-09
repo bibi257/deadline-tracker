@@ -768,6 +768,18 @@ test('buildICS: アプリの .ics と Worker（購読用）の .ics が、同じ
   assert.equal(fromApp, fromWorker);
 });
 
+test('buildICS: 締切に秒がある繰り返しでも、取りやめた回の EXDATE が DTSTART と一致する（アプリと Worker が同じ）', () => {
+  const { app } = load('2026-01-30 12:00', { catReminders: CAT_REMINDERS });
+  // 2026-02-03 17:00:30（JST）締切・毎週。30分前開始 = 16:30:30 JST = UTC 07:30:30。取りやめた 2026-02-10 は秒も 30 秒
+  const item = { id: 's1', title: '秒つき', due: new Date(2026, 1, 3, 17, 0, 30).toISOString(), rep: 'weekly', repCount: 0, skip: ['2026-02-10'], cat: '課題' };
+  const ics = app.buildICS([item]);
+  const lines = ics.replace(/\r\n /g, '').split('\r\n');
+  assert.ok(lines.includes('DTSTART:20260203T073030Z'));
+  assert.ok(lines.includes('EXDATE:20260210T073030Z'), '秒（30）を落とさない');
+  const { ics: fromWorker } = buildIcs({ items: [item], catReminders: CAT_REMINDERS }, { now: parseNow('2026-01-30 12:00'), dayHour: 9 });
+  assert.equal(ics, fromWorker);
+});
+
 test('通知の文言（アプリ）: 締切の日付を付ける。1日前は「明日 …が締切」。日付なし（繰り返し）は相対の文言だけ', () => {
   const { app } = load('2026-01-30 12:00', { catReminders: CAT_REMINDERS });
   const due = new Date(2026, 1, 3, 17, 0); // 2/3（火）17:00

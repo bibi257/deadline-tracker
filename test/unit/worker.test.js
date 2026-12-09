@@ -316,6 +316,9 @@ test('/api/ics と /api/feed は認証が要り、Python 版と同じ内容を�
   assert.deepEqual(f.body.warnings, []);
   assert.equal((await call('GET', '/api/feed?days=abc')).status, 400);
   assert.equal((await call('GET', '/api/feed?days=999')).status, 400);
+  // 空文字・小数・負の数は、Number() で 0 や別の値に化けず 400（0 は正しい値として通る）
+  for (const q of ['days=', 'days=-1', 'days=1.5', 'days=%20']) assert.equal((await call('GET', `/api/feed?${q}`)).status, 400, q);
+  assert.equal((await call('GET', '/api/feed?days=0')).status, 200);
 });
 
 test('snapshots の at に索引がある。保存時の MAX(at) は全行を読まず、索引で引く', async () => {

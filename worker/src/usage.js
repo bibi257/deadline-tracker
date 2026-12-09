@@ -31,7 +31,10 @@ function validate(body, now) {
 
 export async function getUsage(env, json) {
   const row = await env.DB.prepare('SELECT json FROM docs WHERE id = ?').bind('usage').first();
-  return json({ ok: true, usage: row ? JSON.parse(row.json) : null });
+  // 保存済みの JSON が壊れていたら、無かったこととして返す（putUsage と同じく、読めないものは使わない）
+  let usage = null;
+  if (row) { try { usage = JSON.parse(row.json); } catch { usage = null; } }
+  return json({ ok: true, usage });
 }
 
 export async function putUsage(env, request, json, now) {

@@ -134,6 +134,17 @@ test('認証エラー: invalid_grant は原因の手がかりを添える。エ�
   assert.match((await getAccessToken(CFG, { fetchFn: c.fetchFn, ...quick, retries: 2 }).catch((x) => x)).message, /クライアント ID かシークレット/);
 });
 
+test('認証サーバーの HTTP エラーは、やり直しても続いたステータスを文に含める。接続自体の失敗は従来の文', async () => {
+  const sleep = async () => {};
+  const h = fakeGoogle({ token: [{ status: 503 }, { status: 503 }, { status: 503 }] });
+  const e = await getAccessToken(CFG, { fetchFn: h.fetchFn, sleep, retries: 2 }).catch((x) => x);
+  assert.match(e.message, /HTTP 503/);
+  assert.doesNotMatch(e.message, /REFRESH-TOKEN|CLIENT-SECRET|cid-123/);
+  const n = fakeGoogle({ token: [new Error('net'), new Error('net')] });
+  const e2 = await getAccessToken(CFG, { fetchFn: n.fetchFn, sleep, retries: 1 }).catch((x) => x);
+  assert.equal(e2.message, 'Google の認証サーバーに接続できませんでした');
+});
+
 test('一時的な失敗（429・5xx・通信エラー）はやり直す。その他の 4xx はやり直さない', async () => {
   const slept = [];
   const sleep = async (ms) => { slept.push(ms); };

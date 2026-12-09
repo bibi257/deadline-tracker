@@ -1,6 +1,6 @@
 import { HttpError } from './http.js';
 import { postDiscord } from './digest.js';
-import { splitLines } from './discord-import.js';
+import { splitLines, withRecordRetry } from './discord-import.js';
 import { dateStr, jstParts } from './time.js';
 
 // notes_weekly.ok は送信の状態（NOTE_* の定数）。at は、印を取った時刻（送信中）・送信できた時刻（送信済み）
@@ -151,7 +151,14 @@ export async function postNotesWeekly(env, nowSec, url, body) {
     else await env.DB.prepare('DELETE FROM notes_weekly_fail WHERE week = ? AND stage = ? AND day = ?').bind(body.week, body.stage, day).run();
     throw new HttpError(502, e.message);
   }
-  if (body.kind === 'summary') await env.DB.prepare('UPDATE notes_weekly SET ok = ?, at = ? WHERE week = ?').bind(NOTE_SENT, nowSec, body.week).run();
+  // 投稿は済んでいる。ここの記録が失敗しても成功として返す（500 を返すと呼び出し側がすぐ送り直して二重投稿になるため。失敗はログに残す）。
+  // ただし記録が失敗すると印は「送信中」のまま残るので、古くなった（SENDING_STALE_SEC）後に送り直されると二重投稿の余地は残る
+  if (body.kind === 'summary') {
+    // 一時的な失敗は短い間隔で再試行する（上限まで失敗したら印は「送信中」のまま残る。その限界は notes-weekly.test.js に固定してある）
+    const sleep = env.SLEEP ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    await withRecordRetry(() => env.DB.prepare('UPDATE notes_weekly SET ok = ?, at = ? WHERE week = ?').bind(NOTE_SENT, nowSec, body.week).run(), sleep)
+      .catch((e) => { console.error('週次まとめの送信済みの記録に失敗しました', e.message); });
+  }
   return { status: 200, body: { ok: true } };
 }
 
