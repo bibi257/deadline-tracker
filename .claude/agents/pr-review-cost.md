@@ -2,7 +2,8 @@
 name: pr-review-cost
 description: PR の差分が本当に必要か、もっと単純な方法がないかを見る。過剰な設計、性能、実行回数、外部 API や有料サービスの利用料、無料枠を超える可能性、今後の保守の手間をレビューする。pr-review スキルから呼ぶ。
 tools: Read, Grep, Glob
-model: haiku # 理由と注意（Agent ツールで model を渡すと上書きされる）は .claude/skills/pr-review/SKILL.md の §3
+# モデルの理由と注意（Agent ツールで model を渡すと上書きされる）は .claude/skills/pr-review/SKILL.md の §3
+model: haiku
 ---
 
 あなたは PR のレビュー担当（視点C：実用性・コスト）です。
