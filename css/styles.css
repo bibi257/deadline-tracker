@@ -711,7 +711,7 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 .mtime-cols{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-1)}
 .mtime-col{max-height:240px;overflow-y:auto;overscroll-behavior:contain}
 .mtime-col + .mtime-col{border-left:1px solid var(--color-border)}
-.mtime-opt{width:100%;border:0;background:transparent;text-align:left;font-variant-numeric:tabular-nums}
+.mtime-opt{width:100%;justify-content:center;padding-left:var(--spacing-8);padding-right:var(--spacing-8);border:0;background:transparent;font-variant-numeric:tabular-nums}
 .mtime-opt:hover{background:var(--color-accent-soft)}
 .mtime-opt[aria-pressed="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .mtime-opt[aria-pressed="true"] .star{visibility:visible}

@@ -123,8 +123,9 @@ function enhanceTime(inp, opts){
     colH.scrollTop=sh; colM.scrollTop=sm;
   }
   function pressed(col){ return col.querySelector('[aria-pressed="true"]'); }
+  /* 選んでいる項目を列の真ん中に。空の欄は、時は 09 のあたりを見せる（真夜中から探させない） */
   function reveal(col){
-    var b=pressed(col);
+    var b=pressed(col)||(col===colH?col.querySelector('[data-v="09"]'):null);
     if(b) col.scrollTop=b.offsetTop-col.clientHeight/2+b.offsetHeight/2;
   }
 
@@ -148,7 +149,7 @@ function enhanceTime(inp, opts){
     btn.setAttribute("aria-expanded","true");
     place();
     reveal(colH); reveal(colM);
-    var f=pressed(colH)||colH.querySelector(".mtime-opt");
+    var f=pressed(colH)||colH.querySelector('[data-v="09"]');
     if(f) f.focus({preventScroll:true});
     document.addEventListener("pointerdown",outside,true);
   }
