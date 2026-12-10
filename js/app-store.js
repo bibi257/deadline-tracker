@@ -7,7 +7,8 @@
 var pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, shiftToDay=DTCalc.shiftToDay, shiftDateKey=DTCalc.shiftDateKey, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth, isTimeBlock=DTCalc.isTimeBlock, buildDueStart=DTCalc.buildDueStart,
     WC=DTWebClass,
     ICON_PX=DTCalc.ICON_PX, isIconData=DTCalc.isIconData, cleanCatIcons=DTCalc.cleanCatIcons, iconCropRect=DTCalc.iconCropRect, encodeIcon=DTCalc.encodeIcon,
-    dcCleanDropped=DTCalc.dcCleanDropped, dcDropAdd=DTCalc.dcDropAdd, dcDropUndo=DTCalc.dcDropUndo;
+    dcCleanDropped=DTCalc.dcCleanDropped, dcDropAdd=DTCalc.dcDropAdd, dcDropUndo=DTCalc.dcDropUndo,
+    TT=DTTimetable;
 
 /* ========== 保存領域（localStorage が使えない環境ではメモリに退避） ========== */
 var KEY="deadline-tracker-v1";
@@ -110,7 +111,7 @@ function secretGet(name){
   });
 }
 
-var db={items:[],templates:[],trash:[],quarantine:[],completions:[],expCarry:0,categories:["仕事","提出物","課題","支払い","プライベート","その他"],catReminders:{},catColors:Object.create(null),catIcons:Object.create(null),wcExcluded:[],dcDropped:[],settings:{dayHour:9},updatedAt:null};
+var db={items:[],templates:[],trash:[],quarantine:[],completions:[],expCarry:0,categories:["仕事","提出物","課題","支払い","プライベート","その他"],catReminders:{},catColors:Object.create(null),catIcons:Object.create(null),wcExcluded:[],dcDropped:[],timetable:DTTimetable.empty(),settings:{dayHour:9},updatedAt:null};
 /* 読めなかった保存データの元の文字列。次に保存して上書きされる前に退避する（writeDb を参照） */
 var _unreadableRaw=null;
 function load(){
@@ -140,6 +141,7 @@ function load(){
     if(d) db.catIcons=cleanCatIcons(d.catIcons);
     if(d) db.wcExcluded=WC.wcCleanExcluded(d.wcExcluded);
     if(d) db.dcDropped=dcCleanDropped(d.dcDropped);
+    if(d) db.timetable=TT.clean(d.timetable);
     if(d&&d.settings) db.settings=Object.assign(db.settings,d.settings);
     if(d&&d.updatedAt) db.updatedAt=d.updatedAt;
     if(d) adoptCompletions(d);
@@ -243,6 +245,7 @@ function adoptIncoming(d,opts){
   if(d.catIcons) db.catIcons=cleanCatIcons(d.catIcons);
   if(d.wcExcluded) db.wcExcluded=WC.wcCleanExcluded(d.wcExcluded);
   if(d.dcDropped) db.dcDropped=dcCleanDropped(d.dcDropped);
+  if(d.timetable) db.timetable=TT.clean(d.timetable);
   adoptCompletions(d);
   if(opts.settings && d.settings) db.settings=Object.assign(db.settings,d.settings);
   return check;
@@ -268,6 +271,7 @@ function normalizeItemTypes(it){
   // 移した予定の元の回（fromRep・fromRepKey）も、文字列でなければ外す（Worker の検査と同じ。place と同じ扱い）
   if(fixed.fromRep!==undefined && typeof fixed.fromRep!=="string") delete fixed.fromRep;
   if(fixed.fromRepKey!==undefined && typeof fixed.fromRepKey!=="string") delete fixed.fromRepKey;
+  if(fixed.classId!==undefined && typeof fixed.classId!=="string") delete fixed.classId; // 時間割の授業とのつながり（文字列だけ。Worker の検査と同じ）
   if(typeof fixed.place==="string" && fixed.place.length>100) fixed.place=fixed.place.slice(0,100); // 登録の画面の上限（100字）に切り詰める。Worker の検査（itemrules.js）と同じ上限
   if(fixed.rep!==undefined && typeof fixed.rep!=="string") fixed.rep="none";
   if(fixed.rep && ["weekly","biweekly","monthly","yearly"].indexOf(fixed.rep)<0) fixed.rep="none";

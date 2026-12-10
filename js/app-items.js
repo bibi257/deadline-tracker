@@ -18,7 +18,8 @@ function applyTemplate(id){
   document.getElementById("fAllDay").checked=!!t.allDay;
   document.getElementById("fAutoComplete").checked=!!t.autoComplete;
   document.getElementById("fCalShow").checked=!t.calHide;
-  document.getElementById("fTime").value=t.timeOfDay||"09:00";
+  // 時刻の無いテンプレートは 9:00 にする。ただし授業につないでいるときは、入っている時刻（次の授業の開始など）を残す
+  if(t.timeOfDay || !document.getElementById("fClass").value) document.getElementById("fTime").value=t.timeOfDay||"09:00";
   document.getElementById("fEndTime").value=t.endTimeOfDay||""; // 時間帯のテンプレートだけ終了時刻が入る
   document.getElementById("fSpan").checked=false;
   syncDialogRows();

@@ -42,7 +42,7 @@ import { NOTES_WEEKLY_SCHEMA, getNotesWeekly, postNotesWeekly } from './notes-we
 const MIN_KEY_LENGTH = 24;
 // D1 の1行の上限は 2,000,000 バイト。日本語は1文字3バイトなので、文字数ではなくバイト数で測る（余裕を残した値）
 const MAX_DATA_BYTES = 1_900_000;
-const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'place', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt', 'fromRep', 'fromRepKey']; // 項目の中で、あれば文字列でなければならない値
+const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'place', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt', 'fromRep', 'fromRepKey', 'classId']; // 項目の中で、あれば文字列でなければならない値
 const SNAPSHOT_INTERVAL = 30 * 60; // 世代バックアップを残す間隔（秒）。自動同期の連続保存で増えすぎないようにする
 const SNAPSHOT_LIST_LIMIT = 200;
 const AUTH_MISS_MAX = 10; // 認証の失敗を許す回数（IP ごと）
@@ -155,7 +155,7 @@ async function authorize(env, request, secretName = 'APP_KEY') {
 // ---- データの検証 ----
 
 const ARRAY_KEYS = ['items', 'templates', 'trash', 'categories', 'completions', 'wcExcluded', 'dcDropped'];
-const OBJECT_KEYS = ['catReminders', 'catColors', 'catIcons'];
+const OBJECT_KEYS = ['catReminders', 'catColors', 'catIcons', 'timetable'];
 // カテゴリーのアイコン（アプリが端末内で 64px に縮小した PNG・WebP の data URL）。上限と形は app-calc.js の isIconData と同じ
 const ICON_MAX_CHARS = 11000;
 const ICON_RE = /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+=*$/;
@@ -167,7 +167,54 @@ const WC_HASH = /^[0-9a-f]{16}$/;
 const DC_DROPPED_MAX = 1000;
 const DMID = /^\d{1,25}$/;
 // 古い版のアプリが送らない入れ物。送られてこなかったときは、保存してある分を引き継ぐ（putData）
-const KEEP_WHEN_OMITTED = ['catIcons', 'wcExcluded', 'dcDropped'];
+const KEEP_WHEN_OMITTED = ['catIcons', 'wcExcluded', 'dcDropped', 'timetable'];
+// 時間割（授業とコマ）。形と上限は js/timetable-calc.js の clean と同じ
+const TT_PERIODS_MAX = 10;
+const TT_CLASSES_MAX = 80;
+const TT_TEXT_MAX = 40;
+const TT_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TT_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const TT_HEX = /^#[0-9A-Fa-f]{6}$/;
+const TT_TERMS_MAX = 12; // しまってある学期（terms）の数
+
+/** 時間割の形を確かめる（アプリの clean が作る形だけを許す）。今の学期の id・名前と、しまってある学期（terms）も見る */
+function checkTimetable(tt) {
+  const bad = new HttpError(400, '時間割の形が正しくありません');
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const text = (v) => v === undefined || (typeof v === 'string' && v.length <= TT_TEXT_MAX);
+  checkTerm(tt);
+  if (tt.id !== undefined && (typeof tt.id !== 'string' || !TT_ID.test(tt.id))) throw bad;
+  if (!text(tt.name)) throw bad;
+  if (tt.terms === undefined) return;
+  if (!Array.isArray(tt.terms) || tt.terms.length > TT_TERMS_MAX) throw bad;
+  const ids = new Set(tt.id ? [tt.id] : []);
+  for (const t of tt.terms) {
+    if (!isObj(t) || typeof t.id !== 'string' || !TT_ID.test(t.id) || ids.has(t.id)) throw bad;
+    if (typeof t.name !== 'string' || !t.name || !text(t.name) || t.terms !== undefined) throw bad;
+    ids.add(t.id);
+    checkTerm(t);
+  }
+}
+
+/** 学期1つ分（曜日・時限・授業）の形を確かめる */
+function checkTerm(tt) {
+  const bad = new HttpError(400, '時間割の形が正しくありません');
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const text = (v) => v === undefined || (typeof v === 'string' && v.length <= TT_TEXT_MAX);
+  if (tt.days !== 5 && tt.days !== 6) throw bad;
+  if (!Array.isArray(tt.periods) || !tt.periods.length || tt.periods.length > TT_PERIODS_MAX) throw bad;
+  if (tt.periods.some((p) => !isObj(p) || typeof p.s !== 'string' || typeof p.e !== 'string' || !TT_TIME.test(p.s) || !TT_TIME.test(p.e) || p.s >= p.e)) throw bad;
+  if (!Array.isArray(tt.classes) || tt.classes.length > TT_CLASSES_MAX) throw bad;
+  const ids = new Set();
+  for (const c of tt.classes) {
+    if (!isObj(c) || typeof c.id !== 'string' || !TT_ID.test(c.id) || ids.has(c.id)) throw bad;
+    ids.add(c.id);
+    if (typeof c.title !== 'string' || !c.title || c.title.length > TT_TEXT_MAX || !text(c.room) || !text(c.teacher)) throw bad;
+    if (c.color !== undefined && (typeof c.color !== 'string' || !TT_HEX.test(c.color))) throw bad;
+    if (!Array.isArray(c.slots) || !c.slots.length || c.slots.length > 6 * TT_PERIODS_MAX) throw bad;
+    if (c.slots.some((x) => !isObj(x) || !Number.isInteger(x.d) || !Number.isInteger(x.p) || x.d < 0 || x.d > 5 || x.p < 0 || x.p >= TT_PERIODS_MAX)) throw bad;
+  }
+}
 
 /** 保存するデータの形を確かめる。値の細かい検査はアプリ側（読み込み時）に任せ、ここでは壊れた形だけを弾く */
 export function checkData(data) {
@@ -199,6 +246,7 @@ export function checkData(data) {
     if (data.dcDropped.length > DC_DROPPED_MAX) throw new HttpError(400, '削除した取り込みの記録が多すぎます');
     if (data.dcDropped.some((x) => typeof x !== 'string' || !DMID.test(x))) throw new HttpError(400, '削除した取り込みの記録の形が正しくありません');
   }
+  if (data.timetable !== undefined) checkTimetable(data.timetable);
   if (data.updatedAt !== undefined && typeof data.updatedAt !== 'string') throw new HttpError(400, 'updatedAt は文字列にしてください');
   const ids = new Set();
   for (const it of data.items) {

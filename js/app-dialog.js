@@ -4,9 +4,13 @@
 
 /* ========== 登録・編集 ========== */
 var dlg=document.getElementById("dlg"), dlgForm=document.getElementById("dlgForm");
-// 登録画面の4つのプルダウンを、自作のもの（選ぶだけのコンボボックス）に置き換える。値は元の select にあるので、下の処理は今までどおり
-[["fTpl","fTplLabel"],["fCat","fCatLabel"],["fRep","fRepLabel"],["fRepCount","fRepCountLabel"]].forEach(function(p){
+// 登録画面の5つのプルダウンを、自作のもの（選ぶだけのコンボボックス）に置き換える。値は元の select にあるので、下の処理は今までどおり
+[["fTpl","fTplLabel"],["fCat","fCatLabel"],["fRep","fRepLabel"],["fRepCount","fRepCountLabel"],["fClass","fClassLabel"]].forEach(function(p){
   enhanceSelect(document.getElementById(p[0]),{labelledby:p[1]});
+});
+// 時刻の3つの欄も、自作の時刻の選択（「09:00」のボタン）に置き換える。値は元の input にあるので、下の処理は今までどおり
+[["fStartTime","startTimeLabel"],["fTime","timeLabel"],["fEndTime","endTimeLabel"]].forEach(function(p){
+  enhanceTime(document.getElementById(p[0]),{labelledby:p[1]});
 });
 dlg.addEventListener("close",function(){
   // キャンセル等で閉じた場合、隔離修復中の状態が残っているとバグの元になるためリセットする
@@ -34,6 +38,7 @@ function openDialog(item){
   var catSel=document.getElementById("fCat");
   catSel.innerHTML="";
   db.categories.forEach(function(c){ var o=document.createElement("option"); o.value=c; o.textContent=c; catSel.appendChild(o); });
+  fillClassSelect(item?item.classId:"");
 
   // テンプレート欄は新規登録のときだけ出す（編集中に入れ替わると混乱するため）
   var tplRow=document.getElementById("tplRow"), tplSel=document.getElementById("fTpl");
@@ -116,6 +121,7 @@ function openOccurrenceMove(src){
   document.getElementById("fTitle").value=src.title;
   document.getElementById("fPlace").value=src.place||"";
   document.getElementById("fMemo").value=src.memo||"";
+  fillClassSelect(src.classId); // 授業とのつながりも写す
   // 編集のときと同じく、削除済みのカテゴリは選択肢に1つ足してから入れる（足さないと "" になり、保存で cat が空になる）
   if(src.cat && db.categories.indexOf(src.cat)<0){
     var mvSel=document.getElementById("fCat"), mvOpt=document.createElement("option");
@@ -273,6 +279,7 @@ dlgForm.addEventListener("submit",function(e){
   var btn=e.submitter||lastSubmitBtn; lastSubmitBtn=null;
   if(!btn||btn.value!=="save") return;
   var title=document.getElementById("fTitle").value.trim();
+  var classId=selectedClassId(); // 時間割の授業（任意）。選んでいなければ項目から外す
   var place=document.getElementById("fPlace").value.trim(); // 場所は任意。空なら項目から外す（ICS の LOCATION・メール・表示も出さない）
   var date=document.getElementById("fDate").value;
   var allDay=document.getElementById("fAllDay").checked;
@@ -313,6 +320,7 @@ dlgForm.addEventListener("submit",function(e){
       i.title=title; i.due=due.toISOString(); i.cat=document.getElementById("fCat").value;
       i.rep=rep; i.repCount=repCount; i.memo=document.getElementById("fMemo").value.trim();
       if(place) i.place=place; else delete i.place;
+      if(classId) i.classId=classId; else delete i.classId;
       if(allDay) i.allDay=true; else delete i.allDay;
       if(autoComplete) i.autoComplete=true; else delete i.autoComplete;
       if(calHide) i.calHide=true; else delete i.calHide;
@@ -336,6 +344,7 @@ dlgForm.addEventListener("submit",function(e){
       done:false, created:new Date().toISOString()
     };
     if(place) it.place=place;
+    if(classId) it.classId=classId;
     if(start) it.start=start.toISOString();
     if(allDay) it.allDay=true;
     if(autoComplete) it.autoComplete=true;
