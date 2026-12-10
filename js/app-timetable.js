@@ -251,9 +251,23 @@ function openDialogForClass(cls){
   var note=document.getElementById("moveOccNote");
   note.textContent="「"+cls.title+"」の課題として登録します"+(next?"（締切は次の授業の開始にしてあります）":"");
   note.hidden=false;
+  var titleEl=document.getElementById("fTitle");
+  titleEl.value=classTitlePrefix(cls); // タイトルは「授業名_」から書き始める
   syncDialogRows();
-  setTimeout(function(){ document.getElementById("fTitle").focus(); }, 0);
+  setTimeout(function(){ titleEl.focus(); var n=titleEl.value.length; titleEl.setSelectionRange(n, n); }, 0);
 }
+/* 授業から登録する締切のタイトルの頭（「線形代数_」） */
+function classTitlePrefix(cls){ return cls ? cls.title+"_" : ""; }
+/* 登録画面で授業を選び直したら、タイトルの頭の「授業名_」も入れ替える。
+   タイトルが空なら新しい頭を入れ、別の授業の頭で始まっていればそこだけ替える（自分で書いた残りはそのまま） */
+document.getElementById("fClass").addEventListener("change",function(){
+  var titleEl=document.getElementById("fTitle"), v=titleEl.value;
+  var next=classTitlePrefix(TT.classById(db.timetable, this.value));
+  var old=db.timetable.classes.map(classTitlePrefix).filter(function(p){ return v.indexOf(p)===0; })
+    .sort(function(a,b){ return b.length-a.length; })[0];
+  if(old!==undefined) titleEl.value=next+v.slice(old.length);
+  else if(!v.trim()) titleEl.value=next;
+});
 
 /* 時間割の設定：曜日（月〜金／月〜土）と、時限ごとの開始・終了 */
 function openTimetableSettings(){
