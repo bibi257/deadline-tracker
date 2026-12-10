@@ -558,7 +558,7 @@ test('時間割（timetable）: 形と上限を確かめる。古い版のアプ
   assert.equal((await put({ ...sample(), timetable: tt }, 0)).status, 201);
   const cls = (patch) => ({ ...tt, classes: [{ ...tt.classes[0], ...patch }] });
   for (const bad of [
-    { ...tt, days: 7 }, { ...tt, periods: [] }, { ...tt, periods: [{ s: '10:00', e: '09:00' }] }, { ...tt, periods: [{ s: '9:00', e: '10:00' }] },
+    { ...tt, days: 7 }, { ...tt, periods: [] }, { ...tt, periods: [{ s: '10:00', e: '09:00' }] }, { ...tt, periods: [{ s: '9:00', e: '10:00' }] }, { ...tt, periods: [{ s: ['09:00'], e: ['10:30'] }] },
     { ...tt, periods: Array.from({ length: 11 }, () => ({ s: '09:00', e: '10:00' })) }, { ...tt, classes: 'x' },
     cls({ id: 'a b' }), cls({ title: '' }), cls({ title: 'あ'.repeat(41) }), cls({ room: 5 }), cls({ color: 'red' }), cls({ slots: [] }),
     cls({ slots: [{ d: 6, p: 0 }] }), cls({ slots: [{ d: 0, p: 10 }] }), cls({ slots: [{ d: 0, p: 0.5 }] }),

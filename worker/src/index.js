@@ -183,7 +183,7 @@ function checkTimetable(tt) {
   const text = (v) => v === undefined || (typeof v === 'string' && v.length <= TT_TEXT_MAX);
   if (tt.days !== 5 && tt.days !== 6) throw bad;
   if (!Array.isArray(tt.periods) || !tt.periods.length || tt.periods.length > TT_PERIODS_MAX) throw bad;
-  if (tt.periods.some((p) => !isObj(p) || !TT_TIME.test(p.s) || !TT_TIME.test(p.e) || p.s >= p.e)) throw bad;
+  if (tt.periods.some((p) => !isObj(p) || typeof p.s !== 'string' || typeof p.e !== 'string' || !TT_TIME.test(p.s) || !TT_TIME.test(p.e) || p.s >= p.e)) throw bad;
   if (!Array.isArray(tt.classes) || tt.classes.length > TT_CLASSES_MAX) throw bad;
   const ids = new Set();
   for (const c of tt.classes) {

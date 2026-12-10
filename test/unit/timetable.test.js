@@ -25,10 +25,12 @@ test('clean: 壊れた値は既定に戻す（null・配列・文字列・days �
   assert.equal(T.clean({ days: 6 }).days, 6);
 });
 
-test('clean: 時限は形の正しいもの（HH:MM で開始 < 終了）だけ、上限まで。全部だめなら既定', () => {
+test('clean: 壊れた時限はその番号の既定に置き換え（番号をずらさない）、既定も無ければそこで切る。上限まで', () => {
   const tt = T.clean({ periods: [{ s: '08:50', e: '10:20' }, { s: '10:30', e: '10:00' }, { s: '9:00', e: '10:00' }, null] });
-  assert.deepEqual(plain(tt.periods), [{ s: '08:50', e: '10:20' }]);
-  assert.equal(T.clean({ periods: [{ s: 'x', e: 'y' }] }).periods.length, 6);
+  assert.deepEqual(plain(tt.periods), [{ s: '08:50', e: '10:20' }, { s: '10:40', e: '12:10' }, { s: '13:00', e: '14:30' }, { s: '14:40', e: '16:10' }]);
+  const seven = [...T.DEFAULT_PERIODS.map((p) => ({ ...p })), { s: '19:40', e: '21:10' }, { s: 'x', e: 'y' }, { s: '21:20', e: '22:50' }];
+  assert.equal(T.clean({ periods: seven }).periods.length, 7, '既定の無い8限が壊れていれば、そこで切る');
+  assert.deepEqual(plain(T.clean({ periods: [{ s: 'x', e: 'y' }] }).periods), [{ s: '09:00', e: '10:30' }]);
   const many = Array.from({ length: 15 }, () => ({ s: '09:00', e: '10:00' }));
   assert.equal(T.clean({ periods: many }).periods.length, T.PERIODS_MAX);
 });
@@ -93,4 +95,13 @@ test('clean で整えた時間割は、Worker の検査（checkTimetable）を�
   const tt = T.clean({ days: 6, classes: [{ id: 'z', title: '情報処理', room: 'B棟', teacher: '山田', color: '#123abc', slots: [{ d: 5, p: 9 }] }] });
   assert.doesNotThrow(() => checkData({ items: [], timetable: plain(tt) }));
   assert.doesNotThrow(() => checkData({ items: [], timetable: plain(T.empty()) }));
+});
+
+test('nextPeriod: 既定の並びが前の時限より後ならそれ、無ければ前の終了の10分後から90分（23:59 まで）', () => {
+  const d = T.DEFAULT_PERIODS.map((p) => ({ ...p }));
+  assert.deepEqual(plain(T.nextPeriod(d.slice(0, 2))), { s: '13:00', e: '14:30' });
+  assert.deepEqual(plain(T.nextPeriod(d)), { s: '19:40', e: '21:10' }, '7限');
+  assert.deepEqual(plain(T.nextPeriod([{ s: '09:00', e: '13:30' }])), { s: '13:40', e: '15:10' }, '既定の2限が前の時限と重なる');
+  assert.deepEqual(plain(T.nextPeriod([{ s: '22:00', e: '23:00' }])), { s: '23:10', e: '23:59' });
+  assert.deepEqual(plain(T.nextPeriod([])), { s: '09:00', e: '10:30' });
 });

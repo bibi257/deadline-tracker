@@ -123,8 +123,10 @@ function ttOpenSheet(title, body, acts, onSave){
   ttForm.appendChild(body);
   var row=h('<div class="dlg-acts"></div>');
   acts.forEach(function(a){
-    var b=h('<button type="button" class="btn'+(a.cls?" "+a.cls:"")+'">'+escHtml(a.label)+'</button>');
-    b.onclick=a.fn;
+    // 保存のボタンは送信のボタンにする（Enter でも保存できるように。押すと ttForm の submit から ttSave を呼ぶ）
+    var isSave=onSave && a.fn===onSave;
+    var b=h('<button type="'+(isSave?"submit":"button")+'" class="btn'+(a.cls?" "+a.cls:"")+'">'+escHtml(a.label)+'</button>');
+    if(!isSave) b.onclick=a.fn;
     row.appendChild(b);
   });
   ttForm.appendChild(row);
@@ -168,14 +170,15 @@ function openClassForm(cls, slot){
     if(editing){
       if(same){ toast("「"+title+"」という授業がすでにあります。別の名前にしてください"); return; }
       var keep=cls.slots.filter(function(s,k){ var c=body.querySelector('input[data-k="'+k+'"]'); return !c || c.checked; });
-      if(!keep.length){ ttClose(); deleteClass(cls.id); return; }
+      if(!keep.length){ toast("コマを1つ以上残してください（授業を消すときは「削除」）"); return; }
       cls.title=title; cls.slots=keep;
       setOpt(cls, "room", room); setOpt(cls, "teacher", teacher); setOpt(cls, "color", color);
       toast("「"+title+"」を更新しました");
     } else if(same){
       same.slots.push({d:slot.d, p:slot.p});
-      if(room && !same.room) same.room=room;
-      if(teacher && !same.teacher) same.teacher=teacher;
+      if(room) same.room=room;
+      if(teacher) same.teacher=teacher;
+      if(color) same.color=color;
       toast("「"+same.title+"」に "+where+" を足しました");
     } else {
       if(tt.classes.length>=TT.CLASSES_MAX){ toast("授業は "+TT.CLASSES_MAX+" 件までです"); return; }
@@ -282,8 +285,7 @@ function openTimetableSettings(){
   }
   body.querySelector(".tt-add").onclick=function(){
     readRows();
-    var last=periods[periods.length-1], next=TT.DEFAULT_PERIODS[periods.length];
-    periods.push(next?{s:next.s, e:next.e}:{s:last?last.e:"09:00", e:last?last.e:"10:30"});
+    periods.push(TT.nextPeriod(periods));
     draw();
   };
   body.querySelector(".tt-del").onclick=function(){ readRows(); periods.pop(); draw(); };
@@ -293,6 +295,7 @@ function openTimetableSettings(){
     for(var k=0;k<periods.length;k++){
       var p=periods[k];
       if(!TT.isTime(p.s) || !TT.isTime(p.e) || p.s>=p.e){ toast((k+1)+"限の時刻を確かめてください（終了は開始より後に）"); return; }
+      if(k>0 && p.s<periods[k-1].e){ toast((k+1)+"限の開始を、"+k+"限の終了より後にしてください"); return; }
     }
     tt.days=body.querySelector('input[name="ttDays"]:checked').value==="6"?6:5;
     tt.periods=periods;

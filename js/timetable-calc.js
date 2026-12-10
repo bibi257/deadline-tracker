@@ -29,8 +29,14 @@ var DTTimetable=(function(){
     if(!raw || typeof raw!=="object" || Array.isArray(raw)) return out;
     if(raw.days===6) out.days=6;
     if(Array.isArray(raw.periods)){
-      var ps=raw.periods.filter(function(p){ return p && isTime(p.s) && isTime(p.e) && p.s<p.e; }).slice(0,PERIODS_MAX)
-        .map(function(p){ return {s:p.s, e:p.e}; });
+      // コマは時限を番号（0が1限）で指すので、途中の時限を抜いて番号をずらさない。壊れた時限はその番号の既定に置き換え、既定も無ければそこで切る
+      var ps=[];
+      for(var k=0;k<raw.periods.length && k<PERIODS_MAX;k++){
+        var p=raw.periods[k];
+        if(p && isTime(p.s) && isTime(p.e) && p.s<p.e) ps.push({s:p.s, e:p.e});
+        else if(DEFAULT_PERIODS[k]) ps.push({s:DEFAULT_PERIODS[k].s, e:DEFAULT_PERIODS[k].e});
+        else break;
+      }
       if(ps.length) out.periods=ps;
     }
     var ids=Object.create(null), taken=Object.create(null);
@@ -100,6 +106,16 @@ var DTTimetable=(function(){
     });
     return best;
   }
+  /* 「1コマ足す」で足す時限。既定の並びにあって前の時限の終了より後ならそれを、無ければ前の時限の終了の10分後から90分（23:59 まで） */
+  function nextPeriod(periods){
+    var last=periods[periods.length-1], def=DEFAULT_PERIODS[periods.length];
+    if(!last) return {s:DEFAULT_PERIODS[0].s, e:DEFAULT_PERIODS[0].e};
+    if(def && def.s>=last.e) return {s:def.s, e:def.e};
+    var toMin=function(t){ var a=t.split(":"); return +a[0]*60 + +a[1]; };
+    var toHM=function(m){ return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); };
+    var s=Math.min(toMin(last.e)+10, 23*60+58);
+    return {s:toHM(s), e:toHM(Math.min(s+90, 23*60+59))};
+  }
   /* 題名から決まる色の番号（0〜n-1）。色を選んでいない授業は、この番号でカテゴリの色の並びから選ぶ */
   function colorIndex(title, n){
     var h=0;
@@ -110,5 +126,5 @@ var DTTimetable=(function(){
 
   return {DAY_NAMES:DAY_NAMES, DEFAULT_PERIODS:DEFAULT_PERIODS, PERIODS_MAX:PERIODS_MAX, CLASSES_MAX:CLASSES_MAX, TEXT_MAX:TEXT_MAX,
     isTime:isTime, empty:empty, clean:clean, classById:classById, classAt:classAt, classByTitle:classByTitle,
-    dayIndex:dayIndex, slotsLabel:slotsLabel, nextClassStart:nextClassStart, colorIndex:colorIndex, newId:newId};
+    dayIndex:dayIndex, slotsLabel:slotsLabel, nextClassStart:nextClassStart, nextPeriod:nextPeriod, colorIndex:colorIndex, newId:newId};
 })();
