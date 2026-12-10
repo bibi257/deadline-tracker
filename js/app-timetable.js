@@ -289,12 +289,12 @@ function openTimetableSettings(){
     rows.innerHTML="";
     periods.forEach(function(p, k){
       var r=h('<div class="tt-per-row two"><span class="tt-per-n num" id="ttPerN'+k+'">'+(k+1)+'限</span></div>');
-      r.appendChild(ttTimeField("開始", "tt-s", p.s, "ttPerS"+k));
-      r.appendChild(ttTimeField("終了", "tt-e", p.e, "ttPerE"+k));
+      r.appendChild(ttTimeField("開始", "tt-s", p.s, "ttPerS"+k, "ttPerN"+k));
+      r.appendChild(ttTimeField("終了", "tt-e", p.e, "ttPerE"+k, "ttPerN"+k));
       rows.appendChild(r);
       // 自作のプルダウンは、シート（dialog）の中に置いてから付ける（一覧を上下どちらに開くかを、シートの大きさで決めるため）
       Array.prototype.forEach.call(r.querySelectorAll("select"), function(sel){
-        enhanceSelect(sel, {labelledby:"ttPerN"+k+" "+sel.getAttribute("data-lbl")});
+        enhanceSelect(sel, {labelledby:sel.getAttribute("data-lbl")});
       });
     });
     body.querySelector(".tt-add").disabled=periods.length>=TT.PERIODS_MAX;
@@ -322,11 +322,11 @@ function openTimetableSettings(){
   draw();
 }
 /* 時刻の欄：ブラウザの時刻の部品の代わりに、自作のプルダウン2つ（時・分）。分は5分おき（今の値が5分おきでなければ、その分も足す）。
-   値は ttTimeValue(欄) で「HH:MM」として読む */
-function ttTimeField(label, cls, value, lblId){
+   値は ttTimeValue(欄) で「HH:MM」として読む。読み上げの名前は「1限 開始 時 09」のように、時限・欄・時か分の順 */
+function ttTimeField(label, cls, value, lblId, rowId){
   var m=/^(\d{2}):(\d{2})$/.exec(value||"")||[null,"09","00"];
   var f=h('<div class="field tt-time-f"><span id="'+lblId+'">'+escHtml(label)+'</span><div class="tt-time '+cls+'">'+
-    '<select class="tt-hh" data-lbl="'+lblId+'H"></select><i class="tt-colon" aria-hidden="true">:</i><select class="tt-mm" data-lbl="'+lblId+'M"></select>'+
+    '<select class="tt-hh" data-lbl="'+rowId+' '+lblId+' '+lblId+'H"></select><i class="tt-colon" aria-hidden="true">:</i><select class="tt-mm" data-lbl="'+rowId+' '+lblId+' '+lblId+'M"></select>'+
     '<span class="tt-sr" id="'+lblId+'H">時</span><span class="tt-sr" id="'+lblId+'M">分</span></div></div>');
   function pad(n){ return (n<10?"0":"")+n; }
   var hs=[], ms=[];
