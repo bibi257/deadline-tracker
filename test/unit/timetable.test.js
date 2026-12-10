@@ -1,0 +1,96 @@
+// 時間割の計算（timetable-calc.js）。授業の名前は架空のもの
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const ctx = vm.createContext({ Date, Math, Number });
+vm.runInContext(readFileSync(new URL('../../js/timetable-calc.js', import.meta.url), 'utf8'), ctx);
+const T = ctx.DTTimetable;
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+test('empty: 月〜金・既定の6コマ・授業なし。呼ぶたびに別の配列（既定の時限を書き換えない）', () => {
+  const a = T.empty(), b = T.empty();
+  assert.equal(a.days, 5);
+  assert.equal(a.periods.length, 6);
+  assert.deepEqual(plain(a.classes), []);
+  a.periods[0].s = '08:00';
+  assert.equal(b.periods[0].s, '09:00');
+  assert.equal(T.DEFAULT_PERIODS[0].s, '09:00');
+});
+
+test('clean: 壊れた値は既定に戻す（null・配列・文字列・days が 5/6 以外）', () => {
+  for (const raw of [null, undefined, [], 'x', 5]) assert.deepEqual(plain(T.clean(raw)), plain(T.empty()));
+  assert.equal(T.clean({ days: 7 }).days, 5);
+  assert.equal(T.clean({ days: 6 }).days, 6);
+});
+
+test('clean: 時限は形の正しいもの（HH:MM で開始 < 終了）だけ、上限まで。全部だめなら既定', () => {
+  const tt = T.clean({ periods: [{ s: '08:50', e: '10:20' }, { s: '10:30', e: '10:00' }, { s: '9:00', e: '10:00' }, null] });
+  assert.deepEqual(plain(tt.periods), [{ s: '08:50', e: '10:20' }]);
+  assert.equal(T.clean({ periods: [{ s: 'x', e: 'y' }] }).periods.length, 6);
+  const many = Array.from({ length: 15 }, () => ({ s: '09:00', e: '10:00' }));
+  assert.equal(T.clean({ periods: many }).periods.length, T.PERIODS_MAX);
+});
+
+test('clean: 授業は題名・id・コマがそろったものだけ。同じコマは先の授業が取り、空白は削り、色は大文字にそろえる', () => {
+  const tt = T.clean({ classes: [
+    { id: 'a1', title: '  線形代数  ', room: ' 1号館101 ', color: '#a1b2c3', slots: [{ d: 0, p: 1 }, { d: 3, p: 1 }] },
+    { id: 'a2', title: '英語', slots: [{ d: 0, p: 1 }] }, // 月2はもう線形代数 → コマが残らないので落とす
+    { id: 'a3', title: '', slots: [{ d: 1, p: 0 }] },
+    { id: 'a1', title: '重複id', slots: [{ d: 2, p: 0 }] },
+    { id: 'bad id', title: 'x', slots: [{ d: 2, p: 0 }] },
+    { id: 'a4', title: '実験', color: 'red', slots: [{ d: 6, p: 0 }, { d: 4, p: 2 }, { d: 4, p: 1.5 }] },
+  ] });
+  assert.deepEqual(plain(tt.classes), [
+    { id: 'a1', title: '線形代数', slots: [{ d: 0, p: 1 }, { d: 3, p: 1 }], room: '1号館101', color: '#A1B2C3' },
+    { id: 'a4', title: '実験', slots: [{ d: 4, p: 2 }] },
+  ]);
+  assert.equal(T.clean({ classes: [{ id: 'l', title: 'あ'.repeat(60), slots: [{ d: 0, p: 0 }] }] }).classes[0].title.length, T.TEXT_MAX);
+});
+
+test('clean: 授業は上限の数まで', () => {
+  const classes = Array.from({ length: 90 }, (_, i) => ({ id: `c${i}`, title: `授業${i}`, slots: [{ d: i % 6, p: Math.floor(i / 6) % 10 }] }));
+  assert.equal(T.clean({ days: 6, classes }).classes.length, 60); // 6曜日×10時限 = 60コマ。重なる分は落ちる
+  assert.ok(T.CLASSES_MAX >= 60);
+});
+
+test('classAt・classById・classByTitle・slotsLabel', () => {
+  const tt = T.clean({ classes: [{ id: 'e', title: '英語', slots: [{ d: 3, p: 1 }, { d: 0, p: 1 }] }, { id: 'm', title: '数学', slots: [{ d: 1, p: 0 }] }] });
+  assert.equal(T.classAt(tt, 3, 1).id, 'e');
+  assert.equal(T.classAt(tt, 2, 2), null);
+  assert.equal(T.classById(tt, 'm').title, '数学');
+  assert.equal(T.classById(tt, 5), null);
+  assert.equal(T.classByTitle(tt, ' 英語 ').id, 'e');
+  assert.equal(T.classByTitle(tt, '英語', 'e'), null, '自分は除ける');
+  assert.equal(T.slotsLabel(tt.classes[0]), '月2・木2');
+});
+
+test('dayIndex: 月=0〜土=5、日曜は -1', () => {
+  assert.equal(T.dayIndex(new Date(2026, 11, 7)), 0); // 2026/12/7 は月曜
+  assert.equal(T.dayIndex(new Date(2026, 11, 12)), 5);
+  assert.equal(T.dayIndex(new Date(2026, 11, 13)), -1);
+});
+
+test('nextClassStart: いまより後で最初のコマの開始。授業中・授業後は次の週のコマ、設定に無い時限は数えない', () => {
+  const periods = T.empty().periods;
+  const cls = { slots: [{ d: 0, p: 1 }, { d: 3, p: 1 }] }; // 月2・木2（10:40）
+  const at = (d) => T.nextClassStart(cls, periods, d);
+  assert.deepEqual(at(new Date(2026, 11, 7, 9, 0)), new Date(2026, 11, 7, 10, 40), '月曜の朝 → 当日');
+  assert.deepEqual(at(new Date(2026, 11, 7, 10, 40)), new Date(2026, 11, 10, 10, 40), 'ちょうど開始 → 木曜');
+  assert.deepEqual(at(new Date(2026, 11, 10, 12, 0)), new Date(2026, 11, 14, 10, 40), '木曜の授業後 → 翌週の月曜');
+  assert.equal(T.nextClassStart({ slots: [{ d: 0, p: 8 }] }, periods, new Date(2026, 11, 7)), null);
+});
+
+test('colorIndex: 同じ題名は同じ番号、範囲は 0〜n-1', () => {
+  assert.equal(T.colorIndex('英語', 8), T.colorIndex('英語', 8));
+  for (const t of ['英語', '数学', 'Physics', '']) { const i = T.colorIndex(t, 7); assert.ok(i >= 0 && i < 7); }
+  assert.equal(T.colorIndex('x', 0), 0);
+});
+
+test('clean で整えた時間割は、Worker の検査（checkTimetable）を通る', async () => {
+  const { checkData } = await import('../../worker/src/index.js');
+  const tt = T.clean({ days: 6, classes: [{ id: 'z', title: '情報処理', room: 'B棟', teacher: '山田', color: '#123abc', slots: [{ d: 5, p: 9 }] }] });
+  assert.doesNotThrow(() => checkData({ items: [], timetable: plain(tt) }));
+  assert.doesNotThrow(() => checkData({ items: [], timetable: plain(T.empty()) }));
+});

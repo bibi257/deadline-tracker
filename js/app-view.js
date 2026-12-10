@@ -188,6 +188,7 @@ function render(){
   else if(view==="over") renderOverdue();
   else if(view==="rep") renderRepeat();
   else if(view==="cal") renderCal();
+  else if(view==="tt") renderTimetable();
   else if(view==="done") renderDone();
   else renderSettings();
   // 画面を切り替えたときだけ演出と音を出す（同じ画面の再描画・同期・起動直後の描画では出さない）
@@ -545,6 +546,7 @@ function cardOf(it){
       '<div class="meta meta-attr">'+aiTagHtml(it)+(isRepeating(it)&&!it.done?'<span class="badge rt"><i aria-hidden="true">↻</i>定期</span>':'')+
       (it.fromRep?'<span class="cat fromrep"><i aria-hidden="true">↻</i>から移した回</span>':'')+
       '<span class="cat catg">'+swatch(itemColor(it))+catIcon(it.cat)+escHtml(it.cat||"その他")+'</span>'+
+      classTagHtml(it)+
       (it.place?'<span class="cat place"><i aria-hidden="true">📍</i>'+escHtml(it.place)+'</span>':"")+
       (!aiPending&&checklistProgress(it.memo)?'<span class="chk-prog num"></span>':"")+
       (it.allDay?'<span class="cat">終日</span>':"")+

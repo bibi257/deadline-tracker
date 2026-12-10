@@ -72,7 +72,7 @@ function flushAutoSync(){ if(_autoSyncTimer) return autoSyncIfConfigured(); retu
 
 /* 保存先へ送る内容。設定(テーマ等)とこの端末専用の隔離データは含めない */
 function syncPayload(){
-  return {items:db.items, templates:db.templates, trash:db.trash, categories:db.categories, catReminders:db.catReminders, catColors:db.catColors, catIcons:db.catIcons, wcExcluded:db.wcExcluded, dcDropped:db.dcDropped,
+  return {items:db.items, templates:db.templates, trash:db.trash, categories:db.categories, catReminders:db.catReminders, catColors:db.catColors, catIcons:db.catIcons, wcExcluded:db.wcExcluded, dcDropped:db.dcDropped, timetable:db.timetable,
           completions:db.completions, expCarry:db.expCarry||0, updatedAt:db.updatedAt};
 }
 

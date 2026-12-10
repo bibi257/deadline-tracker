@@ -44,7 +44,7 @@ function openDialogWith(db, item) {
     document: doc, db, dlg: { showModal() {} }, dlgForm: doc.getElementById('dlgForm'),
     parseItemDate: () => new Date(2026, 0, 15, 9, 0), toLocalISO: () => '2026-01-15', pad: (n) => String(n).padStart(2, '0'),
     isTimeBlock: () => false, setRepCountValue() {}, normHex: () => null, colorPicker: () => ({ refresh() {} }),
-    catColorRaw: () => '', syncDialogRows() {}, applyTemplate() {}, filter: 'ALL', selDay: null,
+    catColorRaw: () => '', syncDialogRows() {}, applyTemplate() {}, fillClassSelect() {}, filter: 'ALL', selDay: null,
   });
   ctx.openDialog(item);
   return doc.getElementById('fCat');
@@ -87,7 +87,7 @@ test('A1b 回の移動（openOccurrenceMove）: 設定から消えたカテゴ�
     document: doc, db, dlg: { showModal() {} }, dlgForm: doc.getElementById('dlgForm'),
     parseItemDate: () => d0, toLocalISO: () => '2026-01-15', pad: (n) => String(n).padStart(2, '0'),
     isTimeBlock: () => false, setRepCountValue() {}, normHex: () => null, colorPicker: () => ({ refresh() {}, setValue() {} }),
-    catColorRaw: () => '', syncDialogRows() {}, applyTemplate() {}, filter: 'ALL', selDay: null,
+    catColorRaw: () => '', syncDialogRows() {}, applyTemplate() {}, fillClassSelect() {}, filter: 'ALL', selDay: null,
     shiftDateKey: (k) => k, daysBetween: () => 0, keyMD: () => '1/15',
   });
   ctx.openOccurrenceMove({ id: 'm1', title: '移す回', due: '2026-01-15T09:00:00.000Z', cat: '削除したカテゴリ' });

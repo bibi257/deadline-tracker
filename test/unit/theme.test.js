@@ -378,8 +378,8 @@ test('飾りの配分: 用紙の飾り（テープ・隅のテープ・ストラ
   }
   // js：用紙の飾り（paper-）を付けてよい場所。上のテープは、ここに書いた場所だけ（1画面に1枚まで）。それ以外の js では使わない
   // （付箋 .card と設定の紙 .sec の画像のテープは、この部品とは別。CSS の ::before で持ち、枚数の制限の対象外）
-  const PAPER_JS = { 'js/app-webclass.js': ['wc-dlg'], 'js/app-list.js': ['has-rec paper-tape'], 'js/app-calendar.js': ['cal-main', 'paper-deco'], 'js/app-sync.js': ['ov-dlg'] };
-  for (const f of ['app-calc.js', 'webclass-import.js', 'app-store.js', 'app-ics.js', 'app-view.js', 'app-items.js', 'app-list.js', 'app-calendar.js', 'app-sync.js', 'app-settings.js', 'app-webclass.js', 'app-dialog.js', 'app-fx.js', 'app-select.js', 'app.js']) {
+  const PAPER_JS = { 'js/app-webclass.js': ['wc-dlg'], 'js/app-list.js': ['has-rec paper-tape'], 'js/app-calendar.js': ['cal-main', 'paper-deco'], 'js/app-sync.js': ['ov-dlg'], 'js/app-timetable.js': ['tt-dlg paper paper-tape'] };
+  for (const f of ['app-calc.js', 'webclass-import.js', 'app-store.js', 'app-ics.js', 'app-view.js', 'app-items.js', 'app-list.js', 'app-calendar.js', 'app-timetable.js', 'app-sync.js', 'app-settings.js', 'app-webclass.js', 'app-dialog.js', 'app-fx.js', 'app-select.js', 'app.js']) {
     const path = `js/${f}`;
     let src = '';
     try { src = read(path); } catch { continue; }

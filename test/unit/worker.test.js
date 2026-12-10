@@ -550,3 +550,25 @@ test('取り込みの除外リスト（wcExcluded）: 形と上限を確かめ�
   assert.equal((await put({ ...sample(), items: [{ id: 'w1', title: 't', due: '2026-11-20T00:00:00.000Z', wc: 5 }] }, 3)).status, 400, 'wc は文字列');
   assert.equal((await put({ ...sample(), items: [{ id: 'w1', title: 't', due: '2026-11-20T00:00:00.000Z', wc: 'course\ntitle', wcDue: 5 }] }, 3)).status, 400, 'wcDue は文字列');
 });
+
+test('時間割（timetable）: 形と上限を確かめる。古い版のアプリが送らなくても、保存してある時間割は残る。締切の classId は文字列', async () => {
+  const { call } = setup();
+  const put = (body, rev) => call('PUT', '/api/data', { headers: { 'If-Match': String(rev) }, body });
+  const tt = { days: 5, periods: [{ s: '09:00', e: '10:30' }], classes: [{ id: 'c1', title: '英語', room: '101', slots: [{ d: 0, p: 0 }] }] };
+  assert.equal((await put({ ...sample(), timetable: tt }, 0)).status, 201);
+  const cls = (patch) => ({ ...tt, classes: [{ ...tt.classes[0], ...patch }] });
+  for (const bad of [
+    { ...tt, days: 7 }, { ...tt, periods: [] }, { ...tt, periods: [{ s: '10:00', e: '09:00' }] }, { ...tt, periods: [{ s: '9:00', e: '10:00' }] },
+    { ...tt, periods: Array.from({ length: 11 }, () => ({ s: '09:00', e: '10:00' })) }, { ...tt, classes: 'x' },
+    cls({ id: 'a b' }), cls({ title: '' }), cls({ title: 'あ'.repeat(41) }), cls({ room: 5 }), cls({ color: 'red' }), cls({ slots: [] }),
+    cls({ slots: [{ d: 6, p: 0 }] }), cls({ slots: [{ d: 0, p: 10 }] }), cls({ slots: [{ d: 0, p: 0.5 }] }),
+    { ...tt, classes: [tt.classes[0], tt.classes[0]] }, [], 'x',
+  ]) assert.equal((await put({ ...sample(), timetable: bad }, 1)).status, 400, JSON.stringify(bad).slice(0, 60));
+  assert.equal((await put({ ...sample(), timetable: { ...tt, classes: Array.from({ length: 81 }, (_, i) => ({ id: `c${i}`, title: 't', slots: [{ d: 0, p: 0 }] })) } }, 1)).status, 400, '多すぎる');
+  assert.equal((await put(sample(2), 1)).status, 200); // 古い版：timetable なし
+  assert.deepEqual((await call('GET', '/api/data')).body.data.timetable, tt);
+  const item = { id: 'k1', title: '課題', due: '2026-11-20T00:00:00.000Z' };
+  assert.equal((await put({ ...sample(), items: [{ ...item, classId: 5 }] }, 2)).status, 400, 'classId は文字列');
+  assert.equal((await put({ ...sample(), items: [{ ...item, classId: 'c1' }], timetable: tt }, 2)).status, 200);
+});
+

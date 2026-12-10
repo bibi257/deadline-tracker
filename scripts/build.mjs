@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const out = `${root}web/`;
 
 // 画面のスクリプト（index.html で読む順。theme-boot.js は <head> で別に読む）。ファイルの一覧はここだけで持つ
-export const APP_SCRIPTS = ['js/app-calc.js', 'js/webclass-import.js', 'js/app-store.js', 'js/app-ics.js', 'js/app-view.js', 'js/app-select.js', 'js/app-items.js', 'js/app-list.js', 'js/app-calendar.js', 'js/app-sync.js', 'js/app-settings.js', 'js/app-webclass.js', 'js/app-dialog.js', 'js/app-fx.js', 'js/app.js'];
+export const APP_SCRIPTS = ['js/app-calc.js', 'js/webclass-import.js', 'js/timetable-calc.js', 'js/app-store.js', 'js/app-ics.js', 'js/app-view.js', 'js/app-select.js', 'js/app-items.js', 'js/app-list.js', 'js/app-calendar.js', 'js/app-timetable.js', 'js/app-sync.js', 'js/app-settings.js', 'js/app-webclass.js', 'js/app-dialog.js', 'js/app-fx.js', 'js/app.js'];
 // 画面のファイル（root に置くもの）と、フォルダごと写すもの（js/ は画面のスクリプト全部、css/ は styles.css と privacy.css）
 const files = ['index.html', 'privacy.html', 'service-worker.js', 'manifest.webmanifest'];
 const dirs = ['js', 'css'];
