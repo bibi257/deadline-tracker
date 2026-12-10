@@ -32,6 +32,7 @@
   /* 文字の大きさ（11px 未満は使わない。場当たりの数値を書かず、ここから選ぶ） */
   --font-size-xs:11px; --font-size-s:12px; --font-size-m:13px; --font-size-l:14px; --font-size-xl:15px;
   --font-size-2xl:17px; --font-size-3xl:21px; --font-size-4xl:26px; --font-size-5xl:30px; --font-size-6xl:34px; --font-size-display:46px;
+  --font-size-input-touch:16px; /* 指で操作する端末の入力欄。16px 未満だと iPhone が押したときに画面を拡大する */
   --font-weight-regular:400; --font-weight-bold:600;
   --line-height-tight:1.2; --line-height-body:1.7;
   /* 余白 */
@@ -176,13 +177,11 @@ html[data-theme="dark"]{
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-/* スマホの誤操作を防ぐ。
-   ・ダブルタップでの拡大を止める（manipulation）。ピンチでの拡大とスクロールは残す（文字を大きく見たいときのため）。
-     touch-action は親から引き継がれず、スクロールする箱の中では親の指定も効かないので、全要素に付ける。
-     .tabs・.filters の pan-x など、個別の指定はそちらが勝つ
-   ・スクロールバーを見せない（スクロール自体はできる。ページ全体・モーダル・一覧などすべて） */
-*{touch-action:manipulation;scrollbar-width:none}
-*::-webkit-scrollbar{display:none}
+/* スマホの誤操作対策（1/2）：ダブルタップでの拡大を止める（manipulation）。ピンチでの拡大とスクロールは残す（文字を大きく見たいときのため）。
+   touch-action は親から引き継がれず、スクロールする箱の中では親の指定も効かないので、全要素に付ける。
+   .tabs・.filters の pan-x など、個別の指定はそちらが勝つ。
+   スクロールバーと入力欄の自動拡大の対策は、入力欄の指定のあと（「スマホの誤操作対策（2/2）」）にある */
+*{touch-action:manipulation}
 html,body{margin:0;padding:0}
 body{
   background:var(--color-background-body);color:var(--color-text-primary);
@@ -560,9 +559,16 @@ input[type=text],input[type=date],input[type=time],input[type=password],select,t
   width:100%;background:var(--color-background-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-element);padding:9px 10px
 }
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--color-focus)}
-/* iPhone は 16px 未満の入力欄を押すと画面を自動で拡大する。指で操作する端末だけ、入力欄の文字を 16px 以上にして防ぐ */
-@media (hover:none) and (pointer:coarse){
-  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:max(16px,1em)!important}
+/* スマホの誤操作対策（2/2）。指で操作する端末だけに効かせる（ほかの箇所と同じ (pointer:coarse)）。
+   PC では、ホイールのないマウスでも動かせるよう、スクロールバーを残す。（1/2）は先頭の * の指定
+   ・スクロールバーを見せない（スクロール自体はできる。ページ全体・モーダル・一覧などすべて）
+   ・iPhone は 16px 未満の入力欄を押すと画面を自動で拡大するので、文字を打つ欄を --font-size-input-touch（16px）にする。
+     .quick input・.feed-box input など、クラスで文字の大きさを決めた欄にも勝たせるため !important を付ける */
+@media (pointer:coarse){
+  *{scrollbar-width:none}
+  *::-webkit-scrollbar{display:none}
+  input:not([type]),input[type=text],input[type=search],input[type=date],input[type=time],input[type=password],
+  input[type=email],input[type=number],input[type=tel],input[type=url],select,textarea{font-size:var(--font-size-input-touch)!important}
 }
 textarea{resize:vertical;min-height:64px}
 #searchBox{margin-top:0}
