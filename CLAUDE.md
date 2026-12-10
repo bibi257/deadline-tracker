@@ -62,6 +62,7 @@ test/support/ テスト用の D1 互換シム（node:sqlite）
   - 直したら `npm test` と `npm run build` を成功させてからプッシュする。プッシュ後の差分レビューは、上のとおり自動では実行しない（利用者が頼んだときだけ）。
   - `pr-review` 自体（レビューを行う手順）は、コードを書き換えない。直すのは、投稿後に、呼び出し元の Claude Code が行う。
 - 手順は `.claude/skills/pr-review/SKILL.md`、視点は `.claude/agents/pr-review-*.md` を参照。
+- 3つの視点のサブエージェントは Haiku で動かす（各定義の `model: haiku`。トークン節約のため。2026-12-11 の利用者の決定）。
 
 ## Ownership
 This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
