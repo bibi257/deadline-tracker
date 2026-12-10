@@ -175,9 +175,29 @@ const TT_TEXT_MAX = 40;
 const TT_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TT_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const TT_HEX = /^#[0-9A-Fa-f]{6}$/;
+const TT_TERMS_MAX = 12; // しまってある学期（terms）の数
 
-/** 時間割の形を確かめる（アプリの clean が作る形だけを許す） */
+/** 時間割の形を確かめる（アプリの clean が作る形だけを許す）。今の学期の id・名前と、しまってある学期（terms）も見る */
 function checkTimetable(tt) {
+  const bad = new HttpError(400, '時間割の形が正しくありません');
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const text = (v) => v === undefined || (typeof v === 'string' && v.length <= TT_TEXT_MAX);
+  checkTerm(tt);
+  if (tt.id !== undefined && (typeof tt.id !== 'string' || !TT_ID.test(tt.id))) throw bad;
+  if (!text(tt.name)) throw bad;
+  if (tt.terms === undefined) return;
+  if (!Array.isArray(tt.terms) || tt.terms.length > TT_TERMS_MAX) throw bad;
+  const ids = new Set(tt.id ? [tt.id] : []);
+  for (const t of tt.terms) {
+    if (!isObj(t) || typeof t.id !== 'string' || !TT_ID.test(t.id) || ids.has(t.id)) throw bad;
+    if (typeof t.name !== 'string' || !t.name || !text(t.name) || t.terms !== undefined) throw bad;
+    ids.add(t.id);
+    checkTerm(t);
+  }
+}
+
+/** 学期1つ分（曜日・時限・授業）の形を確かめる */
+function checkTerm(tt) {
   const bad = new HttpError(400, '時間割の形が正しくありません');
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const text = (v) => v === undefined || (typeof v === 'string' && v.length <= TT_TEXT_MAX);

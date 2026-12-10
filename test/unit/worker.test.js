@@ -563,6 +563,9 @@ test('時間割（timetable）: 形と上限を確かめる。古い版のアプ
     cls({ id: 'a b' }), cls({ title: '' }), cls({ title: 'あ'.repeat(41) }), cls({ room: 5 }), cls({ color: 'red' }), cls({ slots: [] }),
     cls({ slots: [{ d: 6, p: 0 }] }), cls({ slots: [{ d: 0, p: 10 }] }), cls({ slots: [{ d: 0, p: 0.5 }] }),
     { ...tt, classes: [tt.classes[0], tt.classes[0]] }, [], 'x',
+    { ...tt, name: 5 }, { ...tt, id: 'a b' }, { ...tt, terms: 'x' }, { ...tt, terms: [{ ...tt, id: 't1' }] }, { ...tt, terms: [{ ...tt, name: '前期' }] },
+    { ...tt, id: 't1', terms: [{ ...tt, id: 't1', name: '前期' }] }, { ...tt, terms: [{ ...tt, id: 't1', name: '前期', days: 9 }] },
+    { ...tt, terms: Array.from({ length: 13 }, (_, i) => ({ ...tt, id: `t${i}`, name: `学期${i}` })) },
   ]) assert.equal((await put({ ...sample(), timetable: bad }, 1)).status, 400, JSON.stringify(bad).slice(0, 60));
   assert.equal((await put({ ...sample(), timetable: { ...tt, classes: Array.from({ length: 81 }, (_, i) => ({ id: `c${i}`, title: 't', slots: [{ d: 0, p: 0 }] })) } }, 1)).status, 400, '多すぎる');
   assert.equal((await put(sample(2), 1)).status, 200); // 古い版：timetable なし
@@ -570,5 +573,7 @@ test('時間割（timetable）: 形と上限を確かめる。古い版のアプ
   const item = { id: 'k1', title: '課題', due: '2026-11-20T00:00:00.000Z' };
   assert.equal((await put({ ...sample(), items: [{ ...item, classId: 5 }] }, 2)).status, 400, 'classId は文字列');
   assert.equal((await put({ ...sample(), items: [{ ...item, classId: 'c1' }], timetable: tt }, 2)).status, 200);
+  const withTerms = { ...tt, id: 'cur', name: '2026年 後期', terms: [{ ...tt, id: 't1', name: '2026年 前期' }] };
+  assert.equal((await put({ ...sample(), timetable: withTerms }, 3)).status, 200, '学期（terms）つき');
 });
 

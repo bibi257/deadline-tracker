@@ -105,3 +105,64 @@ test('nextPeriod: 既定の並びが前の時限より後ならそれ、無け�
   assert.deepEqual(plain(T.nextPeriod([{ s: '22:00', e: '23:00' }])), { s: '23:10', e: '23:59' });
   assert.deepEqual(plain(T.nextPeriod([])), { s: '09:00', e: '10:30' });
 });
+
+test('学期: 新しい学期を作ると今の学期はしまわれ、曜日と時限は引き継ぐか既定。授業は空', () => {
+  const base = T.clean({ days: 6, periods: [{ s: '08:50', e: '10:20' }], classes: [{ id: 'a1', title: '線形代数', slots: [{ d: 0, p: 0 }] }] });
+  const t = T.addTerm(base, '2027年 前期', true);
+  assert.equal(t.name, '2027年 前期');
+  assert.equal(t.days, 6);
+  assert.equal(t.periods[0].s, '08:50');
+  assert.equal(t.classes.length, 0);
+  assert.equal(t.terms.length, 1);
+  assert.equal(t.terms[0].name, T.UNNAMED, '名前の無かった今の学期は「今の学期」としてしまう');
+  assert.equal(t.terms[0].classes[0].id, 'a1');
+  const fresh = T.addTerm(base, '', false);
+  assert.equal(fresh.days, 5);
+  assert.equal(fresh.periods.length, 6);
+  assert.equal(fresh.name, T.UNNAMED);
+});
+
+test('学期: 切り替えは入れ替えるだけ（授業・時限はそのまま）。一覧は名前の順で今の学期に印', () => {
+  const a = T.clean({ name: '2026年 後期', classes: [{ id: 'a1', title: '英語', slots: [{ d: 1, p: 1 }] }] });
+  const b = T.addTerm(a, '2026年 前期', true);
+  const back = T.switchTerm(b, b.terms[0].id);
+  assert.equal(back.name, '2026年 後期');
+  assert.equal(back.classes[0].id, 'a1');
+  assert.equal(back.terms.length, 1);
+  assert.equal(back.terms[0].name, '2026年 前期');
+  assert.deepEqual(plain(T.termList(back)).map((x) => [x.name, x.current]), [['2026年 前期', false], ['2026年 後期', true]]);
+  assert.equal(T.switchTerm(back, 'nope'), null);
+});
+
+test('学期: どの学期の授業も classAnyTerm で探せる。消すと、消えた授業の id を返す', () => {
+  const a = T.clean({ name: '前期', classes: [{ id: 'a1', title: '英語', slots: [{ d: 1, p: 1 }] }] });
+  const b = T.addTerm(a, '後期', true);
+  assert.equal(T.classAnyTerm(b, 'a1').cls.title, '英語');
+  assert.equal(T.classAnyTerm(b, 'a1').term.name, '前期');
+  assert.equal(T.classAnyTerm(b, 'zz'), null);
+  const r = T.removeTerm(b, b.terms[0].id);
+  assert.deepEqual(plain(r.classIds), ['a1']);
+  assert.equal(r.tt.terms, undefined);
+  assert.equal(T.removeTerm(b, 'nope'), null);
+});
+
+test('学期: clean はしまってある学期も整える（名前・id が無い・重なるものは捨てる）。上限まで。Worker の検査を通る', async () => {
+  const { checkData } = await import('../../worker/src/index.js');
+  const one = { days: 5, periods: [{ s: '09:00', e: '10:30' }], classes: [] };
+  const t = T.clean({ name: '後期', terms: [{ id: 't1', name: '前期', ...one }, { id: 't1', name: '重複', ...one }, { id: 't2', ...one }, { name: 'x', ...one }, null] });
+  assert.equal(t.terms.length, 1);
+  assert.equal(t.terms[0].name, '前期');
+  assert.ok(t.id, '今の学期にも id が付く');
+  const many = T.clean({ terms: Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, name: `学期${i}`, ...one })) });
+  assert.equal(many.terms.length, T.TERMS_MAX);
+  assert.doesNotThrow(() => checkData({ items: [], timetable: plain(many) }));
+  assert.doesNotThrow(() => checkData({ items: [], timetable: plain(T.addTerm(T.empty(), '2027年 前期', true)) }));
+});
+
+test('画面: 学期の切り替えは見出しのボタンから。ほかの学期の授業につないだ締切も、授業名と選択肢を失わない', () => {
+  const src = readFileSync(new URL('../../js/app-timetable.js', import.meta.url), 'utf8');
+  assert.match(src, /\.tt-term-btn"\)\.onclick=openTermSheet/);
+  assert.match(src, /function itemClass\(it\)\{ var f=it && typeof it\.classId==="string" \? TT\.classAnyTerm/);
+  assert.match(src, /return v && TT\.classAnyTerm\(db\.timetable, v\) \? v : "";/);
+  assert.match(src, /other\.cls\.title\+"（"\+other\.term\.name\+"）"/);
+});

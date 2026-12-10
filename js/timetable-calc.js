@@ -1,7 +1,11 @@
 // 時間割の計算（画面に依存しない）。即時関数で包み、DTTimetable の1つの名前だけを外に出す。db・store・document に触れない。
 // データの形（db.timetable。端末間で同期する）：
 //   { days: 5|6（月〜金／月〜土）, periods: [{s:"HH:MM", e:"HH:MM"}, …]（1限から順。1〜10コマ）,
-//     classes: [{id, title, room?, teacher?, color?, slots:[{d:0〜5（月〜土）, p:0〜（0が1限）}]}] }
+//     classes: [{id, title, room?, teacher?, color?, slots:[{d:0〜5（月〜土）, p:0〜（0が1限）}]}],
+//     id?, name?（今の学期の id と名前。例「2026年 前期」）,
+//     terms?: [{id, name, days, periods, classes}, …]（しまってある、ほかの学期。12まで） }
+// 学期は「今の学期」を db.timetable の上の段にそのまま置き、ほかの学期を terms にしまう。切り替えは入れ替えるだけ
+// （画面のほかの処理は今までどおり db.timetable.classes などを読めばよい）。授業の id は学期をまたいで重ならない（newId）。
 // 締切と授業は、締切の classId（授業の id）でつなぐ。授業を消したら、つないだ締切の classId も外す（画面の側）。
 // 形と上限は worker/src/index.js の checkTimetable と同じ。
 var DTTimetable=(function(){
@@ -12,7 +16,7 @@ var DTTimetable=(function(){
     {s:"09:00",e:"10:30"},{s:"10:40",e:"12:10"},{s:"13:00",e:"14:30"},
     {s:"14:40",e:"16:10"},{s:"16:20",e:"17:50"},{s:"18:00",e:"19:30"}
   ];
-  var PERIODS_MAX=10, CLASSES_MAX=80, TEXT_MAX=40;
+  var PERIODS_MAX=10, CLASSES_MAX=80, TEXT_MAX=40, TERMS_MAX=12;
   var TIME_RE=/^([01]\d|2[0-3]):[0-5]\d$/, ID_RE=/^[A-Za-z0-9_-]{1,40}$/, HEX_RE=/^#[0-9A-Fa-f]{6}$/;
 
   function isTime(s){ return typeof s==="string" && TIME_RE.test(s); }
@@ -23,8 +27,30 @@ var DTTimetable=(function(){
   function empty(){ return {days:5, periods:copyPeriods(DEFAULT_PERIODS), classes:[]}; }
 
   /* 受け取った値を、保存（Worker）の検査に通る形にそろえた新しい時間割を返す。壊れた値は既定に戻す。
-     読み込み（load）・取り込み（adoptIncoming）の両方で使う */
+     読み込み（load）・取り込み（adoptIncoming）の両方で使う。しまってある学期（terms）も同じように整える */
   function clean(raw){
+    var out=cleanOne(raw);
+    if(!raw || typeof raw!=="object" || Array.isArray(raw)) return out;
+    if(typeof raw.id==="string" && ID_RE.test(raw.id)) out.id=raw.id;
+    var name=text(raw.name); if(name) out.name=name;
+    var seen=Object.create(null), terms=[];
+    if(out.id) seen[out.id]=1;
+    (Array.isArray(raw.terms)?raw.terms:[]).forEach(function(t){
+      if(terms.length>=TERMS_MAX || !t || typeof t!=="object" || typeof t.id!=="string" || !ID_RE.test(t.id) || seen[t.id]) return;
+      var nm=text(t.name); if(!nm) return;
+      var one=cleanOne(t);
+      seen[t.id]=1;
+      terms.push({id:t.id, name:nm, days:one.days, periods:one.periods, classes:one.classes});
+    });
+    if(terms.length){
+      out.terms=terms;
+      if(!out.id){ out.id=newId(); } // ほかの学期があるときは、今の学期にも id を付ける（切り替えでしまうため）
+      if(!out.name) out.name=UNNAMED;
+    }
+    return out;
+  }
+  /* 学期1つ分（曜日・時限・授業）を整える */
+  function cleanOne(raw){
     var out=empty();
     if(!raw || typeof raw!=="object" || Array.isArray(raw)) return out;
     if(raw.days===6) out.days=6;
@@ -124,7 +150,54 @@ var DTTimetable=(function(){
   }
   function newId(){ return "c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 
+  /* ---- 学期（プリセット） ---- */
+  var UNNAMED="今の学期";
+  function termName(tt){ return (tt && tt.name) || UNNAMED; }
+  function termOf(tt){ return {id:tt.id||newId(), name:termName(tt), days:tt.days, periods:copyPeriods(tt.periods), classes:tt.classes.slice()}; }
+  /* 今の学期と、しまってある学期の一覧（名前の順）。{id, name, current, count（授業の数）} */
+  function termList(tt){
+    var list=[{id:tt.id||"", name:termName(tt), current:true, count:tt.classes.length}];
+    (tt.terms||[]).forEach(function(t){ list.push({id:t.id, name:t.name, current:false, count:t.classes.length}); });
+    return list.sort(function(a,b){ return a.name<b.name?-1:a.name>b.name?1:0; });
+  }
+  /* どの学期かを問わず、id の授業を探す。{cls, term（今の学期なら null）} か null */
+  function classAnyTerm(tt, id){
+    var c=classById(tt, id); if(c) return {cls:c, term:null};
+    var ts=tt.terms||[];
+    for(var i=0;i<ts.length;i++){ var x=classById(ts[i], id); if(x) return {cls:x, term:ts[i]}; }
+    return null;
+  }
+  function withTerms(cur, terms){
+    var out={id:cur.id, name:cur.name, days:cur.days, periods:cur.periods, classes:cur.classes};
+    if(terms.length) out.terms=terms;
+    return out;
+  }
+  /* しまってある学期 termId に切り替えた、新しい時間割を返す（今の学期はしまう）。見つからなければ null */
+  function switchTerm(tt, termId){
+    var ts=tt.terms||[], target=null, rest=[];
+    ts.forEach(function(t){ if(t.id===termId && !target) target=t; else rest.push(t); });
+    if(!target) return null;
+    rest.push(termOf(tt));
+    return withTerms(target, rest);
+  }
+  /* 新しい学期を作って切り替えた、新しい時間割を返す。inherit なら曜日と時限を今の学期から引き継ぐ（授業は空）。上限なら null */
+  function addTerm(tt, name, inherit){
+    var ts=(tt.terms||[]).slice();
+    if(ts.length>=TERMS_MAX) return null;
+    ts.push(termOf(tt));
+    var base=inherit?{days:tt.days, periods:copyPeriods(tt.periods)}:empty();
+    return withTerms({id:newId(), name:text(name)||UNNAMED, days:base.days, periods:base.periods, classes:[]}, ts);
+  }
+  /* しまってある学期 termId を消した、新しい時間割を返す。{tt, classIds（消えた授業の id）}。見つからなければ null */
+  function removeTerm(tt, termId){
+    var ts=tt.terms||[], gone=null;
+    var rest=ts.filter(function(t){ if(t.id===termId && !gone){ gone=t; return false; } return true; });
+    if(!gone) return null;
+    return {tt:withTerms(tt, rest), classIds:gone.classes.map(function(c){ return c.id; })};
+  }
+
   return {DAY_NAMES:DAY_NAMES, DEFAULT_PERIODS:DEFAULT_PERIODS, PERIODS_MAX:PERIODS_MAX, CLASSES_MAX:CLASSES_MAX, TEXT_MAX:TEXT_MAX,
-    isTime:isTime, empty:empty, clean:clean, classById:classById, classAt:classAt, classByTitle:classByTitle,
+    TERMS_MAX:TERMS_MAX, UNNAMED:UNNAMED,
+    isTime:isTime, empty:empty, clean:clean, termName:termName, termList:termList, classAnyTerm:classAnyTerm, switchTerm:switchTerm, addTerm:addTerm, removeTerm:removeTerm, classById:classById, classAt:classAt, classByTitle:classByTitle,
     dayIndex:dayIndex, slotsLabel:slotsLabel, nextClassStart:nextClassStart, nextPeriod:nextPeriod, colorIndex:colorIndex, newId:newId};
 })();

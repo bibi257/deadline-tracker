@@ -21,7 +21,7 @@ ttForm.addEventListener("submit",function(e){
 function classColorRaw(cls){ return normHex(cls.color) || CAT_PALETTE[AUTO_SEQ[TT.colorIndex(cls.title, AUTO_SEQ.length)]]; }
 function classColor(cls){ return displayColor(classColorRaw(cls)); }
 /* 締切がつながっている授業（無い・消えた授業なら null） */
-function itemClass(it){ return it && typeof it.classId==="string" ? TT.classById(db.timetable, it.classId) : null; }
+function itemClass(it){ var f=it && typeof it.classId==="string" ? TT.classAnyTerm(db.timetable, it.classId) : null; return f?f.cls:null; }
 /* 授業の、まだ終えていない締切（近い順） */
 function classOpenItems(cls){ return db.items.filter(function(i){ return !i.done && i.classId===cls.id; }).sort(sortByDue); }
 /* カードの属性の行に出す、授業の名前の印 */
@@ -38,13 +38,18 @@ function fillClassSelect(cur){
   ttSortedClasses().forEach(function(c){
     var o=document.createElement("option"); o.value=c.id; o.textContent=c.title+"（"+TT.slotsLabel(c)+"）"; sel.appendChild(o);
   });
-  sel.value=(cur && TT.classById(db.timetable, cur))?cur:"";
-  row.hidden=!db.timetable.classes.length;
+  // ほかの学期の授業につないである締切は、その授業を選択肢に1つ足してから選ぶ（足さないと、編集して保存したときにつながりが外れる）
+  var other=cur && !TT.classById(db.timetable, cur) ? TT.classAnyTerm(db.timetable, cur) : null;
+  if(other){
+    var oo=document.createElement("option"); oo.value=cur; oo.textContent=other.cls.title+"（"+other.term.name+"）"; sel.appendChild(oo);
+  }
+  sel.value=(cur && (other || TT.classById(db.timetable, cur)))?cur:"";
+  row.hidden=!db.timetable.classes.length && !other;
 }
 /* 登録画面で選んでいる授業の id（消えた授業なら ""） */
 function selectedClassId(){
   var v=document.getElementById("fClass").value;
-  return v && TT.classById(db.timetable, v) ? v : "";
+  return v && TT.classAnyTerm(db.timetable, v) ? v : "";
 }
 /* 曜日・時限の早い順（最初のコマで比べる） */
 function ttSortedClasses(){
@@ -55,8 +60,11 @@ function ttSortedClasses(){
 /* ========== 時間割の画面 ========== */
 function renderTimetable(){
   var tt=db.timetable, now=new Date(), today=TT.dayIndex(now), nowHM=pad(now.getHours())+":"+pad(now.getMinutes());
-  var head=h('<div class="tt-head"><h2 class="tt-title">時間割</h2><button type="button" class="btn tt-set-btn">時間割の設定</button></div>');
+  var head=h('<div class="tt-head"><div class="tt-head-l"><h2 class="tt-title">時間割</h2>'+
+    '<button type="button" class="tt-term-btn" aria-label="学期：'+escHtml(TT.termName(tt))+'（切り替え・追加）"><span class="tt-term-cur">'+escHtml(TT.termName(tt))+'</span><span class="msel-caret" aria-hidden="true"></span></button></div>'+
+    '<button type="button" class="btn tt-set-btn">時間割の設定</button></div>');
   head.querySelector(".tt-set-btn").onclick=openTimetableSettings;
+  head.querySelector(".tt-term-btn").onclick=openTermSheet;
   main.appendChild(head);
 
   var grid=h('<div class="tt-grid" role="group" aria-label="時間割" data-st="--tt-days:'+tt.days+'"></div>');
@@ -262,7 +270,7 @@ function classTitlePrefix(cls){ return cls ? cls.title+"_" : ""; }
    タイトルが空なら新しい頭を入れ、別の授業の頭で始まっていればそこだけ替える（自分で書いた残りはそのまま） */
 document.getElementById("fClass").addEventListener("change",function(){
   var titleEl=document.getElementById("fTitle"), v=titleEl.value;
-  var next=classTitlePrefix(TT.classById(db.timetable, this.value));
+  var found=TT.classAnyTerm(db.timetable, this.value), next=classTitlePrefix(found?found.cls:null);
   var old=db.timetable.classes.map(classTitlePrefix).filter(function(p){ return v.indexOf(p)===0; })
     .sort(function(a,b){ return b.length-a.length; })[0];
   if(old!==undefined) titleEl.value=next+v.slice(old.length);
@@ -326,4 +334,61 @@ function ttTimeField(label, cls, value, lblId){
   var f=h('<div class="field"><span id="'+lblId+'">'+escHtml(label)+'</span><input type="time" class="'+cls+'" required></div>');
   f.querySelector("input").value=value||"09:00";
   return f;
+}
+
+/* ========== 学期（プリセット） ==========
+   学期ごとに、曜日・時限・授業をまとめてしまっておき、切り替える（例「2026年 前期」「2026年 後期」）。
+   計算は timetable-calc.js（addTerm・switchTerm・removeTerm）。ほかの学期の授業と締切のつながり（classId）は残す */
+function openTermSheet(){
+  var tt=db.timetable, others=TT.termList(tt).filter(function(t){ return !t.current; });
+  var body=h('<div class="tt-form">'+
+    '<label class="field"><span>今の学期の名前</span><input type="text" id="ttTermName" maxlength="'+TT.TEXT_MAX+'" placeholder="例：2026年 前期" autocomplete="off"></label>'+
+    (others.length?'<fieldset class="tt-terms"><legend>ほかの学期</legend><ul class="tt-term-list"></ul></fieldset>':'')+
+    '<fieldset class="tt-term-new"><legend>新しい学期</legend>'+
+      '<label class="field"><span>名前</span><input type="text" id="ttNewTerm" maxlength="'+TT.TEXT_MAX+'" placeholder="例：2027年 前期" autocomplete="off"></label>'+
+      '<label class="chk"><input type="checkbox" id="ttInherit" checked>今の曜日と時限を引き継ぐ</label>'+
+      '<div class="tt-per-acts"><button type="button" class="btn tt-term-add">作って切り替える</button></div></fieldset>'+
+    '<p class="note note-tight">切り替えても、ほかの学期の授業と、つないだ締切はそのまま残ります。</p></div>');
+  var nameEl=body.querySelector("#ttTermName");
+  nameEl.value=tt.name||"";
+  /* 今の学期の名前を入れる（切り替え・作るの前にも呼んで、書きかけの名前を捨てない） */
+  function applyName(){ var v=nameEl.value.trim().slice(0, TT.TEXT_MAX); if(v) db.timetable.name=v; }
+  var ul=body.querySelector(".tt-term-list");
+  others.forEach(function(t){
+    var li=h('<li class="tt-term-row"><span class="tt-term-n">'+escHtml(t.name)+'</span><span class="num tt-term-c">授業 '+t.count+'件</span>'+
+      '<button type="button" class="btn tt-term-go">切り替える</button><button type="button" class="btn tt-term-del" aria-label="「'+escHtml(t.name)+'」を消す">消す</button></li>');
+    li.querySelector(".tt-term-go").onclick=function(){
+      applyName();
+      var next=TT.switchTerm(db.timetable, t.id); if(!next) return;
+      db.timetable=next;
+      ttClose(); toast("「"+t.name+"」に切り替えました"); ttCommit();
+    };
+    li.querySelector(".tt-term-del").onclick=function(){ deleteTerm(t.id, t.name); };
+    ul.appendChild(li);
+  });
+  body.querySelector(".tt-term-add").onclick=function(){
+    var nm=body.querySelector("#ttNewTerm").value.trim();
+    if(!nm){ toast("新しい学期の名前を入れてください"); body.querySelector("#ttNewTerm").focus(); return; }
+    applyName();
+    var next=TT.addTerm(db.timetable, nm, body.querySelector("#ttInherit").checked);
+    if(!next){ toast("学期は "+(TT.TERMS_MAX+1)+" 個までです。使わない学期を消してください"); return; }
+    db.timetable=next;
+    ttClose(); toast("「"+next.name+"」を作って切り替えました"); ttCommit();
+  };
+  function submitTerm(){
+    var v=nameEl.value.trim();
+    if(v) db.timetable.name=v.slice(0, TT.TEXT_MAX); else delete db.timetable.name;
+    ttClose(); toast("学期の名前を保存しました"); ttCommit();
+  }
+  ttOpenSheet("学期", body, [{label:"やめる", fn:ttClose}, {label:"保存する", cls:"fill", fn:submitTerm}], submitTerm);
+}
+/* しまってある学期を消す。つないだ締切は残し、つながり（classId）だけを外す（授業を消すときと同じ） */
+function deleteTerm(id, name){
+  var r=TT.removeTerm(db.timetable, id); if(!r) return;
+  var gone=Object.create(null); r.classIds.forEach(function(c){ gone[c]=1; });
+  var n=db.items.filter(function(i){ return gone[i.classId]; }).length;
+  if(!confirm("学期「"+name+"」を、その授業ごと削除します。"+(n?"つないでいる締切 "+n+" 件は残り、授業とのつながりだけ外れます。":"")+"よろしいですか？")) return;
+  db.timetable=r.tt;
+  db.items.forEach(function(i){ if(gone[i.classId]){ delete i.classId; i.seq=(i.seq||0)+1; } });
+  ttClose(); toast("「"+name+"」を削除しました"); ttCommit();
 }
