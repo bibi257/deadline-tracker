@@ -67,7 +67,7 @@ test('timeRangeOf: 開始＝締切の同じ日の予定でも、時間帯を返�
 
 test('登録画面: 終了（任意）の欄 #fEndTime があり、値があるときは時刻の欄を「開始」と呼ぶ。日付の欄は期間でなければ「日付」で、締切の注記を付ける', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-  assert.match(html, /<label class="field endTimeCell"><span>終了（任意）<\/span><input type="time" id="fEndTime"><\/label>/);
+  assert.match(html, /<div class="field endTimeCell"><span id="endTimeLabel">終了（任意）<\/span><input type="time" id="fEndTime"><\/div>/);
   assert.match(html, /<span id="timeLabel">時刻<\/span>/, '時刻のラベルに id が付いている');
   assert.match(html, /<span id="dueLabel">日付<\/span>/, '日付の欄の既定の文言は「日付」');
   assert.match(html, /<p class="note note-tight" id="dueNote">締切のある予定は、この日時が締切になります<\/p>/, '日付の欄の下の注記');

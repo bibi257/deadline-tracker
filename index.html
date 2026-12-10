@@ -75,7 +75,7 @@
 <div class="srvbar" id="srvBar" role="status" hidden></div>
 <main class="wrap" id="main"></main>
 
-<button class="fab" id="fabAdd" aria-label="予定を登録"><span class="fab-plus" aria-hidden="true">＋</span><span class="fab-text">予定を登録</span></button>
+<button class="fab" id="fabAdd"><span class="fab-plus" aria-hidden="true">＋</span><span class="fab-text">予定を登録</span><svg class="fab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="fab-tab-name">新規予定</span></button>
 <div class="toast" id="toast" role="status"><div class="toast-in"><span class="star" aria-hidden="true"></span><span id="toastMsg"></span><button id="toastAction" hidden></button><button type="button" class="toast-x" id="toastClose" aria-label="通知を閉じる">×</button></div></div>
 
 <dialog id="dlg" class="paper paper-tape paper-corner paper-stripe paper-holes">
@@ -95,14 +95,14 @@
     <div class="paper-strip is-date">
     <div class="two" id="startRow" hidden>
       <label class="field"><span>開始日</span><input type="date" id="fStart"></label>
-      <label class="field startTimeCell"><span>開始時刻</span><input type="time" id="fStartTime" value="09:00"></label>
+      <div class="field startTimeCell"><span id="startTimeLabel">開始時刻</span><input type="time" id="fStartTime" value="09:00"></div>
     </div>
     <div class="two">
       <label class="field"><span id="dueLabel">日付</span><input type="date" id="fDate" required></label>
-      <label class="field dueTimeCell"><span id="timeLabel">時刻</span><input type="time" id="fTime" value="09:00" required></label>
+      <div class="field dueTimeCell"><span id="timeLabel">時刻</span><input type="time" id="fTime" value="09:00" required></div>
     </div>
     <p class="note note-tight" id="dueNote">締切のある予定は、この日時が締切になります</p>
-    <label class="field endTimeCell"><span>終了（任意）</span><input type="time" id="fEndTime"></label>
+    <div class="field endTimeCell"><span id="endTimeLabel">終了（任意）</span><input type="time" id="fEndTime"></div>
     <p id="dayOffNote" class="dlg-note" hidden></p>
     <p id="overlapNote" class="dlg-note" hidden></p>
     <label class="chk"><input type="checkbox" id="fAllDay">終日（時刻を決めない）</label>
@@ -153,6 +153,7 @@
 <script src="js/app-ics.js?v=dev"></script>
 <script src="js/app-view.js?v=dev"></script>
 <script src="js/app-select.js?v=dev"></script>
+<script src="js/app-timepick.js?v=dev"></script>
 <script src="js/app-items.js?v=dev"></script>
 <script src="js/app-list.js?v=dev"></script>
 <script src="js/app-calendar.js?v=dev"></script>

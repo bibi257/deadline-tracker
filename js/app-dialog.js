@@ -8,6 +8,10 @@ var dlg=document.getElementById("dlg"), dlgForm=document.getElementById("dlgForm
 [["fTpl","fTplLabel"],["fCat","fCatLabel"],["fRep","fRepLabel"],["fRepCount","fRepCountLabel"],["fClass","fClassLabel"]].forEach(function(p){
   enhanceSelect(document.getElementById(p[0]),{labelledby:p[1]});
 });
+// 時刻の3つの欄も、自作の時刻の選択（「09:00」のボタン）に置き換える。値は元の input にあるので、下の処理は今までどおり
+[["fStartTime","startTimeLabel"],["fTime","timeLabel"],["fEndTime","endTimeLabel"]].forEach(function(p){
+  enhanceTime(document.getElementById(p[0]),{labelledby:p[1]});
+});
 dlg.addEventListener("close",function(){
   // キャンセル等で閉じた場合、隔離修復中の状態が残っているとバグの元になるためリセットする
   // (保存成功時は既にnullにしている。ここで消えるのは「修復せず閉じた」場合のみ)

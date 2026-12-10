@@ -282,20 +282,19 @@ function openTimetableSettings(){
   var rows=body.querySelector(".tt-per-rows");
   function readRows(){
     Array.prototype.forEach.call(rows.querySelectorAll(".tt-per-row"), function(r, k){
-      periods[k]={s:ttTimeValue(r.querySelector(".tt-s")), e:ttTimeValue(r.querySelector(".tt-e"))};
+      periods[k]={s:r.querySelector(".tt-s").value, e:r.querySelector(".tt-e").value};
     });
   }
   function draw(){
     rows.innerHTML="";
     periods.forEach(function(p, k){
       var r=h('<div class="tt-per-row two"><span class="tt-per-n num" id="ttPerN'+k+'">'+(k+1)+'限</span></div>');
-      r.appendChild(ttTimeField("開始", "tt-s", p.s, "ttPerS"+k, "ttPerN"+k));
-      r.appendChild(ttTimeField("終了", "tt-e", p.e, "ttPerE"+k, "ttPerN"+k));
+      r.appendChild(ttTimeField("開始", "tt-s", p.s, "ttPerS"+k));
+      r.appendChild(ttTimeField("終了", "tt-e", p.e, "ttPerE"+k));
       rows.appendChild(r);
-      // 自作のプルダウンは、シート（dialog）の中に置いてから付ける（一覧を上下どちらに開くかを、シートの大きさで決めるため）
-      Array.prototype.forEach.call(r.querySelectorAll("select"), function(sel){
-        enhanceSelect(sel, {labelledby:sel.getAttribute("data-lbl")});
-      });
+      // 自作の時刻の選択は、シート（dialog）の中に置いてから付ける（パネルを上下どちらに開くかを、シートの大きさで決めるため）
+      enhanceTime(r.querySelector(".tt-s"), {labelledby:"ttPerN"+k+" ttPerS"+k});
+      enhanceTime(r.querySelector(".tt-e"), {labelledby:"ttPerN"+k+" ttPerE"+k});
     });
     body.querySelector(".tt-add").disabled=periods.length>=TT.PERIODS_MAX;
     body.querySelector(".tt-del").disabled=periods.length<=1;
@@ -321,24 +320,10 @@ function openTimetableSettings(){
   ttOpenSheet("時間割の設定", body, [{label:"やめる", fn:ttClose}, {label:"保存する", cls:"fill", fn:submitSettings}], submitSettings);
   draw();
 }
-/* 時刻の欄：ブラウザの時刻の部品の代わりに、自作のプルダウン2つ（時・分）。分は5分おき（今の値が5分おきでなければ、その分も足す）。
-   値は ttTimeValue(欄) で「HH:MM」として読む。読み上げの名前は「1限 開始 時 09」のように、時限・欄・時か分の順 */
-function ttTimeField(label, cls, value, lblId, rowId){
-  var m=/^(\d{2}):(\d{2})$/.exec(value||"")||[null,"09","00"];
-  var f=h('<div class="field tt-time-f"><span id="'+lblId+'">'+escHtml(label)+'</span><div class="tt-time '+cls+'">'+
-    '<select class="tt-hh" data-lbl="'+rowId+' '+lblId+' '+lblId+'H"></select><i class="tt-colon" aria-hidden="true">:</i><select class="tt-mm" data-lbl="'+rowId+' '+lblId+' '+lblId+'M"></select>'+
-    '<span class="tt-sr" id="'+lblId+'H">時</span><span class="tt-sr" id="'+lblId+'M">分</span></div></div>');
-  function pad(n){ return (n<10?"0":"")+n; }
-  var hs=[], ms=[];
-  for(var i=0;i<24;i++) hs.push(pad(i));
-  for(var j=0;j<60;j+=5) ms.push(pad(j));
-  if(ms.indexOf(m[2])<0){ ms.push(m[2]); ms.sort(); }
-  function fill(sel, list, v){
-    sel.innerHTML=list.map(function(x){ return '<option value="'+x+'">'+x+'</option>'; }).join("");
-    sel.value=v;
-  }
-  fill(f.querySelector(".tt-hh"), hs, m[1]);
-  fill(f.querySelector(".tt-mm"), ms, m[2]);
+/* 時刻の欄：値の置き場は input type="time"。見た目は enhanceTime（js/app-timepick.js）が「09:00」のボタンに置き換える。
+   読み上げの名前は「1限 開始 09:00」のように、時限・欄・時刻の順 */
+function ttTimeField(label, cls, value, lblId){
+  var f=h('<div class="field"><span id="'+lblId+'">'+escHtml(label)+'</span><input type="time" class="'+cls+'" required></div>');
+  f.querySelector("input").value=value||"09:00";
   return f;
 }
-function ttTimeValue(box){ return box.querySelector(".tt-hh").value+":"+box.querySelector(".tt-mm").value; }
