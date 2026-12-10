@@ -27,7 +27,7 @@ function classOpenItems(cls){ return db.items.filter(function(i){ return !i.done
 /* カードの属性の行に出す、授業の名前の印 */
 function classTagHtml(it){
   var c=itemClass(it);
-  return c?'<span class="cat cls" title="時間割の授業"><i aria-hidden="true">▦</i>'+escHtml(c.title)+'</span>':"";
+  return c?'<span class="cat cls" title="時間割の授業"><span aria-hidden="true">📖</span>'+escHtml(c.title)+'</span>':"";
 }
 
 /* 登録画面の「授業（時間割）」の選択肢を作る。授業が1つも無ければ欄ごと隠す */
