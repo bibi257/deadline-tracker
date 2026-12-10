@@ -282,17 +282,20 @@ function openTimetableSettings(){
   var rows=body.querySelector(".tt-per-rows");
   function readRows(){
     Array.prototype.forEach.call(rows.querySelectorAll(".tt-per-row"), function(r, k){
-      periods[k]={s:r.querySelector(".tt-s").value, e:r.querySelector(".tt-e").value};
+      periods[k]={s:ttTimeValue(r.querySelector(".tt-s")), e:ttTimeValue(r.querySelector(".tt-e"))};
     });
   }
   function draw(){
     rows.innerHTML="";
     periods.forEach(function(p, k){
-      var r=h('<div class="tt-per-row two"><span class="tt-per-n num">'+(k+1)+'限</span>'+
-        '<label class="field"><span>開始</span><input type="time" class="tt-s" required></label>'+
-        '<label class="field"><span>終了</span><input type="time" class="tt-e" required></label></div>');
-      r.querySelector(".tt-s").value=p.s; r.querySelector(".tt-e").value=p.e;
+      var r=h('<div class="tt-per-row two"><span class="tt-per-n num" id="ttPerN'+k+'">'+(k+1)+'限</span></div>');
+      r.appendChild(ttTimeField("開始", "tt-s", p.s, "ttPerS"+k));
+      r.appendChild(ttTimeField("終了", "tt-e", p.e, "ttPerE"+k));
       rows.appendChild(r);
+      // 自作のプルダウンは、シート（dialog）の中に置いてから付ける（一覧を上下どちらに開くかを、シートの大きさで決めるため）
+      Array.prototype.forEach.call(r.querySelectorAll("select"), function(sel){
+        enhanceSelect(sel, {labelledby:"ttPerN"+k+" "+sel.getAttribute("data-lbl")});
+      });
     });
     body.querySelector(".tt-add").disabled=periods.length>=TT.PERIODS_MAX;
     body.querySelector(".tt-del").disabled=periods.length<=1;
@@ -303,7 +306,6 @@ function openTimetableSettings(){
     draw();
   };
   body.querySelector(".tt-del").onclick=function(){ readRows(); periods.pop(); draw(); };
-  draw();
   function submitSettings(){
     readRows();
     for(var k=0;k<periods.length;k++){
@@ -317,4 +319,26 @@ function openTimetableSettings(){
     ttClose(); toast("時間割の設定を保存しました"); ttCommit();
   }
   ttOpenSheet("時間割の設定", body, [{label:"やめる", fn:ttClose}, {label:"保存する", cls:"fill", fn:submitSettings}], submitSettings);
+  draw();
 }
+/* 時刻の欄：ブラウザの時刻の部品の代わりに、自作のプルダウン2つ（時・分）。分は5分おき（今の値が5分おきでなければ、その分も足す）。
+   値は ttTimeValue(欄) で「HH:MM」として読む */
+function ttTimeField(label, cls, value, lblId){
+  var m=/^(\d{2}):(\d{2})$/.exec(value||"")||[null,"09","00"];
+  var f=h('<div class="field tt-time-f"><span id="'+lblId+'">'+escHtml(label)+'</span><div class="tt-time '+cls+'">'+
+    '<select class="tt-hh" data-lbl="'+lblId+'H"></select><i class="tt-colon" aria-hidden="true">:</i><select class="tt-mm" data-lbl="'+lblId+'M"></select>'+
+    '<span class="tt-sr" id="'+lblId+'H">時</span><span class="tt-sr" id="'+lblId+'M">分</span></div></div>');
+  function pad(n){ return (n<10?"0":"")+n; }
+  var hs=[], ms=[];
+  for(var i=0;i<24;i++) hs.push(pad(i));
+  for(var j=0;j<60;j+=5) ms.push(pad(j));
+  if(ms.indexOf(m[2])<0){ ms.push(m[2]); ms.sort(); }
+  function fill(sel, list, v){
+    sel.innerHTML=list.map(function(x){ return '<option value="'+x+'">'+x+'</option>'; }).join("");
+    sel.value=v;
+  }
+  fill(f.querySelector(".tt-hh"), hs, m[1]);
+  fill(f.querySelector(".tt-mm"), ms, m[2]);
+  return f;
+}
+function ttTimeValue(box){ return box.querySelector(".tt-hh").value+":"+box.querySelector(".tt-mm").value; }
