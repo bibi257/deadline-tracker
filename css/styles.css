@@ -180,8 +180,11 @@ html[data-theme="dark"]{
 /* スマホの誤操作対策（1/2）：ダブルタップでの拡大を止める（manipulation）。ピンチでの拡大とスクロールは残す（文字を大きく見たいときのため）。
    touch-action は親から引き継がれず、スクロールする箱の中では親の指定も効かないので、全要素に付ける。
    .tabs・.filters の pan-x など、個別の指定はそちらが勝つ。
-   スクロールバーと入力欄の自動拡大の対策は、入力欄の指定のあと（「スマホの誤操作対策（2/2）」）にある */
+   入力欄の自動拡大の対策は、入力欄の指定のあと（「スマホの誤操作対策（2/2）」）にある */
 *{touch-action:manipulation}
+/* スクロールバーは、PC・スマホを問わず見せない（スクロール自体は、ホイール・タッチパッド・指・キーでできる。ページ全体・モーダル・一覧などすべて） */
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
 html,body{margin:0;padding:0}
 body{
   background:var(--color-background-body);color:var(--color-text-primary);
@@ -560,13 +563,10 @@ input[type=text],input[type=date],input[type=time],input[type=password],select,t
 }
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--color-focus)}
 /* スマホの誤操作対策（2/2）。指で操作する端末だけに効かせる（ほかの箇所と同じ (pointer:coarse)）。
-   PC では、ホイールのないマウスでも動かせるよう、スクロールバーを残す。（1/2）は先頭の * の指定
-   ・スクロールバーを見せない（スクロール自体はできる。ページ全体・モーダル・一覧などすべて）
+   （1/2）は先頭の * の指定。スクロールバーは端末を問わず先頭で隠している
    ・iPhone は 16px 未満の入力欄を押すと画面を自動で拡大するので、文字を打つ欄を --font-size-input-touch（16px）にする。
      .quick input・.feed-box input など、クラスで文字の大きさを決めた欄にも勝たせるため !important を付ける */
 @media (pointer:coarse){
-  *{scrollbar-width:none}
-  *::-webkit-scrollbar{display:none}
   input:not([type]),input[type=text],input[type=search],input[type=date],input[type=time],input[type=password],
   input[type=email],input[type=number],input[type=tel],input[type=url],select,textarea{font-size:var(--font-size-input-touch)!important}
 }
