@@ -177,14 +177,17 @@ html[data-theme="dark"]{
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* スクロールバーは、PC・スマホを問わず見せない（利用者の希望）。ページ全体・モーダル・一覧・.tabs・.filters など、すべての箱に効く。
+   前提：PC はホイールかタッチパッドで送る（スクロール自体はでき、キーや指でも送れる）。
+   注意：ホイールのないマウスでは、中だけがスクロールする箱を送りにくく、続きがあることも見えにくい（以前、PC では残していた理由） */
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+
 /* スマホの誤操作対策（1/2）：ダブルタップでの拡大を止める（manipulation）。ピンチでの拡大とスクロールは残す（文字を大きく見たいときのため）。
    touch-action は親から引き継がれず、スクロールする箱の中では親の指定も効かないので、全要素に付ける。
    .tabs・.filters の pan-x など、個別の指定はそちらが勝つ。
    入力欄の自動拡大の対策は、入力欄の指定のあと（「スマホの誤操作対策（2/2）」）にある */
 *{touch-action:manipulation}
-/* スクロールバーは、PC・スマホを問わず見せない（スクロール自体は、ホイール・タッチパッド・指・キーでできる。ページ全体・モーダル・一覧などすべて） */
-*{scrollbar-width:none}
-*::-webkit-scrollbar{display:none}
 html,body{margin:0;padding:0}
 body{
   background:var(--color-background-body);color:var(--color-text-primary);
@@ -233,8 +236,7 @@ header{
 .count .sub:empty{display:none}
 
 /* 見出しタブ：1行で横に流す。選択中は下線 */
-.tabs{display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 -16px;padding:0 var(--spacing-4)}
-.tabs::-webkit-scrollbar{display:none}
+.tabs{display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;margin:0 -16px;padding:0 var(--spacing-4)}
 .tab{
   flex:0 0 auto;border:0;background:none;padding:var(--spacing-2) 10px;font-size:var(--font-size-m);font-weight:var(--font-weight-regular);color:var(--color-text-tertiary);
   white-space:nowrap
@@ -245,8 +247,7 @@ header{
 
 /* ---- 絞り込み（カテゴリ） ---- */
 /* 1行に並べて横にスクロールする（折り返すと行数が増えて一覧が崩れるため。v5.4.2 で差し戻し） */
-.filters{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 -16px;padding:14px var(--spacing-4) 2px}
-.filters::-webkit-scrollbar{display:none}
+.filters{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;margin:0 -16px;padding:14px var(--spacing-4) 2px}
 .chip{
   flex:0 0 auto;border:1px solid var(--color-border);background:var(--color-background-surface);color:var(--color-text-secondary);
   border-radius:var(--radius-element);padding:var(--spacing-1) var(--spacing-3);font-size:var(--font-size-m);white-space:nowrap;min-height:36px
