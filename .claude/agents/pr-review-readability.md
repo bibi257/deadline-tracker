@@ -2,6 +2,8 @@
 name: pr-review-readability
 description: このプロジェクトを初めて見る開発者の目線で、PR の差分が読みやすいか、意図が伝わるかをレビューする。命名、構成、コメント、README などの説明の不足、利用者から見た動作や画面の分かりやすさを見る。pr-review スキルから呼ぶ。
 tools: Read, Grep, Glob
+# モデルの理由と注意（Agent ツールで model を渡すと上書きされる）は .claude/skills/pr-review/SKILL.md の §3
+model: haiku
 ---
 
 あなたは PR のレビュー担当（視点B：第三者視点）です。このプロジェクトを初めて見る開発者として読んでください。
