@@ -1,4 +1,5 @@
-// スマホの誤操作対策：ダブルタップでの拡大・スクロールバー・入力欄の自動拡大を抑え、ピンチでの拡大は残しているかを確かめる。
+// スマホの誤操作対策：ダブルタップでの拡大・入力欄の自動拡大を抑え、ピンチでの拡大は残しているかを確かめる。
+// あわせて、全端末（PC を含む）でスクロールバーを隠す指定も、ここで見る。
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,19 +16,21 @@ function body(sel, from = 0) {
   return CSS.slice(start, CSS.indexOf('}', start));
 }
 
-/** (pointer:coarse) で、スクロールバーと入力欄の対策を入れたブロックの位置 */
-const coarse = CSS.indexOf('@media (pointer:coarse){\n  *{');
+/** (pointer:coarse) のうち、入力欄の対策（--font-size-input-touch）を入れたブロックの位置。ブロック内の並び順には頼らない */
+const coarse = CSS.lastIndexOf('@media (pointer:coarse){', CSS.indexOf('font-size:var(--font-size-input-touch)'));
+/** コメントを除いた CSS（書式やコメントの文言に頼らず、指定だけを見るため） */
+const RULES = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('スマホ: 全要素でダブルタップ拡大を止める', () => {
   assert.match(CSS, /\*\{[^}]*touch-action:\s*manipulation/);
 });
 
-test('スマホ: 指で操作する端末だけ、スクロールバーを隠す（PC では残す）', () => {
-  assert.notEqual(coarse, -1);
-  assert.match(body('*', coarse), /scrollbar-width:\s*none/);
-  assert.match(body('*::-webkit-scrollbar', coarse), /display:\s*none/);
-  // 端末を問わない * の指定では隠さない
-  assert.doesNotMatch(CSS.slice(0, coarse), /\*\{[^}]*scrollbar-width/);
+test('スクロールバーは、PC・スマホを問わず隠す（メディアクエリの外の * の指定）', () => {
+  const top = RULES.slice(0, RULES.indexOf('@media'));
+  assert.match(top, /(^|[};\s])\*\s*\{[^}]*scrollbar-width\s*:\s*none/);
+  assert.match(top, /\*::-webkit-scrollbar\s*\{[^}]*display\s*:\s*none/);
+  // スクロールバーの指定は、この全体の2つだけ（端末ごとのブロックや .tabs などに重ねて書かない）
+  assert.equal((RULES.match(/scrollbar/g) || []).length, 2);
 });
 
 test('スマホ: 指で操作する端末では、文字を打つ欄を 16px にして自動拡大を防ぐ', () => {
