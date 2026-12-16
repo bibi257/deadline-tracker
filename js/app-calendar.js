@@ -47,7 +47,7 @@ function renderWeek(){
     } else {
       hit.forEach(function(i){
         var isDue=(toLocalISO(parseItemDate(i))===key);
-        var mark=isRepeating(i)?"🔁":(isDue?"・":"↳");
+        var mark=isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期</span>':(isDue?"・":"↳");
         var when=i.allDay?"終日":isTimeBlock(i)?fmtTime(new Date(i.start))+"〜"+fmtTime(parseItemDate(i)):(isDue?fmtTime(parseItemDate(i)):"期間中");
         // 繰り返しの回は表示用の複製なので、data-id を付けず、つかんで動かせないようにする（移すのは元の予定だけ）
         var item=h('<div class="witem'+(isRepeating(i)?" routine":"")+'"'+(isRepeating(i)?"":' data-id="'+escHtml(i.id)+'"')+'>'+
@@ -227,7 +227,7 @@ function renderDay(){
       var due=parseItemDate(i), isDue=toLocalISO(due)===key;
       var note=i.start&&!isDue?("〜"+fmtDue(due,i.allDay)):(i.allDay?"終日":"");
       if(i.place) note=(note?note+" ":"")+"📍"+i.place;
-      var b=h('<div class="dv-band'+(isRepeating(i)?" routine":"")+'">'+(isRepeating(i)?"🔁 ":"")+escHtml(i.title)+'<small>'+escHtml(note)+'</small></div>');
+      var b=h('<div class="dv-band'+(isRepeating(i)?" routine":"")+'">'+(isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期 </span>':"")+escHtml(i.title)+'<small>'+escHtml(note)+'</small></div>');
       b.onclick=function(){ openFromDayView(i); };
       box.appendChild(b);
     });
@@ -264,7 +264,7 @@ function renderDay(){
     var byCat=calColorMode()==="cat";
     var el=h('<div class="dv-ev '+cls+(byCat?" bycat":"")+'" aria-label="'+escHtml((stamp?stamp[1]:"締切")+'：'+i.title)+'" data-st="top:'+top+'px;height:'+(mins/60*hh-2)+'px;'+(byCat?'--cc:'+itemColor(i)+';':'')+
       'left:calc('+(ev.col*100/ev.ncol)+'% + 2px);width:calc('+(100/ev.ncol)+'% - 4px)">'+
-      '<b><i aria-hidden="true">'+(!isRepeating(i)&&stamp?stamp[0]:"")+'</i> '+(isRepeating(i)?"🔁 ":"")+escHtml(i.title)+'</b><span class="num">'+
+      '<b><i aria-hidden="true">'+(!isRepeating(i)&&stamp?stamp[0]:"")+'</i> '+(isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期 </span>':"")+escHtml(i.title)+'</b><span class="num">'+
       (i.start?fmtTime(ev.s)+"–":"")+fmtTime(ev.e)+(i.start?"":" 締切")+(i.place?" 📍"+escHtml(i.place):"")+'</span></div>');
     el.onclick=function(){ openFromDayView(i); };
     grid.appendChild(el);
@@ -345,14 +345,14 @@ function buildLoadByDay(items){
   });
   return loadByDay;
 }
-/* カレンダー右端の「週」の列：その週の未完了の件数。多い週は ⚠ を付け、内訳を title に出す */
+/* カレンダー右端の「週」の列：その週の未完了の件数。多い週は ⚠︎ を付け、内訳を title に出す */
 function weekCell(n, cats){
   var names=Object.keys(cats).sort(function(a,b){ return cats[b]-cats[a]; });
   var warn=n>=LOAD_WARN || names.some(function(c){ return cats[c]>=CAT_WARN; });
-  var detail=names.map(function(c){ return c+" "+cats[c]+(cats[c]>=CAT_WARN?" ⚠":""); }).join("・");
+  var detail=names.map(function(c){ return c+" "+cats[c]+(cats[c]>=CAT_WARN?" ⚠︎":""); }).join("・");
   var label=n?"この週の締切 "+n+"件"+(warn?"（多め）":"")+(detail?"："+detail:""):"この週の締切はありません";
   return h('<div class="wk'+(warn?" warn":"")+'" title="'+escHtml(label)+'" aria-label="'+escHtml(label)+'">'+
-    (n?(warn?'<i aria-hidden="true">⚠</i>':'')+'<span class="num">'+n+'</span>':'')+'</div>');
+    (n?(warn?'<i aria-hidden="true">⚠︎</i>':'')+'<span class="num">'+n+'</span>':'')+'</div>');
 }
 
 /* 広い画面の月表示のドラッグ（HTML5 のドラッグ）：右の選んだ日の予定（未完了・単発）を、左の月の日のマスへ落とすと、その日へ移す */
@@ -428,7 +428,7 @@ function renderCal(){
   }
 
   // 負荷：その日が締切の未完了の件数（定期予定の回も含む。自動完了の予定は数えない。帯の表示設定には左右されない）。
-  // 週の合計と1カテゴリの件数は、週次レビューの負荷予報（worker/src/review.js の LOAD_WARN / CAT_WARN）と同じ閾値で ⚠ を付ける
+  // 週の合計と1カテゴリの件数は、週次レビューの負荷予報（worker/src/review.js の LOAD_WARN / CAT_WARN）と同じ閾値で ⚠︎ を付ける
   var loadByDay=buildLoadByDay(items);
   var wkN=0, wkCats=Object.create(null);
 
@@ -465,9 +465,9 @@ function renderCal(){
   }
   cm.appendChild(grid);
   // 表の下：1行の凡例（詳しい説明は「？」で開く）と、表示の切り替え
-  var foot=h('<div class="cal-foot"><div class="cal-legend"><span class="lg-sw load1"></span>1件 <span class="lg-sw load2"></span>2件 <span class="lg-sw load3"></span>3件以上 <span class="lg-warn">⚠</span>混む週'+
+  var foot=h('<div class="cal-foot"><div class="cal-legend"><span class="lg-sw load1"></span>1件 <span class="lg-sw load2"></span>2件 <span class="lg-sw load3"></span>3件以上 <span class="lg-warn">⚠︎</span>混む週'+
     '<details class="cal-help"><summary aria-label="凡例の説明">？</summary>'+
-    '<p>マスの濃さはその日の未完了の締切の数（1・2・3件以上。自動完了の予定は数えません）。右端は週の件数で、'+LOAD_WARN+'件以上か1カテゴリ'+CAT_WARN+'件以上の週に ⚠</p></details></div></div>');
+    '<p>マスの濃さはその日の未完了の締切の数（1・2・3件以上。自動完了の予定は数えません）。右端は週の件数で、'+LOAD_WARN+'件以上か1カテゴリ'+CAT_WARN+'件以上の週に ⚠︎</p></details></div></div>');
   // 定期予定の帯をまとめて出し入れする（この端末だけの表示設定）
   var rtToggle=h('<label class="cal-opt"><input type="checkbox"'+(showRoutine?" checked":"")+'>定期予定の帯を表示</label>');
   rtToggle.querySelector("input").onchange=function(){ store.set("cal-show-routine", this.checked?"1":"0"); render(); };

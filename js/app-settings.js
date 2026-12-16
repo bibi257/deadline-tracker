@@ -404,11 +404,12 @@ function renderSettings(){
   var line=s2.querySelector(".cat-list");
   db.categories.forEach(function(c,idx){
     var row=h('<div class="cat-row cat-row-wrap"><span class="cat-name">'+escHtml(c)+'</span><div class="cat-btns"></div>'+
-      '<div class="rem-row">通知：</div></div>');
+      '<div class="rem-row"><span>通知（何日前）</span></div></div>');
     var cur=remindersFor(c);
     REMINDER_CHOICES.forEach(function(n){
       var on=cur.indexOf(n)>=0;
-      var b=h('<button class="chip">'+(n===0?"当日":n===1?"前日":n+"日前")+'</button>');
+      var b=h('<button class="chip">'+(n===0?"当日":n===1?"前日":n+"日")+'</button>');
+      b.setAttribute("aria-label", n===0?"当日":n===1?"前日":n+"日前");
       b.setAttribute("aria-pressed", on?"true":"false");
       b.onclick=function(){
         var arr=remindersFor(c).slice();

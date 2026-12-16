@@ -545,7 +545,7 @@ function playQuestAccept(it){
       '<div class="quest-kicker">NEW QUEST</div>'+
       '<div class="quest-title">クエスト受注！</div>'+
       '<div class="quest-name">「'+escHtml(it.title)+'」</div>'+
-      '<div class="quest-sub">締切 '+fmtDue(due,it.allDay)+'　'+left+(isRepeating(it)?'　🔁 定期クエスト':'')+'</div>'+
+      '<div class="quest-sub">締切 '+fmtDue(due,it.allDay)+'　'+left+(isRepeating(it)?'　<i class="rt-mark" aria-hidden="true">↻</i> 定期クエスト':'')+'</div>'+
       '<div class="quest-reward"><span class="quest-exp">報酬 EXP +'+exp+'</span><span class="quest-bonus">'+(hours>=24?"早く片付けるほど増える":"今クリアした場合")+'</span></div>'+
     '</div></div>');
   var gone=false;

@@ -200,14 +200,15 @@ function syncDialogRows(){
 
   // 締切日が土日祝なら知らせる（登録は妨げない）
   var note=document.getElementById("dayOffNote");
+  note.classList.add("warning-mark");
   var dv=document.getElementById("fDate").value;
   note.hidden=true;
   if(dv){
     var dd=new Date(dv+"T00:00:00");
     var hol=holidayName(dv);
-    if(hol){ note.textContent="⚠️ この日は祝日です（"+hol+"）"; note.hidden=false; }
-    else if(dd.getDay()===0){ note.textContent="⚠️ この日は日曜です"; note.hidden=false; }
-    else if(dd.getDay()===6){ note.textContent="⚠️ この日は土曜です"; note.hidden=false; }
+    if(hol){ note.textContent="⚠︎ この日は祝日です（"+hol+"）"; note.hidden=false; }
+    else if(dd.getDay()===0){ note.textContent="⚠︎ この日は日曜です"; note.hidden=false; }
+    else if(dd.getDay()===6){ note.textContent="⚠︎ この日は土曜です"; note.hidden=false; }
   }
   updateOverlapNote();
 }
@@ -216,6 +217,7 @@ function syncDialogRows(){
    判定は時刻のある予定どうしだけ。終日・数日にまたがる期間は対象外 */
 function updateOverlapNote(){
   var note=document.getElementById("overlapNote");
+  note.classList.add("warning-mark");
   note.hidden=true;
   var dv=document.getElementById("fDate").value;
   if(!dv || document.getElementById("fAllDay").checked) return;
@@ -234,7 +236,7 @@ function updateOverlapNote(){
     var r=timeRangeOf(i);
     return "「"+i.title+"」"+(i.start?fmtTime(r.start)+"–":"")+fmtTime(r.end);
   }).join("、");
-  note.textContent="⚠️ この時間帯には他の予定があります："+names+(hits.length>3?" ほか"+(hits.length-3)+"件":"");
+  note.textContent="⚠︎ この時間帯には他の予定があります："+names+(hits.length>3?" ほか"+(hits.length-3)+"件":"");
   note.hidden=false;
 }
 document.getElementById("fDate").addEventListener("change",syncDialogRows);

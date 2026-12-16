@@ -15,7 +15,7 @@ const FNS = [
   'pad', 'toLocalISO', 'startOfDay', 'daysBetween', 'parseItemDate', 'refDate', 'isRepeating', 'statusOf', 'remainText', 'tileNumClass', 'fmtDay', 'groupTitle', 'listGroupOf', 'matchesKw', 'isAiAdded', 'aiFilter', 'aiTagHtml', 'listConds', 'itemsOnDay', 'nearestDue', 'hiddenNotes', 'hiddenNoteText', 'emptyListHtml',
   'anchorDayOf', 'nextOccurrence', 'advanceRepeating', 'expandOccurrences', 'upcomingDue', 'monthEndRule',
   'toHalfWidth', 'parseQuick', 'trimCompletions', 'logCompletion', 'applyCompletionCore', 'levelOf', 'rewardOf',
-  'normalizeItemTypes', 'cleanCompletions', 'parseChecklist', 'toggleChecklist', 'checklistProgress', 'picksFor', 'canPick', 'addPickDay', 'pickDaysIn', 'sanitizeIncomingItems', 'headerCount', 'needsKeyCard', 'versionInfo', 'metaContent', 'escHtml', 'prevOccurrence', 'progressOf', 'cardStateOf', 'esc', 'utc', 'dateOnly', 'fold', 'alarm', 'relAlarm', 'remindersFor', 'reminderLabel', 'veventOf', 'buildICS',
+  'normalizeItemTypes', 'cleanCompletions', 'parseChecklist', 'toggleChecklist', 'checklistProgress', 'picksFor', 'canPick', 'addPickDay', 'pickDaysIn', 'sanitizeIncomingItems', 'activeItems', 'sortByDue', 'refDate', 'overdueDays', 'isStale', 'todayItems', 'headerCount', 'overdueItems', 'needsKeyCard', 'versionInfo', 'metaContent', 'escHtml', 'prevOccurrence', 'progressOf', 'cardStateOf', 'esc', 'utc', 'dateOnly', 'fold', 'alarm', 'relAlarm', 'remindersFor', 'reminderLabel', 'veventOf', 'buildICS',
 ];
 const VARS = ['AI_SRCS', 'CHECK_RE', 'PICK_MAX', 'DOW', 'QUICK_DOW', 'EXP_PER_LEVEL', 'KIND_LABEL', 'REMINDER_DEFAULT', 'COMPLETION_LIMIT', 'STATE_STAMP'];
 
@@ -876,6 +876,22 @@ test('headerCount: 期限切れがあれば期限切れの数を出す。超過�
   assert.deepEqual(plain(app.headerCount(items, now, 'list')), { num: 2, label: '期限切れ', sub: '' });
   assert.deepEqual(plain(app.headerCount(items, now, 'over')), { num: 2, label: '超過', sub: '' });
   assert.deepEqual(plain(app.headerCount(items, now, 'rep')), { num: 2, label: '定期予定', sub: '' });
+});
+
+test('期限切れの集計とヘッダーは同じ3件を数え、7日以上は2件', () => {
+  const now = new Date();
+  const ago = (days) => new Date(now.getTime() - days * 86400000).toISOString();
+  const localNow = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  const { app } = load(localNow, { items: [
+    { id: 'a', due: ago(10), rep: 'none' },
+    { id: 'b', due: ago(8), rep: 'weekly' },
+    { id: 'c', due: ago(1), rep: 'none' },
+    { id: 'future', due: new Date(now.getTime() + 86400000).toISOString(), rep: 'none' },
+  ] });
+  const today = app.todayItems();
+  assert.equal(today.over.length, 3);
+  assert.equal(today.over.filter((i) => app.isStale(i)).length, 2);
+  assert.equal(app.headerCount(app.activeItems(), now).num, 3);
 });
 
 // ---- 初めての端末の案内カード（D6） ----
