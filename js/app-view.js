@@ -126,9 +126,10 @@ function escHtml(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&"
    「7日以内」は締切のみを数える（定期予定は常時あるため除く）。数えない定期予定は、補足に「＋定期 N」と添えて、
    すぐ下の一覧の「今週」に並ぶカードと食い違って見えないようにする。
    期限切れには、完了にし忘れた定期予定も含める（自動完了のものは期限を過ぎると次回へ進むので入らない） */
+function overdueItems(active, now){ return active.filter(function(i){ return parseItemDate(i)<now; }); }
 function headerCount(active, now, view){
   var within7=function(i){ return parseItemDate(i)>=now && daysBetween(now,refDate(i))<=7; };
-  var over=active.filter(function(i){ return parseItemDate(i)<now; });
+  var over=overdueItems(active, now);
   if(view==="rep") return {num:active.filter(isRepeating).length, label:"定期予定", sub:""};
   if(view==="over") return {num:over.length, label:"超過", sub:""};
   if(over.length) return {num:over.length, label:"期限切れ", sub:""};
@@ -144,11 +145,12 @@ function render(){
   /* 数字だけを .num で包む（入るのは日付の数字と固定の文字だけ） */
   document.getElementById("todayLabel").innerHTML =
     now.getFullYear()+'年 <span class="num">'+(now.getMonth()+1)+'</span>月<span class="num">'+now.getDate()+"</span>日（"+DOW[now.getDay()]+"）";
-  var over=activeItems().filter(function(i){ return parseItemDate(i)<now; });
+  var over=overdueItems(activeItems(), now);
   var hc=headerCount(activeItems(), now, view);
   document.getElementById("cntNum").textContent=hc.num;
   document.getElementById("cntLabel").textContent=hc.label;
   document.getElementById("cntSub").textContent=hc.sub;
+  document.querySelector(".count").classList.toggle("is-late", over.length>0 && view!=="rep");
   document.body.setAttribute("data-view", view);
   document.body.setAttribute("data-cols", db.settings.cols==="1"?"1":"2"); // 広い画面のカードの並び（styles.css の 960px 以上で効く）
   renderLevelBar();
@@ -310,8 +312,10 @@ function makeHScroll(inner){
    手動で選んだ色は catColors に保存して同期する。締切ごとに個別の色（it.color）も持てる */
 var CAT_PALETTE=["#7E2A31","#7E492A","#7E622A","#7E772A","#5B7E2A","#2A7E3F","#1D8B6F","#1D798B","#2A547E","#2A357E","#492A7E","#7E2A7E","#B2343E","#B26234","#B28834","#B2A734","#7DB234","#34B253","#22C39B","#22A8C3","#3473B2","#3444B2","#6234B2","#B234B2","#CD7A81","#CD987A","#CDB17A","#CDC67A","#AACD7A","#7ACD8F","#6CDABF","#6CC8DA","#7AA3CD","#7A85CD","#987ACD","#CD7ACD"];
 var CAT_HUES=["赤","朱","橙","黄土","若草","緑","青緑","水","青","藍","紫","桃"];
-var AUTO_ORDER=[0,6,10,3,8,1,9,5,11,2,7,4];
+var AUTO_ORDER=[6,10,3,8,1,9,5,11,2,7,4];
 var AUTO_SEQ=[1,0,2].reduce(function(a,tone){ return a.concat(AUTO_ORDER.map(function(h){ return tone*12+h; })); },[]);
+/* 授業の色はD30以前の並びを保つ。カテゴリ用 AUTO_SEQ の変更で授業色まで変わらないよう分ける */
+var TT_SEQ=[1,0,2].reduce(function(a,tone){ return a.concat([0,6,10,3,8,1,9,5,11,2,7,4].map(function(h){ return tone*12+h; })); },[]);
 function normHex(v){
   v=String(v||"").trim(); if(v.charAt(0)!=="#") v="#"+v;
   if(/^#[0-9a-fA-F]{3}$/.test(v)) v="#"+v.charAt(1)+v.charAt(1)+v.charAt(2)+v.charAt(2)+v.charAt(3)+v.charAt(3);
@@ -334,8 +338,8 @@ function autoColorMap(){
   db.categories.forEach(function(c){
     if(db.catColors[c]) return;
     var guard=0;
-    while(used[CAT_PALETTE[AUTO_SEQ[i%36]]] && guard++<36) i++;
-    map[c]=CAT_PALETTE[AUTO_SEQ[i%36]]; used[map[c]]=1; i++;
+    while(used[CAT_PALETTE[AUTO_SEQ[i%AUTO_SEQ.length]]] && guard++<AUTO_SEQ.length) i++;
+    map[c]=CAT_PALETTE[AUTO_SEQ[i%AUTO_SEQ.length]]; used[map[c]]=1; i++;
   });
   _autoCache.map=map;
   return map;
@@ -444,7 +448,7 @@ function colorPicker(opts){
   var value=normHex(opts.value);
   function paint(){
     var raw=value||opts.autoColor();
-    cur.innerHTML=swatch(displayColor(raw))+'<span>'+(value?escHtml(value):escHtml(opts.autoText||"自動"))+'</span>'; applyDyn(cur);
+    cur.innerHTML=swatch(displayColor(raw))+'<span>'+(value?"選択色":escHtml(opts.autoText||"自動"))+'</span>'; cur.title=value?value:(opts.autoText||"自動"); applyDyn(cur);
     hexIn.value=value||""; nat.value=(value||raw).toLowerCase();
     grid.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed", b.getAttribute("data-c")===value?"true":"false"); });
   }
@@ -556,7 +560,7 @@ function cardOf(it){
         (it.repCount>0?" 残"+it.repCount+"回":"")+'</span>':"")+'</div>'+
       // 未確認のあいだは、メモの代わりに AI の根拠などを出す（取り込みのメモは同じ内容なので、二重に出さない）
       (aiPending?aiInfoHtml(it):checklistProgress(it.memo)?memoChecklistHtml(it.memo, it.done||isCopy):(it.memo?'<p class="memo">'+escHtml(it.memo)+'</p>':""))+
-      (isStale(it)&&!it.done?'<p class="stale-note">⚠️ '+overdueDays(it)+'日が過ぎています。まだ必要ですか？完了か削除をおすすめします。</p>':"")+
+      (isStale(it)&&!it.done?'<p class="stale-note"><b>滞留</b> '+overdueDays(it)+'日が過ぎています。まだ必要ですか？完了か削除をおすすめします。</p>':"")+
       '<div class="rail"><i data-st="width:'+pct+'%"></i></div>'+
       '<div class="acts"></div>'+
     '</div></article>');

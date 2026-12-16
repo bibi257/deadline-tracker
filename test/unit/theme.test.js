@@ -496,8 +496,8 @@ test('付箋: 完了の地の上の文字は、2つのテーマで WCAG AA を�
   }
 });
 
-test('刊頭: 左の列（題字と1行の日付）は、右の歯車2つ分（96px）を空けて、歯車の下に潜らない', () => {
-  assert.match(components, /\.head-in>div:first-child\{padding-right:96px\}/);
+test('刊頭: 左の列（題字と1行の日付）は、右の歯車2つ分（104px）を空けて、歯車の下に潜らない', () => {
+  assert.match(components, /\.head-in>div:first-child\{padding-right:104px\}/);
 });
 
 test('付箋: 予定カードは角の小さい四角・枠なし・地色だけ。紙の繊維・折れの画像・傾き（rotate）は持たない', () => {

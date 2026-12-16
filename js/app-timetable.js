@@ -17,8 +17,8 @@ ttForm.addEventListener("submit",function(e){
 });
 
 /* ========== 授業の色・つながり ========== */
-/* 授業の色。選んでいなければ、題名から決まる色（カテゴリの自動の色と同じ並び） */
-function classColorRaw(cls){ return normHex(cls.color) || CAT_PALETTE[AUTO_SEQ[TT.colorIndex(cls.title, AUTO_SEQ.length)]]; }
+/* 授業の色。選んでいなければ、題名から決まる色（既存の授業色を保つ TT_SEQ） */
+function classColorRaw(cls){ return normHex(cls.color) || CAT_PALETTE[TT_SEQ[TT.colorIndex(cls.title, TT_SEQ.length)]]; }
 function classColor(cls){ return displayColor(classColorRaw(cls)); }
 /* 締切がつながっている授業（無い・消えた授業なら null） */
 function itemClass(it){ var f=it && typeof it.classId==="string" ? TT.classAnyTerm(db.timetable, it.classId) : null; return f?f.cls:null; }

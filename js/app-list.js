@@ -262,10 +262,10 @@ function picksSection(){
   var n=list.length+done.length;
   var slim=!n && !tm;
   var first=list[0];
-  var el=h('<div class="pk-wrap"><h2 class="group-label pk-title-row"><span class="star pk-star" aria-hidden="true"></span>今日の一手<small class="num pk-n">'+n+'/'+PICK_MAX+'</small></h2></div>');
-  var sec=h('<section class="picks'+(slim?" slim":"")+(first?" has-rec paper-tape":"")+'" aria-label="今日の一手"></section>');
+  var el=h('<div class="pk-wrap"><h2 class="group-label pk-title-row"><span class="star pk-star" aria-hidden="true"></span>今日の一手<small class="num pk-n">'+n+'/'+PICK_MAX+'</small>'+(slim?'<small class="pk-hint pk-hint-inline">カードの「…」から選ぶ</small>':'')+'</h2></div>');
+  if(slim) return el;
+  var sec=h('<section class="picks'+(first?" has-rec paper-tape":"")+'" aria-label="今日の一手"></section>');
   el.appendChild(sec);
-  if(slim){ sec.appendChild(h('<p class="pk-hint">カードの「…」から一手を選ぶ</p>')); return el; }
   if(first){
     // 主役：先頭の一手を大きく出す（おすすめ・締切・残り日数・チェックの中身・完了の大きいボタン）
     var late=parseItemDate(first)<new Date(), r=remainText(first);
@@ -337,7 +337,8 @@ function todayItems(){
   var starts=act.filter(function(i){ return i.start && !isRepeating(i) && toLocalISO(new Date(i.start))===key && toLocalISO(parseItemDate(i))!==key; });
   // 滞留は超過タブと同じ数え方（完了し忘れた定期予定も含む）
   var stale=act.filter(function(i){ return isStale(i); });
-  return {due:due.sort(sortByDue), routines:routines.sort(sortByDue), starts:starts.sort(sortByDue), stale:stale};
+  var over=overdueItems(act, now);
+  return {due:due.sort(sortByDue), routines:routines.sort(sortByDue), starts:starts.sort(sortByDue), stale:stale, over:over};
 }
 function todaySummary(){
   var t=todayItems();
@@ -354,7 +355,7 @@ function todaySummary(){
   cell(t.due.length,"締切","今日が締切","today",go("week"));
   cell(t.routines.length,"定期","今日の定期予定（定期予定の一覧へ）","rt",go("rep"));
   cell(t.starts.length,"開始","今日から開始","",go("week"));
-  cell(t.stale.length,"滞留","7日以上の滞留（超過の一覧へ）","hot",go("over"));
+  cell(t.over.length,"超過","期限を過ぎた予定（超過の一覧へ）","hot",go("over"));
   el.querySelector(".sum-toggle").onclick=function(){ store.set("ui-summary-open", open?"0":"1"); render(); };
   if(!open) return el;
   var ul=h('<ul class="sum-list"></ul>');
@@ -362,7 +363,7 @@ function todaySummary(){
   lines.forEach(function(i){
     var d=parseItemDate(i);
     var when=t.starts.indexOf(i)>=0?"開始":(i.allDay?"終日":fmtTime(d));
-    ul.appendChild(h('<li>'+(isRepeating(i)?"🔁 ":"・")+'<span class="num">'+escHtml(when)+'</span>　'+escHtml(i.title)+'</li>'));
+    ul.appendChild(h('<li>'+(isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期 </span>':"・")+'<span class="num">'+escHtml(when)+'</span>　'+escHtml(i.title)+'</li>'));
   });
   if(!lines.length) ul.appendChild(h('<li class="c-ink3">今日の予定はありません</li>'));
   var more=total-lines.length;
