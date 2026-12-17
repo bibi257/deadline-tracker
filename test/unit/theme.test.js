@@ -240,6 +240,12 @@ test('styles.css: 影（--shadow-rec）は今日の一手の主役の欄（.pick
   assert.deepEqual(blocks, ['.picks.has-rec']);
 });
 
+test('今日の一手: 空のときは案内つきの見出し1行を保つ', () => {
+  const list = read('js/app-list.js');
+  assert.match(list, /\(slim\?'<small class="pk-hint pk-hint-inline">カードの「…」から選ぶ<\/small>':''\)/);
+  assert.match(list, /if\(slim\) return el/);
+});
+
 test('styles.css: 通知の帯（.toast）は画面の上に出る。top を持ち、下の位置（bottom）を持たない', () => {
   const toast = compBlock('.toast');
   assert.match(toast, /(?:^|[;{\s])top:0/);
@@ -251,7 +257,7 @@ test('styles.css: 主ボタンの面（--color-accent）は、主ボタン・登
     .filter((m) => /var\(--color-accent\)/.test(m[2]))
     .map((m) => m[1].trim());
   assert.ok(blocks.length > 0);
-  for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do)(?![\w-])/, sel);
+  for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do|\.chip\[aria-pressed="true"\])/, sel);
 });
 
 test('styles.css: スマホ幅（720px 以下）のタブの選択は面を持たず、濃いアクセント文字と太さだけ（選びは色で示す）', () => {
@@ -262,10 +268,13 @@ test('styles.css: スマホ幅（720px 以下）のタブの選択は面を持�
   assert.match(sel[1], /color:var\(--color-accent-ink\)/);
 });
 
-test('styles.css: 選んだチップはアクセントの薄い面と濃い文字（1色1役割）', () => {
+test('styles.css: 選んだチップは青緑の面と白い文字で選択を示す', () => {
   const chip = compBlock('.chip[aria-pressed="true"]');
-  assert.match(chip, /background:var\(--color-accent-soft\)/);
-  assert.match(chip, /color:var\(--color-accent-ink\)/);
+  assert.match(chip, /background:var\(--color-accent\)/);
+  assert.match(chip, /color:var\(--color-on-accent\)/);
+  assert.match(components, /\.filters \.chip,\.rem-row \.chip\{min-height:var\(--target-min\)\}/);
+  assert.match(components, /\.sum-cells\{grid-column:1\/-1;display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(read('js/app-list.js'), /cell\(t\.due\.length[\s\S]*?cell\(t\.over\.length/);
 });
 
 test('styles.css: 隠れている通知の帯は visibility:hidden でボタンにも触れない。切り替えは visibility も滑らかに', () => {
@@ -407,28 +416,18 @@ test('付箋: 予定カードはテープを持たない（.card::before なし�
   assert.doesNotMatch(compBlock('.card'), /overflow:hidden/);
 });
 
-test('用紙のテープ（.paper-tape::before）は用紙の上端をまたぎ、テープのある面は外へ出た部分を切り取らない', () => {
+test('用紙のテープは用紙の上端をまたぎ、今日の一手は半券の切り欠きで示す', () => {
   const tape = compBlock('.paper-tape::before');
   const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
   const height = Number(/height:(\d+)px/.exec(tape)[1]);
-  const width = Number(/width:(\d+)px/.exec(tape)[1]);
   assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
-  const tilt = tapeTiltShift(width, tape);
-  // 下側：今日の一手の上の余白（padding-top＝--spacing-6 の 24px）に収まり、欄の中の部品に掛からない
-  const bottom = top + height + tilt;
-  assert.match(compBlock('.picks.has-rec'), /padding:var\(--spacing-6\)/);
-  assert.ok(bottom < 24, `テープの下端 ${bottom.toFixed(1)}px が今日の一手の上の余白（24px）より上`);
-  // テープは一覧の今日の一手だけ。カレンダーには付けない（js/app-calendar.js）
+  // 今日の一手は上のテープを外し、締切半券と切り欠きで案6の券にする
+  assert.doesNotMatch(read('js/app-list.js'), /has-rec paper-tape/);
+  assert.match(compBlock('.picks.has-rec'), /padding:var\(--spacing-4\)/);
+  assert.match(components, /\.picks\.has-rec::before,[^{}]*\.picks\.has-rec::after\{[^}]*border-radius:50%/);
+  assert.match(components, /\.rec-left::before,[^{}]*\.rec-left::after\{[^}]*border-radius:50%/);
+  // カレンダーには用紙テープを付けない（js/app-calendar.js）
   assert.doesNotMatch(read('js/app-calendar.js'), /paper-tape/);
-  // 上側：用紙の外へ出る分だけ、上に空きがある（今日の一手）
-  const out = -top + tilt;
-  // 余白のトークン（rem）を px にして比べる
-  const spacePx = (rule, prop) => {
-    const name = new RegExp(`${prop}:var\\((--spacing-\\d)\\)`).exec(rule)[1];
-    return parseFloat(declared(block(':root'))[name]) * 16;
-  };
-  assert.ok(spacePx(compBlock('.picks.has-rec'), 'margin-top') >= out, '今日の一手の上に、テープが出る分の空きがある');
-  assert.doesNotMatch(compBlock('.picks.has-rec'), /overflow:hidden/);
   // モーダルの既定（overflow:auto）だとテープが切れるので、テープのあるダイアログは中身を縦に送る。
   // 高さの上限はダイアログ自身のまま（中身は flex で縮める。中身に別の上限を書かない）
   assert.match(compBlock('dialog.paper-tape'), /overflow:visible/);
