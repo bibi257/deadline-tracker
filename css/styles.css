@@ -359,6 +359,9 @@ html[data-theme="dark"] .card.over{background:var(--color-sticky);border-color:t
 .ai-v{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .ai-hint{margin:4px 0 0;font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
 .stale-note{font-size:var(--font-size-s);color:var(--color-status-overdue-text);margin:6px 0 0;line-height:1.5}
+/* 「おすすめしま／す。」のように末尾だけ割れないよう、文節で折り返す（効かないブラウザでは今までどおり）。
+   .stale-note の規則に足さず分けたのは、design-d30-d33.test.js がその規則を文字どおりに照合しているため */
+.card .stale-note{text-wrap:pretty;word-break:auto-phrase}
 /* 経過メーター */
 .rail{height:3px;background:var(--color-border-subtle);border-radius:var(--radius-inner);margin:10px 0 var(--spacing-2);overflow:hidden}
 .rail i{display:block;height:100%;background:var(--color-text-tertiary);width:0;border-radius:var(--radius-inner)}
@@ -381,8 +384,8 @@ html[data-theme="dark"] .card.over{background:var(--color-sticky);border-color:t
 .quick input{flex:1;min-width:0;border:0!important;background:transparent!important;padding:11px var(--spacing-3);font-family:var(--font-family-hand);font-size:var(--font-size-xl);border-radius:0!important}
 .quick input:focus{outline:none;box-shadow:none}
 .quick:focus-within{outline:2px solid var(--color-focus);outline-offset:1px}
-/* 「追加」は塗らない（面は欄と同じ、左に 1px の線） */
-.quick button{border:0;border-left:1px solid var(--color-border-strong);background:var(--color-background-surface);color:var(--color-text-primary);padding:0 var(--spacing-4);font-weight:var(--font-weight-bold);font-size:var(--font-size-m);white-space:nowrap}
+/* 「追加」は塗らない（面は欄と同じ、左に 1px の線）。右の角は欄の角に合わせて丸める（四角いままだと欄の角の枠線を覆う） */
+.quick button{border-radius:0 calc(var(--radius-element) - 1px) calc(var(--radius-element) - 1px) 0;border:0;border-left:1px solid var(--color-border-strong);background:var(--color-background-surface);color:var(--color-text-primary);padding:0 var(--spacing-4);font-weight:var(--font-weight-bold);font-size:var(--font-size-m);white-space:nowrap}
 /* 初めての端末で、キーを入れて読み込む案内（一覧の先頭） */
 .keycard{margin:var(--spacing-4) 0 0;padding:var(--spacing-3) 14px;border:1px solid var(--color-border);border-radius:var(--radius-large);background:var(--color-background-surface)}
 .keycard-head{display:flex;align-items:center;gap:var(--spacing-2);flex-wrap:wrap}
@@ -614,6 +617,10 @@ textarea{resize:vertical;min-height:64px}
 .cat-row{display:flex;align-items:center;gap:var(--spacing-2);padding:7px 0;border-bottom:1px solid var(--color-border-subtle)}
 .cat-row:first-child{border-top:1px solid var(--color-border-subtle)}
 .cat-name{flex:1;font-size:var(--font-size-l);word-break:break-word}
+/* 設定のカテゴリの行（.cat-row-wrap は flex-wrap:wrap）だけ、名前を縮めず本来の幅で置く（狭い画面で「サブスクな／ど」と割れないため）。
+   入りきらないときは右のボタンが次の行へ回る。画面幅より長い名前だけ max-width の中で折り返す。
+   折り返さない行（ゴミ箱・テンプレートなど）では縮める（縮めないとボタンが画面の外へ出る） */
+.cat-row-wrap .cat-name{flex:1 0 auto;max-width:100%}
 .cat-btns{display:flex;gap:var(--spacing-1);flex-shrink:0}
 .cat-btns .act{padding:2px var(--spacing-2);font-size:var(--font-size-m);line-height:1.5;border:1px solid var(--color-border)}
 
@@ -1038,6 +1045,9 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 .group-link:hover{color:var(--color-text-primary);text-decoration:underline;text-underline-offset:3px}
 .list-foot{display:flex;flex-wrap:wrap;gap:var(--spacing-2) var(--spacing-3);margin:var(--spacing-5) 0 0}
 .list-foot .act{padding:var(--spacing-2) 14px;margin:0}
+/* 一覧の下の書き出しボタンと、幅いっぱいの大きい文字ボタン（.act-lg：定期予定の書き出し・7日以上をまとめて完了）。
+   折り返すときに最後の1文字だけが次の行に落ちないよう、行の長さをそろえ、文節で折り返す（効かないブラウザでは今までどおり） */
+.list-foot .act,.act-lg{text-wrap:balance;word-break:auto-phrase}
 .hidden-note{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spacing-2) var(--spacing-3);margin:var(--spacing-4) 0 0;font-size:var(--font-size-s);color:var(--color-text-tertiary)}
 .sub-head{display:flex;align-items:center;gap:10px;margin:var(--spacing-4) 0 0}
 .sub-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);letter-spacing:.06em}
