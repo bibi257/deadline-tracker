@@ -45,15 +45,17 @@
     <label class="field">
       <span>対象学期 ID（例：2026-fall）</span>
       <input type="text" id="term" placeholder="2026-fall" required>
-      <small class="hint">学期が変わったときに更新します。過去期の項目は削除されずそのまま保護されます。</small>
+      <small class="hint">WebClass 同期管理用の任意の識別子です（期日帳の時間割の学期名とは独立しています）。学期が変わったときに変更すると過去期の項目はそのまま保護されます。</small>
     </label>
     <label class="field">
       <span>トップ画面の学期フィルタ文字（任意）</span>
       <input type="text" id="termLabel" placeholder="例：2026年度 後期（空欄なら表示中すべて）">
+      <small class="hint">画面に学期区分がある場合は入力文字または「通年」を含む区分のみ対象にします（一致する区分が 0 件なら誤取り込み防止のため 0 科目になります）。</small>
     </label>
     <label class="field">
       <span>サイトアダプター（拡張ポイント）</span>
       <select id="adapterId"></select>
+      <small class="hint">通常利用は既定の「標準 WebClass アダプター」のままで問題ありません。</small>
     </label>
     <div class="field">
       <span>詳細ページから本文・添付 URL を取得する種類（安全ホワイトリスト）</span>
@@ -72,6 +74,7 @@
     <label class="field">
       <span>除外するコース ID（任意・1行1件）</span>
       <textarea id="excludedCourseIds" rows="3" placeholder="取り込み不要なコースIDがあれば1行ずつ記入"></textarea>
+      <small class="hint">科目ページ URL（<code>/course.php/&lt;コースID&gt;/</code>）に含まれる ID を指定します（タイトル末尾の括弧内の番号とは異なる場合があります）。</small>
     </label>
     <div class="acts">
       <button type="submit">保存して接続先権限を許可</button>

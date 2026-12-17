@@ -71,19 +71,61 @@ function matchSelector(el, selector) {
   return true;
 }
 
+function makeNodeList(items) {
+  const api = {
+    item(i) {
+      return i >= 0 && i < items.length ? items[i] : null;
+    },
+    forEach(fn, thisArg) {
+      items.forEach(fn, thisArg);
+    },
+    [Symbol.iterator]() {
+      return items[Symbol.iterator]();
+    },
+  };
+  return new Proxy(api, {
+    get(target, prop) {
+      if (prop === 'length') return items.length;
+      if (typeof prop === 'string' && /^(0|[1-9]\d*)$/.test(prop)) {
+        return items[Number(prop)];
+      }
+      if (prop in target) {
+        const val = target[prop];
+        return typeof val === 'function' ? val.bind(target) : val;
+      }
+      return undefined;
+    },
+    has(target, prop) {
+      if (prop === 'length') return true;
+      if (typeof prop === 'string' && /^(0|[1-9]\d*)$/.test(prop)) {
+        return Number(prop) < items.length;
+      }
+      return prop in target;
+    },
+    ownKeys(target) {
+      return [...items.map((_, i) => String(i)), ...Reflect.ownKeys(target)];
+    },
+  });
+}
+
 function makeElement(tag, attrs, parent) {
+  const rawChildren = [];
+  const childNodes = makeNodeList(rawChildren);
   const el = {
     nodeType: 1,
     tagName: tag.toUpperCase(),
     attrs,
     parent,
-    childNodes: [],
+    childNodes,
+    _appendChild(node) {
+      rawChildren.push(node);
+    },
     getAttribute(name) {
       const k = String(name).toLowerCase();
       return k in attrs ? attrs[k] : null;
     },
     get textContent() {
-      return this.childNodes.map((c) => c.textContent).join('');
+      return rawChildren.map((c) => c.textContent).join('');
     },
     querySelectorAll(sel) {
       const selectors = sel.split(',').map((s) => s.trim()).filter(Boolean);
@@ -96,7 +138,7 @@ function makeElement(tag, attrs, parent) {
         }
       };
       visit(this);
-      return out;
+      return makeNodeList(out);
     },
     querySelector(sel) {
       return this.querySelectorAll(sel)[0] || null;
@@ -118,7 +160,7 @@ export function parseMiniHtml(html, url = 'https://webclass.example.invalid/') {
     const parent = stack[stack.length - 1];
     if (m[5] !== undefined) {
       const text = decodeEntities(m[5]);
-      parent.childNodes.push({ nodeType: 3, textContent: text, parent });
+      parent._appendChild({ nodeType: 3, textContent: text, parent });
       continue;
     }
     const closing = m[1] === '/';
@@ -134,7 +176,7 @@ export function parseMiniHtml(html, url = 'https://webclass.example.invalid/') {
       continue;
     }
     const el = makeElement(tag, parseAttrs(m[3] || ''), parent);
-    parent.childNodes.push(el);
+    parent._appendChild(el);
     if (!selfClose) stack.push(el);
   }
   return root;

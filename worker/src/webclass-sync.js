@@ -5,7 +5,9 @@
 // 認証は専用シークレット WEBCLASS_SYNC_TOKEN。締切データ全体の直接読み書き（APP_KEY）とは分離する。
 // 失敗は webclass_sync_fail に記録し、未解消かつ FAIL_MAIL_THRESHOLD（3回）以上続いたものだけを既存の締切メールへ載せる。
 import { HttpError } from './http.js';
-import { dateStr, jstParts, timeStr } from './time.js';
+import { withRecordRetry } from './discord-import.js';
+import { COMPLETION_LIMIT, MAX_DATA_BYTES, SECRET_TEXT } from './itemrules.js';
+import { dateStr, jstParts } from './time.js';
 
 export const WEBCLASS_SYNC_SCHEMA = [
   'CREATE TABLE IF NOT EXISTS webclass_item_state ('
@@ -33,15 +35,14 @@ export const WC_AUTO_END = '=== WebClass自動取得ここまで ===';
 const MAX_TITLE_LEN = 80;
 const MAX_COURSE_LEN = 80;
 const MAX_BODY_LEN = 800;
+const MAX_AUTO_BLOCK_LEN = 2400; // 4000字上限のうち、手書きメモと更新履歴の余白を残す
 const MAX_ATTACHMENTS = 10;
 const MAX_URL_LEN = 500;
 const MAX_MEMO_LEN = 4000;
-const MAX_ITEMS_PER_SYNC = 500;
+const MAX_ITEMS_PER_SYNC = 1000;
 const MAX_COURSES_PER_SYNC = 100;
 const MAX_LABEL_LEN = 40;
-const MAX_DATA_BYTES = 1_900_000;
 const WARN_DATA_BYTES = Math.floor(MAX_DATA_BYTES * 0.75);
-const COMPLETION_LIMIT = 500;
 const DAY_S = 86400;
 
 const ALLOWED_KINDS = ['課題', '小テスト', 'アンケート', '教材資料', 'その他'];
@@ -58,25 +59,31 @@ export const FAIL_REASONS = {
 };
 const STATUS_LABEL = { unsubmitted: '未提出', submitted: '提出済み', viewed: '閲覧済み', unknown: '不明' };
 const KIND_CATEGORY = { 課題: '課題', 小テスト: '課題', アンケート: '提出物', 教材資料: '資料' };
-const SECRET_TEXT = /https?:\/\/|\bghp_|\bgithub_pat_|\bsk-|discord\.com\/api\/webhooks|[A-Za-z0-9!#$%&'()*+,\-.\/:;<=>?@[\\\]^_`{|}~]{32,}/i;
 const CTRL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SAFE_ID_RE = /^[A-Za-z0-9._:@/-]{1,160}$/;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string';
-const enc = new TextEncoder();
-const toHex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-async function sha256Hex(text) {
-  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text))));
+/** 同期実行できる軽量64bitハッシュ（16桁16進）。無料枠の CPU 10ms 制約下で非同期 WebCrypto 連打を避ける */
+function fnv64Hex(text) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b);
+    h2 ^= h2 >>> 13;
+  }
+  const hex = (v) => (`0000000${(v >>> 0).toString(16)}`).slice(-8);
+  return hex(h1) + hex(h2);
 }
 
 function isHttpsUrl(s) {
   if (!isStr(s) || !s || s.length > MAX_URL_LEN || CTRL_RE.test(s)) return false;
   try {
-    const u = new URL(s);
-    return u.protocol === 'https:';
+    return new URL(s).protocol === 'https:';
   } catch {
     return false;
   }
@@ -113,26 +120,31 @@ export function fmtJstDateTime(ms) {
   return `${p.y}/${pad(p.mo)}/${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`;
 }
 
-/** JST の「M/D HH:MM」表記（メール用） */
 function fmtJstShort(ms) {
   const p = jstParts(ms);
   const pad = (n) => String(n).padStart(2, '0');
   return `${p.mo}/${p.d} ${pad(p.h)}:${pad(p.mi)}`;
 }
 
-/** 直書き本文の安全整形：制御文字除去、行頭のチェックリスト記法無害化、上限切り詰め */
-export function sanitizeBodyText(raw) {
+/** 直書き本文の安全整形：制御文字除去、チェックリスト・境界マーカーの無害化、上限切り詰め */
+export function sanitizeBodyText(raw, limit = MAX_BODY_LEN) {
   if (!isStr(raw) || !raw.trim()) return '';
   const cleaned = raw
     .replace(/\r\n?/g, '\n')
     .replace(CTRL_RE, '')
     .split('\n')
-    .map((line) => line.replace(/^(\s*)[-*]\s*\[([ xX])\]\s+/, '$1・[$2] ').trimEnd())
+    .map((line) => line
+      .replace(/^(\s*)[-*]\s*\[([ xX])\]\s+/, '$1・[$2] ')
+      .replace(/=== WebClass自動取得/g, '＝ WebClass自動取得')
+      .replace(/【WebClass更新 /g, '[WebClass更新 ')
+      .trimEnd())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  if (cleaned.length <= MAX_BODY_LEN) return cleaned;
-  return `${cleaned.slice(0, MAX_BODY_LEN)}…（続きはWebClassリンク参照）`;
+  if (cleaned.length <= limit) return cleaned;
+  const suffix = '…（続きはWebClassリンク参照）';
+  const cut = Math.max(0, limit - suffix.length);
+  return `${cleaned.slice(0, cut)}${suffix}`;
 }
 
 function clipTitle(title) {
@@ -142,7 +154,7 @@ function clipTitle(title) {
 
 function categoryFor(item) {
   if (item.kind in KIND_CATEGORY) return KIND_CATEGORY[item.kind];
-  return item.dueAt ? '課題' : '資料';
+  return item.dueAt || item.dueParseError ? '課題' : '資料';
 }
 
 function noDueIso(publishedDate, nowSec) {
@@ -152,34 +164,52 @@ function noDueIso(publishedDate, nowSec) {
   return new Date(`${day}T23:59:00+09:00`).toISOString();
 }
 
-/** 備考欄の自動生成ブロックを組み立てる */
-export function formatWebclassAutoBlock(item, syncAtText) {
-  const lines = [WC_AUTO_START];
-  if (item.title.length > MAX_TITLE_LEN) lines.push(`【完全題名】${item.title.replace(/[\r\n]+/g, ' ').trim()}`);
-  lines.push(`【科目】${item.courseName}`);
-  lines.push(`【種類】${item.kind}`);
-  lines.push(`【提出状況】${STATUS_LABEL[item.submissionStatus] || '不明'}`);
-  if (!item.dueAt) lines.push('【締切】設定なし（資料・参照項目として登録）');
-  const body = sanitizeBodyText(item.bodyText);
-  if (body) lines.push('【本文】', body);
-  const atts = Array.isArray(item.attachments) ? item.attachments.slice(0, MAX_ATTACHMENTS) : [];
-  if (atts.length) {
-    lines.push('【添付URL】');
-    for (const a of atts) lines.push(`・${a.name || '添付ファイル'}: ${a.url}`);
-    if (item.attachments.length > MAX_ATTACHMENTS) {
-      lines.push(`・ほか ${item.attachments.length - MAX_ATTACHMENTS} 件（WebClassを参照）`);
-    }
+/** 備考欄の自動生成ブロックを組み立てる（リンクと終了マーカーは必ず保持し、MAX_AUTO_BLOCK_LEN 以内に収める） */
+export function formatWebclassAutoBlock(item, syncAtText, maxLen = MAX_AUTO_BLOCK_LEN) {
+  const head = [WC_AUTO_START];
+  if (item.title.length > MAX_TITLE_LEN) head.push(`【完全題名】${item.title.replace(/[\r\n]+/g, ' ').trim().slice(0, 240)}`);
+  head.push(`【科目】${item.courseName}`);
+  head.push(`【種類】${item.kind}`);
+  head.push(`【提出状況】${STATUS_LABEL[item.submissionStatus] || '不明'}`);
+  if (!item.dueAt && item.dueParseError) {
+    const raw = isStr(item.dueRaw) ? item.dueRaw.replace(/[\r\n]+/g, ' ').trim().slice(0, 80) : '';
+    head.push(`【締切】解析不可（原文: ${raw || '不明'}）`);
+  } else if (!item.dueAt) {
+    head.push('【締切】設定なし（資料・参照項目として登録）');
   }
-  lines.push('【WebClassリンク】', item.itemUrl);
-  lines.push(`【最終同期】${syncAtText}`);
-  lines.push(WC_AUTO_END);
-  return lines.join('\n');
+
+  const tail = ['【WebClassリンク】', item.itemUrl, `【最終同期】${syncAtText}`, WC_AUTO_END];
+  const headText = head.join('\n');
+  const tailText = tail.join('\n');
+  const budget = Math.max(0, maxLen - headText.length - tailText.length - 4);
+
+  const atts = Array.isArray(item.attachments) ? item.attachments.slice(0, MAX_ATTACHMENTS) : [];
+  const attLines = [];
+  let attChars = 0;
+  const attBudget = Math.floor(budget * 0.55);
+  let omittedAtts = Math.max(0, (Array.isArray(item.attachments) ? item.attachments.length : 0) - atts.length);
+  for (const a of atts) {
+    const line = `・${String(a.name || '添付ファイル').slice(0, 80)}: ${a.url}`;
+    if (attLines.length > 0 && attChars + line.length + 1 > attBudget) {
+      omittedAtts += 1;
+      continue;
+    }
+    attLines.push(line);
+    attChars += line.length + 1;
+  }
+  if (omittedAtts > 0 && attLines.length > 0) attLines.push(`・ほか ${omittedAtts} 件（WebClassを参照）`);
+
+  const attSection = attLines.length ? ['【添付URL】', ...attLines].join('\n') : '';
+  const bodyBudget = Math.min(MAX_BODY_LEN, Math.max(0, budget - attSection.length - (attSection ? 12 : 8)));
+  const body = bodyBudget >= 30 ? sanitizeBodyText(item.bodyText, bodyBudget) : '';
+  const bodySection = body ? ['【本文】', body].join('\n') : '';
+
+  return [headText, bodySection, attSection, tailText].filter(Boolean).join('\n');
 }
 
 /**
  * 変更済み項目の備考末尾に更新履歴を追記する。
- * ユーザーの手書き領域（WC_AUTO_START より前）は絶対に削らない。
- * 合計が MAX_MEMO_LEN を超える場合は、古い【WebClass更新 ...】ブロックから間引く。
+ * ユーザーの手書き領域・自動ブロックのリンクと終了マーカーは維持し、上限超過時は古い【WebClass更新 ...】から間引く。
  */
 export function appendWebclassUpdate(currentMemo, syncAtText, diffLines) {
   const base = isStr(currentMemo) ? currentMemo.trimEnd() : '';
@@ -187,7 +217,6 @@ export function appendWebclassUpdate(currentMemo, syncAtText, diffLines) {
   let combined = base ? `${base}\n\n${entry}` : entry;
   if (combined.length <= MAX_MEMO_LEN) return combined;
 
-  // 手書き領域と自動ブロックを保ちつつ、末尾に積まれた古い【WebClass更新 ...】から間引く
   const endIdx = base.indexOf(WC_AUTO_END);
   const splitAt = endIdx >= 0 ? endIdx + WC_AUTO_END.length : 0;
   const head = splitAt > 0 ? base.slice(0, splitAt).trimEnd() : base;
@@ -199,9 +228,11 @@ export function appendWebclassUpdate(currentMemo, syncAtText, diffLines) {
   }
   combined = head ? `${head}\n\n${blocks.join('\n\n')}` : blocks.join('\n\n');
   if (combined.length <= MAX_MEMO_LEN) return combined;
-  const room = Math.max(0, MAX_MEMO_LEN - head.length - 4);
-  if (room < 20) return head.slice(0, MAX_MEMO_LEN);
-  return `${head}\n\n${entry.slice(0, room - 1)}…`;
+
+  // head 自体が長い場合は更新行を短縮して末尾へ残し、head（手書き＋自動ブロック末尾）は壊さない
+  const room = MAX_MEMO_LEN - head.length - 4;
+  if (room >= 24) return `${head}\n\n${entry.slice(0, room - 1)}…`;
+  return head;
 }
 
 /**
@@ -234,14 +265,20 @@ export function summarizeWebclassMemoForMail(memo) {
   return out.join(' ／ ');
 }
 
-async function itemHash(it) {
-  return sha256Hex(JSON.stringify([it.title ?? '', it.due ?? '', it.cat ?? '', !!it.done, it.memo ?? '']));
+function itemHash(it) {
+  return fnv64Hex(JSON.stringify([
+    it.title ?? '', it.due ?? '', it.start ?? '', it.place ?? '',
+    it.cat ?? '', it.rep ?? 'none', it.repCount ?? 0, it.classId ?? '',
+    !!it.allDay, !!it.done, it.memo ?? '',
+  ]));
 }
 
-async function autoContentHash(item) {
-  return sha256Hex(JSON.stringify([
+function autoContentHash(item) {
+  return fnv64Hex(JSON.stringify([
     item.title,
     item.dueAt ?? '',
+    !!item.dueParseError,
+    item.dueRaw ?? '',
     item.kind,
     item.submissionStatus,
     sanitizeBodyText(item.bodyText),
@@ -262,6 +299,9 @@ export function validateSyncPayload(body) {
     if (body[k] !== undefined && (!isStr(body[k]) || !SAFE_ID_RE.test(body[k]) || body[k].length > 60)) {
       problems.push(`${k} の形式が正しくありません`);
     }
+  }
+  if (body.skipMissingCheck !== undefined && typeof body.skipMissingCheck !== 'boolean') {
+    problems.push('skipMissingCheck は真偽値にしてください');
   }
   if (!Array.isArray(body.courses)) problems.push('courses は配列にしてください');
   else if (body.courses.length > MAX_COURSES_PER_SYNC) problems.push(`courses は ${MAX_COURSES_PER_SYNC} 件までにしてください`);
@@ -305,6 +345,12 @@ export function validateSyncPayload(body) {
       if (!ALLOWED_KINDS.includes(it.kind)) problems.push(`${at}.kind は ${ALLOWED_KINDS.join('・')} のどれかにしてください`);
       if (it.dueAt !== null && it.dueAt !== undefined && !validIsoDate(it.dueAt)) {
         problems.push(`${at}.dueAt は実在する ISO 日時か null にしてください`);
+      }
+      if (it.dueParseError !== undefined && typeof it.dueParseError !== 'boolean') {
+        problems.push(`${at}.dueParseError は真偽値にしてください`);
+      }
+      if (it.dueRaw !== undefined && (!isStr(it.dueRaw) || it.dueRaw.length > 120 || CTRL_RE.test(it.dueRaw))) {
+        problems.push(`${at}.dueRaw の形式が正しくありません`);
       }
       if (it.publishedDate !== null && it.publishedDate !== undefined && (!isStr(it.publishedDate) || !DATE_RE.test(it.publishedDate))) {
         problems.push(`${at}.publishedDate は YYYY-MM-DD か null にしてください`);
@@ -382,17 +428,6 @@ export async function recordFailure(env, nowSec, { scope = 'global', reason, cou
   return { count: 1 };
 }
 
-/** 指定スコープの未解消失敗を解消する */
-async function resolveFailures(env, nowSec, scope, { keepReason = null } = {}) {
-  if (keepReason) {
-    await env.DB.prepare('UPDATE webclass_sync_fail SET resolved_at = ? WHERE scope = ? AND resolved_at IS NULL AND reason != ?')
-      .bind(nowSec, scope, keepReason).run();
-  } else {
-    await env.DB.prepare('UPDATE webclass_sync_fail SET resolved_at = ? WHERE scope = ? AND resolved_at IS NULL')
-      .bind(nowSec, scope).run();
-  }
-}
-
 /** 締切メールに載せる未解消エラー（count >= FAIL_MAIL_THRESHOLD のみ） */
 export async function unresolvedMailFailures(env, threshold = FAIL_MAIL_THRESHOLD) {
   try {
@@ -411,11 +446,13 @@ export async function unresolvedMailFailures(env, threshold = FAIL_MAIL_THRESHOL
   }
 }
 
-/** 90日より古い解消済みの失敗記録を削除する（maintenance.js から毎日呼ぶ） */
+/** 90日より古い解消済み失敗記録と、365日より古い削除済み項目状態を掃除する（maintenance.js から毎日呼ぶ） */
 export async function pruneWebclassFailures(env, nowSec) {
   try {
     const r = await env.DB.prepare('DELETE FROM webclass_sync_fail WHERE resolved_at IS NOT NULL AND resolved_at < ?')
       .bind(nowSec - 90 * DAY_S).run();
+    await env.DB.prepare('DELETE FROM webclass_item_state WHERE user_deleted = 1 AND updated_at < ?')
+      .bind(nowSec - 365 * DAY_S).run();
     return r.meta.changes;
   } catch (e) {
     if (/no such table/i.test(String(e && e.message))) return 0;
@@ -459,8 +496,221 @@ function buildDiffLines(state, incoming, wasMissing) {
   return diffs;
 }
 
+/** 1. 既存の同期済み項目がユーザーによって削除・復元されていないか確認する */
+function syncDeletedFlags(stateByKey, itemByWcKey, itemById, nowSec, nextStates) {
+  for (const st of stateByKey.values()) {
+    const present = itemByWcKey.has(st.wc_key) || itemById.has(st.item_id);
+    if (!present && st.user_deleted === 0) {
+      st.user_deleted = 1;
+      st.updated_at = nowSec;
+      nextStates.push(st);
+    } else if (present && st.user_deleted === 1) {
+      st.user_deleted = 0;
+      st.updated_at = nowSec;
+      nextStates.push(st);
+    }
+  }
+}
+
+/** 2a. 現行 CSV 取り込み項目（item.wc）との初回突合 */
+function linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, term, summary) {
+  const candidates = [];
+  if (inc.courseRaw) candidates.push(legacyWcKey(inc.courseRaw, inc.title));
+  candidates.push(legacyWcKey(inc.courseName, inc.title));
+  let existing = null;
+  for (const k of candidates) {
+    if (legacyByKey.has(k)) {
+      existing = legacyByKey.get(k);
+      legacyByKey.delete(k);
+      break;
+    }
+  }
+  if (!existing) return null;
+
+  // 既存 CSV 項目には手直しが入っている可能性があるため、上書きせず備考追記＋永続保護にする
+  existing.wcKey = inc.wcKey;
+  const baseMemo = isStr(existing.memo) ? existing.memo.trimEnd() : '';
+  const room = MAX_MEMO_LEN - baseMemo.length - (baseMemo ? 2 : 0);
+  if (room >= 120) {
+    const autoBlock = formatWebclassAutoBlock(inc, syncAtText, Math.min(MAX_AUTO_BLOCK_LEN, room));
+    existing.memo = baseMemo ? `${baseMemo}\n\n${autoBlock}` : autoBlock;
+  } else {
+    const shortBlock = [WC_AUTO_START, `【WebClassリンク】\n${inc.itemUrl}`, WC_AUTO_END].join('\n');
+    existing.memo = baseMemo ? `${baseMemo}\n\n${shortBlock}` : shortBlock;
+  }
+  if (inc.submissionStatus === 'submitted' && !existing.done) {
+    existing.done = true;
+    existing.doneAt = nowIso;
+    pushAutoCompletion(data, existing, nowIso);
+    summary.autoCompleted += 1;
+  }
+  existing.seq = (existing.seq || 0) + 1;
+  summary.linkedLegacy += 1;
+  itemByWcKey.set(inc.wcKey, existing);
+  const linkedState = {
+    wc_key: inc.wcKey, item_id: existing.id, term, course_id: inc.courseId,
+    last_title: inc.title, last_due: inc.dueAt ?? null, last_status: inc.submissionStatus,
+    last_auto_hash: autoHash, last_item_hash: itemHash(existing), user_modified: 1,
+    auto_done: existing.done && inc.submissionStatus === 'submitted' ? 1 : 0,
+    reopened_by_user: 0, missing_notified: 0, user_deleted: 0, last_seen_at: nowSec, updated_at: nowSec,
+  };
+  stateByKey.set(inc.wcKey, linkedState);
+  return linkedState;
+}
+
+/** 2b. 新規 WebClass 項目の作成（締切なしは仮日付＋初回から完了扱い、日時解析失敗は未完了のまま登録） */
+function createNewWebclassItem(data, items, categories, itemByWcKey, itemById, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload, summary) {
+  const cat = categoryFor(inc);
+  if (!categories.includes(cat)) categories.push(cat);
+  const hasDue = !!inc.dueAt;
+  const noDue = !hasDue && !inc.dueParseError;
+  const done = noDue || inc.submissionStatus === 'submitted';
+  const due = hasDue ? new Date(inc.dueAt).toISOString() : noDueIso(inc.publishedDate, nowSec);
+  const newItem = {
+    id: newItemId(),
+    title: clipTitle(inc.title),
+    due,
+    ...(hasDue ? {} : { allDay: true }),
+    cat,
+    rep: 'none',
+    repCount: 0,
+    memo: formatWebclassAutoBlock(inc, syncAtText),
+    done,
+    ...(done ? { doneAt: nowIso } : {}),
+    created: nowIso,
+    src: payload.source || 'webclass-ext',
+    wcKey: inc.wcKey,
+  };
+  items.push(newItem);
+  if (hasDue && done) {
+    pushAutoCompletion(data, newItem, nowIso);
+    summary.autoCompleted += 1;
+  }
+  itemByWcKey.set(inc.wcKey, newItem);
+  itemById.set(newItem.id, newItem);
+  summary.added += 1;
+  const createdState = {
+    wc_key: inc.wcKey, item_id: newItem.id, term: payload.term, course_id: inc.courseId,
+    last_title: inc.title, last_due: inc.dueAt ?? null, last_status: inc.submissionStatus,
+    last_auto_hash: autoHash, last_item_hash: itemHash(newItem), user_modified: 0,
+    auto_done: done ? 1 : 0, reopened_by_user: 0, missing_notified: 0, user_deleted: 0,
+    last_seen_at: nowSec, updated_at: nowSec,
+  };
+  stateByKey.set(inc.wcKey, createdState);
+  return createdState;
+}
+
+/** 2c. 既存項目の更新判定（放置なら上書き、期日帳側に変更があれば永続保護し差分のみ追記） */
+function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, term, summary) {
+  let stateChanged = false;
+  if (!st) {
+    // 世代バックアップからの復元等で docs に wcKey だけ残り状態テーブルに行が無い場合は、安全側（編集済み扱い）で状態を再構築する
+    st = {
+      wc_key: inc.wcKey, item_id: existing.id, term, course_id: inc.courseId,
+      last_title: existing.title, last_due: existing.due, last_status: existing.done ? 'submitted' : 'unsubmitted',
+      last_auto_hash: '', last_item_hash: '', user_modified: 1,
+      auto_done: 0, reopened_by_user: 0, missing_notified: 0, user_deleted: 0, last_seen_at: nowSec, updated_at: nowSec,
+    };
+    stateByKey.set(inc.wcKey, st);
+    stateChanged = true;
+  }
+
+  const curHash = itemHash(existing);
+  let userModified = st.user_modified === 1 || curHash !== st.last_item_hash;
+  let reopened = st.reopened_by_user === 1;
+  if (st.auto_done === 1 && st.last_status === 'submitted' && existing.done === false) {
+    reopened = true;
+    userModified = true;
+  }
+  if ((userModified ? 1 : 0) !== st.user_modified || (reopened ? 1 : 0) !== st.reopened_by_user) stateChanged = true;
+
+  const wasMissing = st.missing_notified === 1;
+  const contentChanged = autoHash !== st.last_auto_hash || wasMissing;
+
+  if (!contentChanged) {
+    summary.unchanged += 1;
+    if (!stateChanged) return { docsChanged: false, nextState: null };
+    st.user_modified = userModified ? 1 : 0;
+    st.reopened_by_user = reopened ? 1 : 0;
+    st.updated_at = nowSec;
+    return { docsChanged: false, nextState: st };
+  }
+
+  // 提出済みによる自動完了（ただし手動で未完了へ戻した場合は再完了しない。手動完了は絶対に未完了へ戻さない）
+  let didAutoComplete = false;
+  if (inc.submissionStatus === 'submitted' && !existing.done && !reopened) {
+    existing.done = true;
+    existing.doneAt = nowIso;
+    pushAutoCompletion(data, existing, nowIso);
+    didAutoComplete = true;
+    summary.autoCompleted += 1;
+  }
+
+  const dueConflictsStart = !!(existing.start && inc.dueAt && Date.parse(existing.start) > Date.parse(inc.dueAt));
+  if (!userModified && !dueConflictsStart) {
+    existing.title = clipTitle(inc.title);
+    if (inc.dueAt) {
+      existing.due = new Date(inc.dueAt).toISOString();
+      delete existing.allDay;
+    }
+    existing.memo = formatWebclassAutoBlock(inc, syncAtText);
+    existing.seq = (existing.seq || 0) + 1;
+    summary.updated += 1;
+  } else {
+    if (dueConflictsStart) userModified = true;
+    const diffs = buildDiffLines(st, inc, wasMissing);
+    existing.memo = appendWebclassUpdate(existing.memo, syncAtText, diffs);
+    existing.seq = (existing.seq || 0) + 1;
+    summary.appended += 1;
+  }
+
+  st.term = term;
+  st.course_id = inc.courseId;
+  st.last_title = inc.title;
+  st.last_due = inc.dueAt ?? null;
+  st.last_status = inc.submissionStatus;
+  st.last_auto_hash = autoHash;
+  st.last_item_hash = itemHash(existing);
+  st.user_modified = userModified ? 1 : 0;
+  st.auto_done = didAutoComplete || st.auto_done === 1 ? 1 : 0;
+  st.reopened_by_user = reopened ? 1 : 0;
+  st.missing_notified = 0;
+  st.last_seen_at = nowSec;
+  st.updated_at = nowSec;
+  return { docsChanged: true, nextState: st };
+}
+
+/** 3. 正常取得できた今期コースから消えた項目を注記する（削除はしない・失敗コースや過去期は触らない） */
+function markMissingCourseItems(stateByKey, itemByWcKey, itemById, incomingKeySet, payload, syncAtText, nowSec, summary, nextStates) {
+  if (payload.skipMissingCheck) return false;
+  let changed = false;
+  const succeededCourses = new Set(payload.courses.filter((c) => c.status === 'ok').map((c) => c.courseId));
+  for (const st of stateByKey.values()) {
+    if (st.term !== payload.term) continue;
+    if (!succeededCourses.has(st.course_id)) continue;
+    if (st.user_deleted === 1 || st.missing_notified === 1) continue;
+    if (incomingKeySet.has(st.wc_key)) continue;
+    const existing = itemByWcKey.get(st.wc_key) || itemById.get(st.item_id);
+    if (!existing) continue;
+    const curHash = itemHash(existing);
+    const userModified = st.user_modified === 1 || curHash !== st.last_item_hash;
+    existing.memo = appendWebclassUpdate(existing.memo, syncAtText, [
+      'WebClass上から確認できなくなりました（非公開または削除の可能性）',
+    ]);
+    existing.seq = (existing.seq || 0) + 1;
+    changed = true;
+    summary.missingMarked += 1;
+    st.user_modified = userModified ? 1 : 0;
+    st.missing_notified = 1;
+    st.last_item_hash = itemHash(existing);
+    st.updated_at = nowSec;
+    nextStates.push(st);
+  }
+  return changed;
+}
+
 /** 既存の docs JSON へ WebClass バッチをマージする純粋計画ロジック */
-async function planMerge(data, existingStates, payload, nowSec) {
+function planMerge(data, existingStates, payload, nowSec) {
   const nowIso = new Date(nowSec * 1000).toISOString();
   const syncAtText = fmtJstDateTime(nowSec * 1000);
   const items = Array.isArray(data.items) ? data.items : [];
@@ -484,224 +734,100 @@ async function planMerge(data, existingStates, payload, nowSec) {
   };
   let docsChanged = false;
 
-  // 1. 既存の同期済み項目がユーザーによって削除・復元されていないか確認
-  for (const st of stateByKey.values()) {
-    const present = itemByWcKey.has(st.wc_key) || itemById.has(st.item_id);
-    if (!present && st.user_deleted === 0) {
-      st.user_deleted = 1;
-      st.updated_at = nowSec;
-      nextStates.push(st);
-    } else if (present && st.user_deleted === 1) {
-      st.user_deleted = 0;
-      st.updated_at = nowSec;
-      nextStates.push(st);
-    }
-  }
+  syncDeletedFlags(stateByKey, itemByWcKey, itemById, nowSec, nextStates);
 
   const incomingKeySet = new Set();
-
-  // 2. 今回の取得項目を1件ずつマージ
   for (const inc of payload.items) {
     incomingKeySet.add(inc.wcKey);
-    const autoHash = await autoContentHash(inc);
-    let st = stateByKey.get(inc.wcKey);
-
+    const autoHash = autoContentHash(inc);
+    const st = stateByKey.get(inc.wcKey);
     if (st && st.user_deleted === 1) {
       summary.skippedDeleted += 1;
       continue;
     }
 
-    let existing = itemByWcKey.get(inc.wcKey) || (st ? itemById.get(st.item_id) : null);
-
-    // 現行 CSV 取り込み項目（item.wc）との初回突合
+    const existing = itemByWcKey.get(inc.wcKey) || (st ? itemById.get(st.item_id) : null);
     if (!existing && !st) {
-      const candidates = [];
-      if (inc.courseRaw) candidates.push(legacyWcKey(inc.courseRaw, inc.title));
-      candidates.push(legacyWcKey(inc.courseName, inc.title));
-      for (const k of candidates) {
-        if (legacyByKey.has(k)) {
-          existing = legacyByKey.get(k);
-          legacyByKey.delete(k);
-          break;
-        }
-      }
-      if (existing) {
-        // 既存 CSV 項目には手直しが入っている可能性があるため、上書きせず追記＋永続保護にする
-        existing.wcKey = inc.wcKey;
-        const autoBlock = formatWebclassAutoBlock(inc, syncAtText);
-        existing.memo = existing.memo ? `${existing.memo.trimEnd()}\n\n${autoBlock}` : autoBlock;
-        if (existing.memo.length > MAX_MEMO_LEN) existing.memo = existing.memo.slice(0, MAX_MEMO_LEN);
-        if (inc.submissionStatus === 'submitted' && !existing.done) {
-          existing.done = true;
-          existing.doneAt = nowIso;
-          pushAutoCompletion(data, existing, nowIso);
-          summary.autoCompleted += 1;
-        }
-        existing.seq = (existing.seq || 0) + 1;
+      const linked = linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload.term, summary);
+      if (linked) {
         docsChanged = true;
-        summary.linkedLegacy += 1;
-        itemByWcKey.set(inc.wcKey, existing);
-        const h = await itemHash(existing);
-        const linkedState = {
-          wc_key: inc.wcKey, item_id: existing.id, term: payload.term, course_id: inc.courseId,
-          last_title: inc.title, last_due: inc.dueAt ?? null, last_status: inc.submissionStatus,
-          last_auto_hash: autoHash, last_item_hash: h, user_modified: 1,
-          auto_done: existing.done && inc.submissionStatus === 'submitted' ? 1 : 0,
-          reopened_by_user: 0, missing_notified: 0, user_deleted: 0, last_seen_at: nowSec, updated_at: nowSec,
-        };
-        stateByKey.set(inc.wcKey, linkedState);
-        nextStates.push(linkedState);
+        nextStates.push(linked);
         continue;
       }
     }
 
-    // 新規追加
     if (!existing) {
-      const cat = categoryFor(inc);
-      if (!categories.includes(cat)) categories.push(cat);
-      const hasDue = !!inc.dueAt;
-      const done = !hasDue || inc.submissionStatus === 'submitted';
-      const due = hasDue ? new Date(inc.dueAt).toISOString() : noDueIso(inc.publishedDate, nowSec);
-      const newItem = {
-        id: newItemId(),
-        title: clipTitle(inc.title),
-        due,
-        ...(hasDue ? {} : { allDay: true }),
-        cat,
-        rep: 'none',
-        repCount: 0,
-        memo: formatWebclassAutoBlock(inc, syncAtText),
-        done,
-        ...(done ? { doneAt: nowIso } : {}),
-        created: nowIso,
-        src: payload.source || 'webclass-ext',
-        wcKey: inc.wcKey,
-      };
-      items.push(newItem);
-      if (hasDue && done) {
-        pushAutoCompletion(data, newItem, nowIso);
-        summary.autoCompleted += 1;
-      }
-      itemByWcKey.set(inc.wcKey, newItem);
-      itemById.set(newItem.id, newItem);
+      const created = createNewWebclassItem(data, items, categories, itemByWcKey, itemById, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload, summary);
       docsChanged = true;
-      summary.added += 1;
-      const h = await itemHash(newItem);
-      const createdState = {
-        wc_key: inc.wcKey, item_id: newItem.id, term: payload.term, course_id: inc.courseId,
-        last_title: inc.title, last_due: inc.dueAt ?? null, last_status: inc.submissionStatus,
-        last_auto_hash: autoHash, last_item_hash: h, user_modified: 0,
-        auto_done: done ? 1 : 0, reopened_by_user: 0, missing_notified: 0, user_deleted: 0,
-        last_seen_at: nowSec, updated_at: nowSec,
-      };
-      stateByKey.set(inc.wcKey, createdState);
-      nextStates.push(createdState);
+      nextStates.push(created);
       continue;
     }
 
-    // 既存項目の更新判定
-    if (!st) {
-      st = {
-        wc_key: inc.wcKey, item_id: existing.id, term: payload.term, course_id: inc.courseId,
-        last_title: existing.title, last_due: existing.due, last_status: existing.done ? 'submitted' : 'unsubmitted',
-        last_auto_hash: '', last_item_hash: '', user_modified: 1,
-        auto_done: 0, reopened_by_user: 0, missing_notified: 0, user_deleted: 0, last_seen_at: nowSec, updated_at: nowSec,
-      };
-      stateByKey.set(inc.wcKey, st);
-    }
-
-    const curHash = await itemHash(existing);
-    let userModified = st.user_modified === 1 || curHash !== st.last_item_hash;
-    let reopened = st.reopened_by_user === 1;
-    if (st.auto_done === 1 && st.last_status === 'submitted' && existing.done === false) {
-      reopened = true;
-      userModified = true;
-    }
-
-    const wasMissing = st.missing_notified === 1;
-    const contentChanged = autoHash !== st.last_auto_hash || wasMissing;
-
-    if (!contentChanged) {
-      summary.unchanged += 1;
-      st.last_seen_at = nowSec;
-      st.user_modified = userModified ? 1 : 0;
-      st.reopened_by_user = reopened ? 1 : 0;
-      st.updated_at = nowSec;
-      nextStates.push(st);
-      continue;
-    }
-
-    // 提出済みによる自動完了（ただし手動で未完了へ戻した場合は再完了しない。手動完了は絶対に未完了へ戻さない）
-    let didAutoComplete = false;
-    if (inc.submissionStatus === 'submitted' && !existing.done && !reopened) {
-      existing.done = true;
-      existing.doneAt = nowIso;
-      pushAutoCompletion(data, existing, nowIso);
-      didAutoComplete = true;
-      summary.autoCompleted += 1;
-    }
-
-    if (!userModified) {
-      existing.title = clipTitle(inc.title);
-      if (inc.dueAt) {
-        existing.due = new Date(inc.dueAt).toISOString();
-        delete existing.allDay;
-      }
-      existing.memo = formatWebclassAutoBlock(inc, syncAtText);
-      existing.seq = (existing.seq || 0) + 1;
-      summary.updated += 1;
-    } else {
-      const diffs = buildDiffLines(st, inc, wasMissing);
-      existing.memo = appendWebclassUpdate(existing.memo, syncAtText, diffs);
-      existing.seq = (existing.seq || 0) + 1;
-      summary.appended += 1;
-    }
-
-    docsChanged = true;
-    const nextHash = await itemHash(existing);
-    st.term = payload.term;
-    st.course_id = inc.courseId;
-    st.last_title = inc.title;
-    st.last_due = inc.dueAt ?? null;
-    st.last_status = inc.submissionStatus;
-    st.last_auto_hash = autoHash;
-    st.last_item_hash = nextHash;
-    st.user_modified = userModified ? 1 : 0;
-    st.auto_done = didAutoComplete || st.auto_done === 1 ? 1 : 0;
-    st.reopened_by_user = reopened ? 1 : 0;
-    st.missing_notified = 0;
-    st.last_seen_at = nowSec;
-    st.updated_at = nowSec;
-    nextStates.push(st);
+    const res = updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload.term, summary);
+    if (res.docsChanged) docsChanged = true;
+    if (res.nextState) nextStates.push(res.nextState);
   }
 
-  // 3. 正常取得できた今期コースから消えた項目（削除せず1回だけ備考追記。過去期・失敗コースは触らない）
-  const succeededCourses = new Set(payload.courses.filter((c) => c.status === 'ok').map((c) => c.courseId));
-  for (const st of stateByKey.values()) {
-    if (st.term !== payload.term) continue;
-    if (!succeededCourses.has(st.course_id)) continue;
-    if (st.user_deleted === 1 || st.missing_notified === 1) continue;
-    if (incomingKeySet.has(st.wc_key)) continue;
-    const existing = itemByWcKey.get(st.wc_key) || itemById.get(st.item_id);
-    if (!existing) continue;
-    const curHash = await itemHash(existing);
-    const userModified = st.user_modified === 1 || curHash !== st.last_item_hash;
-    existing.memo = appendWebclassUpdate(existing.memo, syncAtText, [
-      'WebClass上から確認できなくなりました（非公開または削除の可能性）',
-    ]);
-    existing.seq = (existing.seq || 0) + 1;
+  if (markMissingCourseItems(stateByKey, itemByWcKey, itemById, incomingKeySet, payload, syncAtText, nowSec, summary, nextStates)) {
     docsChanged = true;
-    summary.missingMarked += 1;
-    st.user_modified = userModified ? 1 : 0;
-    st.missing_notified = 1;
-    st.last_item_hash = await itemHash(existing);
-    st.updated_at = nowSec;
-    nextStates.push(st);
   }
 
   data.items = items;
   data.categories = categories;
   return { docsChanged, summary, nextStates };
+}
+
+/** 同期結果に基づいて、実際に存在する未解消失敗行だけを一括解消し、新しい失敗のみ記録する */
+async function syncFailureRecords(env, nowSec, body, nearLimit) {
+  const { results: unresolved } = await env.DB.prepare(
+    'SELECT scope, reason FROM webclass_sync_fail WHERE resolved_at IS NULL',
+  ).all();
+
+  const resolvePairs = [];
+  const activeCourseIds = new Set(body.courses.map((c) => c.courseId));
+  const courseReason = new Map();
+  let failedCourses = 0;
+
+  for (const c of body.courses) {
+    if (c.status === 'ok') {
+      courseReason.set(c.courseId, null);
+    } else {
+      failedCourses += 1;
+      courseReason.set(c.courseId, c.reason || (c.status === 'partial' ? 'partial_course' : 'fetch_error'));
+    }
+  }
+
+  for (const row of unresolved) {
+    if (row.scope === 'global') {
+      if (!nearLimit || row.reason !== 'payload_limit') resolvePairs.push([row.scope, row.reason]);
+      continue;
+    }
+    if (!activeCourseIds.has(row.scope)) {
+      if (!body.skipMissingCheck) resolvePairs.push([row.scope, row.reason]);
+      continue;
+    }
+    const curReason = courseReason.get(row.scope);
+    if (curReason === null || curReason !== row.reason) resolvePairs.push([row.scope, row.reason]);
+  }
+
+  if (resolvePairs.length) {
+    const stmts = resolvePairs.map(([scope, reason]) => env.DB.prepare(
+      'UPDATE webclass_sync_fail SET resolved_at = ? WHERE scope = ? AND reason = ? AND resolved_at IS NULL',
+    ).bind(nowSec, scope, reason));
+    for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+  }
+
+  if (nearLimit) await recordFailure(env, nowSec, { scope: 'global', reason: 'payload_limit' });
+  for (const c of body.courses) {
+    if (c.status !== 'ok') {
+      await recordFailure(env, nowSec, {
+        scope: c.courseId,
+        reason: courseReason.get(c.courseId),
+        courseLabel: c.courseName,
+      });
+    }
+  }
+  return failedCourses;
 }
 
 /** POST /api/webclass/sync */
@@ -710,60 +836,47 @@ export async function postWebclassSync(env, nowSec, url, body, deps) {
   const problems = validateSyncPayload(body);
   if (problems.length) return { status: 422, body: { ok: false, valid: false, problems: problems.slice(0, 30) } };
 
-  const { results: existingStates } = await env.DB.prepare('SELECT * FROM webclass_item_state').all();
+  const loadStates = async () => (await env.DB.prepare('SELECT * FROM webclass_item_state').all()).results;
 
   if (dry) {
     const raw = await deps.loadDoc();
     if (!raw) throw new HttpError(409, '締切データがまだありません。アプリで一度保存してください');
-    const copy = structuredClone(raw);
-    const planned = await planMerge(copy, existingStates, body, nowSec);
+    const existingStates = await loadStates();
+    const planned = planMerge(raw, existingStates, body, nowSec);
     return { status: 200, body: { ok: true, valid: true, dry: true, docsChanged: planned.docsChanged, summary: planned.summary } };
   }
 
   let finalPlan = null;
   let savedBytes = 0;
   await deps.mutateDoc(async (data) => {
-    finalPlan = await planMerge(data, existingStates, body, nowSec);
+    const existingStates = await loadStates();
+    finalPlan = planMerge(data, existingStates, body, nowSec);
     return finalPlan.docsChanged;
-  }, (bytes) => { savedBytes = bytes; });
+  }, (exactBytes) => { savedBytes = exactBytes; });
 
-  // 状態テーブルの更新（重複キーは最後の状態だけ書く）
-  const dedup = new Map();
-  for (const st of finalPlan.nextStates) dedup.set(st.wc_key, st);
-  const stmts = [...dedup.values()].map((st) => env.DB.prepare(
-    'INSERT OR REPLACE INTO webclass_item_state ('
-      + 'wc_key, item_id, term, course_id, last_title, last_due, last_status, last_auto_hash, last_item_hash, '
-      + 'user_modified, auto_done, reopened_by_user, missing_notified, user_deleted, last_seen_at, updated_at'
-      + ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).bind(
-    st.wc_key, st.item_id, st.term, st.course_id, st.last_title, st.last_due, st.last_status,
-    st.last_auto_hash, st.last_item_hash, st.user_modified, st.auto_done, st.reopened_by_user,
-    st.missing_notified, st.user_deleted, st.last_seen_at, st.updated_at,
-  ));
-  for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
-
-  // 容量警戒（75%超過で警告、下回れば解消）
-  const nearLimit = savedBytes >= WARN_DATA_BYTES;
-  if (nearLimit) await recordFailure(env, nowSec, { scope: 'global', reason: 'payload_limit' });
-  await resolveFailures(env, nowSec, 'global', { keepReason: nearLimit ? 'payload_limit' : null });
-
-  // 科目ごとの成否に応じて失敗記録を解消または加算
-  let failedCourses = 0;
-  for (const c of body.courses) {
-    if (c.status === 'ok') {
-      await resolveFailures(env, nowSec, c.courseId);
-    } else {
-      failedCourses += 1;
-      await recordFailure(env, nowSec, {
-        scope: c.courseId,
-        reason: c.reason || (c.status === 'partial' ? 'partial_course' : 'fetch_error'),
-        courseLabel: c.courseName,
-      });
-    }
+  if (finalPlan.nextStates.length) {
+    const dedup = new Map();
+    for (const st of finalPlan.nextStates) dedup.set(st.wc_key, st);
+    const stmts = [...dedup.values()].map((st) => env.DB.prepare(
+      'INSERT OR REPLACE INTO webclass_item_state ('
+        + 'wc_key, item_id, term, course_id, last_title, last_due, last_status, last_auto_hash, last_item_hash, '
+        + 'user_modified, auto_done, reopened_by_user, missing_notified, user_deleted, last_seen_at, updated_at'
+        + ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(
+      st.wc_key, st.item_id, st.term, st.course_id, st.last_title, st.last_due, st.last_status,
+      st.last_auto_hash, st.last_item_hash, st.user_modified, st.auto_done, st.reopened_by_user,
+      st.missing_notified, st.user_deleted, st.last_seen_at, st.updated_at,
+    ));
+    const sleep = env.SLEEP ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    await withRecordRetry(async () => {
+      for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+    }, sleep);
   }
 
-  // 全体メタデータ更新
-  const allOk = failedCourses === 0;
+  const nearLimit = savedBytes >= WARN_DATA_BYTES;
+  const failedCourses = await syncFailureRecords(env, nowSec, body, nearLimit);
+
+  const allOk = failedCourses === 0 && !body.skipMissingCheck;
   const prevMeta = await env.DB.prepare('SELECT last_ok_at FROM webclass_sync_meta WHERE id = 1').first();
   await env.DB.prepare(
     'INSERT OR REPLACE INTO webclass_sync_meta (id, term, last_try_at, last_ok_at, last_items_count, last_source, last_adapter) '

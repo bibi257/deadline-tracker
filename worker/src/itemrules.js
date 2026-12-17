@@ -3,6 +3,9 @@
 // 保存 API への組み込みは、持ち主のデータで合わない項目が 0 件と確かめてから行った（2026-11-13。82件中 0件）。
 const unset = (v) => v === undefined || v === null;
 const PLACE_MAX = 100; // 場所の上限（index.html の fPlace の maxlength と同じ）
+export const MAX_DATA_BYTES = 1_900_000; // D1 の1行上限 2MB に対する余裕値
+export const COMPLETION_LIMIT = 500;
+export const SECRET_TEXT = /https?:\/\/|\bghp_|\bgithub_pat_|\bsk-|discord\.com\/api\/webhooks|[A-Za-z0-9!#$%&'()*+,\-.\/:;<=>?@[\\\]^_`{|}~]{32,}/i;
 
 function readable(s) {
   if (typeof s !== 'string' || Number.isNaN(Date.parse(s))) return false;

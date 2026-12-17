@@ -1,6 +1,6 @@
 // MV3 Background Service Worker：スケジュール管理・モジュール実行・Offscreen 解析仲介・Content Script 動的登録。
 import {
-  CONTENT_SCRIPT_ID, DAILY_ALARM_NAME, DEFAULT_SETTINGS, MSG, RATE_LIMIT, STORAGE_KEYS,
+  CONTENT_SCRIPT_ID, DAILY_ALARM_NAME, DEFAULT_SETTINGS, MSG, MSG_PREFIX, RATE_LIMIT, STORAGE_KEYS,
 } from './constants.js';
 import { adapterRegistry } from './adapters/index.js';
 import { moduleRegistry } from './modules/index.js';
@@ -63,37 +63,25 @@ async function ensureOffscreen() {
   await creatingOffscreen;
 }
 
-async function callOffscreen(adapterId, method, html, args) {
+async function closeOffscreenQuietly() {
+  try {
+    if (typeof chrome.offscreen?.closeDocument === 'function') await chrome.offscreen.closeDocument();
+  } catch { /* 既に閉じていれば無視 */ }
+}
+
+async function parsePageViaOffscreen({ adapterId, html, method, loginArgs, parseArgs }) {
   await ensureOffscreen();
   const res = await chrome.runtime.sendMessage({
     target: 'offscreen',
-    type: MSG.parseHtml,
+    type: MSG.parsePage,
     adapterId,
-    method,
     html,
-    args,
+    method,
+    loginArgs,
+    parseArgs,
   });
   if (!res || !res.ok) throw new Error(res?.error || 'Offscreen 解析に失敗しました');
-  return res.data;
-}
-
-/** Background から Offscreen のアダプターを呼ぶための透過プロキシ */
-function createOffscreenAdapterRegistry() {
-  return {
-    get(id) {
-      const base = adapterRegistry.get(id);
-      if (!base) return null;
-      return {
-        id: base.id,
-        name: base.name,
-        sanitizeUrl: base.sanitizeUrl,
-        detectLoginRequired: ({ doc, ...rest }) => callOffscreen(id, 'detectLoginRequired', doc?.html || '', rest),
-        parseCourseList: (doc, args) => callOffscreen(id, 'parseCourseList', doc?.html || '', args),
-        parseCoursePage: (doc, args) => callOffscreen(id, 'parseCoursePage', doc?.html || '', args),
-        parseDetailPage: (doc, args) => callOffscreen(id, 'parseDetailPage', doc?.html || '', args),
-      };
-    },
-  };
+  return { loginRequired: !!res.loginRequired, data: res.data ?? null };
 }
 
 function jstNowParts(ms = Date.now()) {
@@ -109,7 +97,7 @@ async function updateBadge(result) {
   try {
     if (result?.ok) {
       await chrome.action.setBadgeText({ text: '' });
-    } else if (result && result.reason !== 'not_configured') {
+    } else if (result && !['not_configured', 'busy', 'permission_missing'].includes(result.reason)) {
       await chrome.action.setBadgeBackgroundColor({ color: '#b42318' });
       await chrome.action.setBadgeText({ text: '!' });
     }
@@ -123,20 +111,21 @@ async function executeSync(opts = {}) {
     const settings = await loadSettings();
     const wcPat = originPattern(settings.webclassOrigin);
     const trPat = originPattern(settings.trackerOrigin);
-    if (!wcPat || !trPat) return { ok: false, reason: 'not_configured', error: 'WebClass URL と期日帳 URL を設定してください' };
+    if (!wcPat || !trPat) return { ok: false, reason: 'not_configured', error: '設定画面から WebClass URL と期日帳 URL を入力してください' };
     const granted = await chrome.permissions.contains({ origins: [wcPat, trPat] });
-    if (!granted) return { ok: false, reason: 'permission_missing', error: '設定画面から接続先オリジンの権限を許可してください' };
+    if (!granted) return { ok: false, reason: 'permission_missing', error: '設定画面を開き「保存して接続先権限を許可」を押してください' };
 
     const result = await runDeadlineSync(settings, {
       fetchFn: fetch,
-      parseHtml: async (html, url) => ({ html, url }),
+      parsePage: parsePageViaOffscreen,
       storage: chrome.storage.local,
-      adapters: createOffscreenAdapterRegistry(),
+      adapters: adapterRegistry,
     }, opts);
     if (!opts.dry) await updateBadge(result);
     return result;
   } finally {
     running = false;
+    await closeOffscreenQuietly();
   }
 }
 
@@ -144,6 +133,8 @@ async function buildModuleContext(opts = {}) {
   const settings = await loadSettings();
   const data = await chrome.storage.local.get(STORAGE_KEYS.lastRun);
   const lastRun = data[STORAGE_KEYS.lastRun] || null;
+  const rawHour = Number(settings.dailyHourJst);
+  const dailyHour = Number.isInteger(rawHour) && rawHour >= 0 && rawHour <= 23 ? rawHour : 8;
   return {
     settings,
     lastRun,
@@ -153,8 +144,8 @@ async function buildModuleContext(opts = {}) {
       if (!settings.dailyEnabled) return { skipped: true, reason: 'daily_disabled' };
       const nowMs = Date.now();
       const jst = jstNowParts(nowMs);
-      if (jst.hour < (Number(settings.dailyHourJst) || 8)) return { skipped: true, reason: 'before_hour' };
-      if (lastRun?.ok && !lastRun.dry && jstNowParts(lastRun.at).day === jst.day) {
+      if (jst.hour < dailyHour) return { skipped: true, reason: 'before_hour' };
+      if (lastRun?.ok && jstNowParts(lastRun.at).day === jst.day) {
         return { skipped: true, reason: 'already_done_today' };
       }
       if (lastRun && (nowMs - lastRun.at) < RATE_LIMIT.dailyRetryCooldownMs) {
@@ -190,7 +181,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (!message || typeof message.type !== 'string' || !message.type.startsWith('dt-wc:')) return false;
+  if (!message || typeof message.type !== 'string' || !message.type.startsWith(MSG_PREFIX)) return false;
 
   if (message.type === MSG.pageOpened) {
     buildModuleContext({ url: sender?.url || message.url })
@@ -207,7 +198,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message.type === MSG.getState) {
-    Promise.all([loadSettings(), chrome.storage.local.get(STORAGE_KEYS.lastRun)])
+    Promise.all([loadSettings(), chrome.storage.local.get([STORAGE_KEYS.lastRun, STORAGE_KEYS.lastDryRun])])
       .then(([settings, d]) => sendResponse({
         ok: true,
         running,
@@ -217,6 +208,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         adapters: adapterRegistry.list(),
         modules: moduleRegistry.list(),
         lastRun: d[STORAGE_KEYS.lastRun] || null,
+        lastDryRun: d[STORAGE_KEYS.lastDryRun] || null,
       }))
       .catch((e) => sendResponse({ ok: false, error: e?.message || String(e) }));
     return true;
@@ -227,5 +219,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: e?.message || String(e) }));
     return true;
   }
-  return false;
+  if (message.type === MSG.parseHtml || message.type === MSG.parsePage) return false;
+
+  // 追加モジュール向けメッセージ（onMessage フック）へ中継
+  buildModuleContext({ message, sender })
+    .then((ctx) => moduleRegistry.dispatch('onMessage', ctx, ctx.settings.enabledModules))
+    .then((results) => sendResponse({ ok: true, results }))
+    .catch((e) => sendResponse({ ok: false, error: e?.message || String(e) }));
+  return true;
 });

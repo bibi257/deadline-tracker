@@ -17,6 +17,9 @@
 //                               ?hours=48 で、続きの位置を無視して直近 N 時間分。?raw=1 で API の応答の形（欄の名前だけ）も返す
 //   GET  /api/discord/pending   取り込みのジョブ向け。新しいメッセージの中間データと受付番号（DISCORD_IMPORT_TOKEN）。?sample=1 は架空データ
 //   POST /api/discord/import    取り込みのジョブ向け。受付番号と AI の出力を受け取り検査する（DISCORD_IMPORT_TOKEN）。?dry=1 は検査だけ
+//   POST /api/webclass/sync     WebClass 自動取り込みバッチを受け取り、差分マージ保存する（WEBCLASS_SYNC_TOKEN）。?dry=1 は検査と計算だけ
+//   POST /api/webclass/failure  WebClass 自動取り込みの失敗記録（WEBCLASS_SYNC_TOKEN）
+//   GET  /api/webclass/status   WebClass 自動取り込みの最新状態と未解消エラー一覧（WEBCLASS_SYNC_TOKEN）
 //   GET  /api/usage             AI 使用量の取得（USAGE_TOKEN）
 //   PUT  /api/usage             AI 使用量の保存（USAGE_TOKEN）
 //
@@ -28,7 +31,7 @@
 // 認証の失敗が続いたら、IP ごとに一時的に止める。
 import { buildFeed } from './feed.js';
 import { notifyStatus } from './notify.js';
-import { itemValueProblems, startAfterDue } from './itemrules.js';
+import { MAX_DATA_BYTES, itemValueProblems, startAfterDue } from './itemrules.js';
 import { buildIcs, SUBSCRIBE_HEADERS } from './ics.js';
 import { gmailConfig } from './mail.js';
 import { DIGEST_KINDS, previewDigest, previewMail, runScheduled, sendDigest, sendMail } from './jobs.js';
@@ -41,8 +44,6 @@ import { NOTES_WEEKLY_SCHEMA, getNotesWeekly, postNotesWeekly } from './notes-we
 import { WEBCLASS_SYNC_SCHEMA, getWebclassStatus, postWebclassFailure, postWebclassSync } from './webclass-sync.js';
 
 const MIN_KEY_LENGTH = 24;
-// D1 の1行の上限は 2,000,000 バイト。日本語は1文字3バイトなので、文字数ではなくバイト数で測る（余裕を残した値）
-const MAX_DATA_BYTES = 1_900_000;
 const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'place', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'wcKey', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt', 'fromRep', 'fromRepKey', 'classId']; // 項目の中で、あれば文字列でなければならない値
 const SNAPSHOT_INTERVAL = 30 * 60; // 世代バックアップを残す間隔（秒）。自動同期の連続保存で増えすぎないようにする
 const SNAPSHOT_LIST_LIMIT = 200;
@@ -368,18 +369,22 @@ async function putData(env, request, url) {
 }
 
 /**
- * 締切データに項目を足す（Discord の取り込み用。既存の項目は書き換えない）。
- * build(data) が足す項目を返す（重複を除くのは build の役目）。版が衝突したら読み直して、数回やり直す。
- * 足した項目の配列を返す。保存の前の内容は、putData と同じ間隔で世代バックアップに残す
+ * 締切データを安全にマージ更新する（Discord 取り込み・WebClass 自動取り込み共通）。
+ * mutate(data) が true を返したときだけ保存する（変更が0件なら rev を進めない）。
+ * 版が衝突したら読み直して最大4回やり直す。保存前の内容は putData と同じ間隔で世代バックアップに残す。
  */
-async function appendItems(env, build) {
+async function mutateDoc(env, mutate, onBytes) {
+  const warnThreshold = Math.floor(MAX_DATA_BYTES * 0.75);
+  const measureExact = (str) => (str.length * 3 < warnThreshold ? str.length * 3 : enc.encode(str).length);
   for (let attempt = 0; attempt < 4; attempt++) {
     const cur = await env.DB.prepare('SELECT json, rev FROM docs WHERE id = ?').bind(DOC_ID).first();
     if (!cur) throw new HttpError(409, '締切データがまだありません。アプリで一度保存してください');
     const data = JSON.parse(cur.json);
-    const add = build(data);
-    if (!add.length) return [];
-    data.items = [...(Array.isArray(data.items) ? data.items : []), ...add];
+    const changed = await mutate(data);
+    if (!changed) {
+      if (onBytes) onBytes(measureExact(cur.json));
+      return false;
+    }
     const t = now(env);
     data.updatedAt = new Date(t * 1000).toISOString();
     checkData(data);
@@ -391,45 +396,25 @@ async function appendItems(env, build) {
     const upd = env.DB.prepare('UPDATE docs SET json = ?, rev = rev + 1, updated_at = ?, saved_at = ? WHERE id = ? AND rev = ?')
       .bind(text, data.updatedAt, t, DOC_ID, cur.rev);
     const results = await env.DB.batch([...stmts, upd]);
-    if (results[results.length - 1].meta.changes === 1) return add;
-    // アプリからの保存とぶつかった。読み直して、重複を除き直してから足す
+    if (results[results.length - 1].meta.changes === 1) {
+      if (onBytes) onBytes(measureExact(text));
+      return true;
+    }
+    // アプリからの保存とぶつかった。読み直してやり直す
   }
   throw new HttpError(409, '締切データの保存が他の端末の更新と何度もぶつかりました。次の回にやり直します');
 }
 
-/**
- * 締切データを安全にマージ更新する（WebClass 自動取り込み用）。
- * mutate(data) が true を返したときだけ保存する（変更が0件なら rev を進めない）。
- * 版が衝突したら読み直して最大4回やり直す。保存前の内容は putData と同じ間隔で世代バックアップに残す。
- */
-async function mutateDoc(env, mutate, onBytes) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const cur = await env.DB.prepare('SELECT json, rev FROM docs WHERE id = ?').bind(DOC_ID).first();
-    if (!cur) throw new HttpError(409, '締切データがまだありません。アプリで一度保存してください');
-    const data = JSON.parse(cur.json);
-    const changed = await mutate(data);
-    if (!changed) {
-      if (onBytes) onBytes(utf8Bytes(cur.json, MAX_DATA_BYTES));
-      return false;
-    }
-    const t = now(env);
-    data.updatedAt = new Date(t * 1000).toISOString();
-    checkData(data);
-    const text = JSON.stringify(data);
-    const bytes = utf8Bytes(text, MAX_DATA_BYTES);
-    if (bytes > MAX_DATA_BYTES) throw new HttpError(413, '締切データが大きすぎます');
-    const last = await env.DB.prepare('SELECT MAX(at) AS at FROM snapshots').first('at');
-    const stmts = [];
-    if (last === null || t - last >= SNAPSHOT_INTERVAL) stmts.push(env.DB.prepare('INSERT INTO snapshots (at, rev, json) VALUES (?, ?, ?)').bind(t, cur.rev, cur.json));
-    const upd = env.DB.prepare('UPDATE docs SET json = ?, rev = rev + 1, updated_at = ?, saved_at = ? WHERE id = ? AND rev = ?')
-      .bind(text, data.updatedAt, t, DOC_ID, cur.rev);
-    const results = await env.DB.batch([...stmts, upd]);
-    if (results[results.length - 1].meta.changes === 1) {
-      if (onBytes) onBytes(bytes);
-      return true;
-    }
-  }
-  throw new HttpError(409, '締切データの保存が他の端末の更新と何度もぶつかりました。次の回にやり直します');
+/** 締切データに項目を足す（Discord の取り込み用。既存の項目は書き換えない） */
+async function appendItems(env, build) {
+  let added = [];
+  await mutateDoc(env, (data) => {
+    added = build(data);
+    if (!added.length) return false;
+    data.items = [...(Array.isArray(data.items) ? data.items : []), ...added];
+    return true;
+  });
+  return added;
 }
 
 async function listSnapshots(env) {
@@ -616,7 +601,7 @@ async function route(env, request) {
       const result = await postWebclassFailure(env, now(env), await readJson(request, 16_000));
       return json(result.body, result.status);
     }
-    const result = await postWebclassSync(env, now(env), url, await readJson(request, 450_000), {
+    const result = await postWebclassSync(env, now(env), url, await readJson(request, 1_200_000), {
       mutateDoc: (mutate, onBytes) => mutateDoc(env, mutate, onBytes),
       loadDoc: () => loadRaw(env),
     });

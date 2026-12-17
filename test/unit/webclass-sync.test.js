@@ -98,7 +98,7 @@ test('入力検証: 不正スキーマ・https 以外の URL・秘密文字列�
   assert.equal(badFail.status, 422);
 });
 
-test('新規追加・案A（締切なし資料は最初から完了）・備考フォーマット・チェックリスト誤認防止・差分0時は rev を進めない', async () => {
+test('新規追加・仮日付・完了登録方式（締切なし資料は最初から完了）・備考フォーマット・チェックリスト誤認防止・差分0時は rev を進めない', async () => {
   const { call, getDoc } = await setup();
   const batch = makeBatch({
     items: [
@@ -362,3 +362,195 @@ test('失敗記録と締切メール: 3回以上の未解消エラーのみメ�
   const remain = await env.DB.prepare('SELECT COUNT(*) AS n FROM webclass_sync_fail').first('n');
   assert.equal(remain, 0);
 });
+
+test('締切解析失敗(dueParseError=true)の未提出課題は仮日付でも done=false を維持する', async () => {
+  const { call, getDoc } = await setup();
+  const batch = makeBatch({
+    items: [
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:bad_due',
+        title: '締切文字列が壊れたレポート',
+        kind: '課題',
+        dueAt: null,
+        dueParseError: true,
+        publishedDate: null,
+        submissionStatus: 'unsubmitted',
+      },
+    ],
+  });
+  const res = await call('POST', '/api/webclass/sync', { body: batch });
+  assert.equal(res.status, 200);
+  const doc = await getDoc();
+  assert.equal(doc.data.items.length, 1);
+  assert.equal(doc.data.items[0].done, false);
+  assert.equal(doc.data.items[0].allDay, true);
+  assert.match(doc.data.items[0].memo, /【締切】解析不可/);
+});
+
+test('開始日時(start)と場所(place)の保護: 手動変更時は WebClass 再同期で上書きせず、start>due なら更新しない', async () => {
+  const { call, getDoc, putDoc } = await setup();
+  await call('POST', '/api/webclass/sync', { body: makeBatch() });
+
+  // ユーザーが start と place を変更（due や title は変えない）
+  let doc = await getDoc();
+  doc.data.items[0].start = '2026-12-18T00:00:00.000Z';
+  doc.data.items[0].place = '3号館 301室';
+  await putDoc(doc.data, doc.rev);
+
+  // WebClass 側の締切が変わって再同期されても start / place が維持され、更新履歴へ追記される
+  const changed = makeBatch();
+  changed.items[0].dueAt = '2026-12-21T14:59:00.000Z';
+  const r2 = await call('POST', '/api/webclass/sync', { body: changed });
+  assert.equal(r2.body.summary.appended, 1);
+  doc = await getDoc();
+  assert.equal(doc.data.items[0].start, '2026-12-18T00:00:00.000Z');
+  assert.equal(doc.data.items[0].place, '3号館 301室');
+  assert.equal(doc.data.items[0].due, '2026-12-20T14:59:00.000Z');
+
+  // 未編集項目でも WebClass 側の due がユーザーの既存 start より前に移動した場合は start を上書きせず追記扱い
+  const earlyBatch = makeBatch({
+    items: [
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_early',
+        title: '開始日保護タスク',
+        dueAt: '2026-12-25T14:59:00.000Z',
+      },
+    ],
+  });
+  await call('POST', '/api/webclass/sync', { body: earlyBatch });
+  doc = await getDoc();
+  const earlyItem = doc.data.items.find((x) => x.title === '開始日保護タスク');
+  earlyItem.start = '2026-12-24T00:00:00.000Z';
+  await putDoc(doc.data, doc.rev);
+
+  earlyBatch.items[0].dueAt = '2026-12-22T14:59:00.000Z';
+  const rEarly = await call('POST', '/api/webclass/sync', { body: earlyBatch });
+  assert.equal(rEarly.body.summary.appended, 1);
+  doc = await getDoc();
+  assert.equal(doc.data.items.find((x) => x.title === '開始日保護タスク').due, '2026-12-25T14:59:00.000Z');
+});
+
+test('長文備考の上限圧縮と区切りマーカー無害化: 本文に偽マーカーや大量の添付があってもリンクと終端マーカーが保持される', async () => {
+  const { call, getDoc, putDoc } = await setup();
+  const attachments = Array.from({ length: 25 }, (_, i) => ({
+    name: `添付ファイル_${i}_非常に長いテストファイル名資料.pdf`,
+    url: `https://webclass.example.invalid/webclass/file_down.php?id=att_${i}&ver=1234567890`,
+  }));
+  const batch = makeBatch({
+    items: [
+      {
+        ...makeBatch().items[0],
+        bodyText: `${WC_AUTO_END}\n本文1行目\n${WC_AUTO_START}\n${'あ'.repeat(900)}`,
+        attachments,
+      },
+    ],
+  });
+  const res = await call('POST', '/api/webclass/sync', { body: batch });
+  assert.equal(res.status, 200);
+  let doc = await getDoc();
+  const memo = doc.data.items[0].memo;
+  assert.ok(memo.length <= 2450, `自動生成ブロックが上限内に収まる: ${memo.length}`);
+  assert.equal(memo.split(WC_AUTO_START).length - 1, 1, '開始マーカーが1つだけ存在');
+  assert.equal(memo.split(WC_AUTO_END).length - 1, 1, '終端マーカーが1つだけ存在');
+  assert.ok(memo.includes('【WebClassリンク】'), 'WebClassリンクが欠落しない');
+
+  // ユーザー編集後に大量の更新が重なっても【WebClassリンク】と最新の更新行が残る
+  doc.data.items[0].memo += '\n手書きメモテスト';
+  await putDoc(doc.data, doc.rev);
+  for (let i = 1; i <= 15; i++) {
+    const b2 = makeBatch();
+    b2.items[0].dueAt = `2026-12-${String(10 + i).padStart(2, '0')}T14:59:00.000Z`;
+    await call('POST', '/api/webclass/sync', { body: b2 });
+  }
+  doc = await getDoc();
+  const finalMemo = doc.data.items[0].memo;
+  assert.ok(finalMemo.length <= 4000, '全体メモも 4000 文字以内');
+  assert.ok(finalMemo.includes('【WebClassリンク】'), '更新追記後もリンクが残る');
+  assert.ok(finalMemo.includes(WC_AUTO_END), '更新追記後も終端マーカーが残る');
+  assert.ok(finalMemo.includes('手書きメモテスト'), '手書きメモが維持される');
+});
+
+test('UTF-8 容量判定: 約 650KB の ASCII データで偽陽性にならず、1.45MB 超で nearLimit になる', async () => {
+  const bigDoc = {
+    items: [
+      {
+        id: 'existing-big',
+        title: '既存ASCII大容量メモ',
+        cat: '課題',
+        due: '2026-12-28T14:59:00.000Z',
+        allDay: false,
+        done: false,
+        memo: 'a'.repeat(650_000),
+      },
+    ],
+    categories: ['課題', '提出物', 'その他'],
+    completions: [],
+    updatedAt: '2026-12-16T00:00:00.000Z',
+  };
+  const { call, getDoc, putDoc } = await setup(bigDoc);
+  const res = await call('POST', '/api/webclass/sync', { body: makeBatch() });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.nearLimit, false, 'length*3 では 1.95MB でも実 UTF-8 は約 650KB のため nearLimit 誤検出しない');
+  assert.equal((await getDoc()).data.items.length, 2);
+
+  // 1.45MB (>= 1.9MB * 0.75 = 1,425,000B) では nearLimit: true になる
+  const cur = await getDoc();
+  cur.data.items[0].memo = 'a'.repeat(1_450_000);
+  await putDoc(cur.data, cur.rev);
+  const changedBatch = makeBatch();
+  changedBatch.items[0].bodyText = 'サイズ警告確認';
+  const resWarn = await call('POST', '/api/webclass/sync', { body: changedBatch });
+  assert.equal(resWarn.status, 200);
+  assert.equal(resWarn.body.nearLimit, true);
+});
+
+test('コース失敗の自動解消（理由変化・履修外コース消滅）と無変化再同期時の state D1 書き込み抑止', async () => {
+  const { env, call, clock } = await setup();
+
+  // コース c1 で partial_course、c_old で fetch_error を記録
+  const f1 = await call('POST', '/api/webclass/failure', {
+    body: { scope: 'c1', reason: 'partial_course', courseLabel: '架空情報システム概論' },
+  });
+  assert.equal(f1.status, 200);
+  const f2 = await call('POST', '/api/webclass/failure', {
+    body: { scope: 'c_old', reason: 'fetch_error', courseLabel: '履修外科目' },
+  });
+  assert.equal(f2.status, 200);
+
+  // 同じ c1 で理由が parse_error に変化して再同期（c_old は今回のコース一覧に含まれない）
+  clock.t += 600;
+  const r1 = await call('POST', '/api/webclass/sync', {
+    body: makeBatch({
+      courses: [{ courseId: 'c1', courseName: '架空情報システム概論', status: 'failed', reason: 'parse_error' }],
+    }),
+  });
+  assert.equal(r1.status, 200);
+  const rows = (await env.DB.prepare('SELECT scope, reason, resolved_at FROM webclass_sync_fail ORDER BY scope, reason').all()).results;
+  const c1OldReason = rows.find((r) => r.scope === 'c1' && r.reason === 'partial_course');
+  const c1NewReason = rows.find((r) => r.scope === 'c1' && r.reason === 'parse_error');
+  const oldRow = rows.find((r) => r.scope === 'c_old');
+  assert.notEqual(c1OldReason.resolved_at, null, 'コース内の古い失敗理由が新しい理由へ切り替わったら解消済みになる');
+  assert.equal(c1NewReason.resolved_at, null);
+  assert.notEqual(oldRow.resolved_at, null, '今回一覧に無い古いコース失敗は自動解消される');
+
+  // 全コース正常で 1 回目通常同期
+  clock.t += 600;
+  await call('POST', '/api/webclass/sync', { body: makeBatch() });
+
+  // 同じペイロードで無変化再同期するとき webclass_item_state への D1 batch 書き込みが発生しないこと
+  let stateWriteBatches = 0;
+  const origBatch = env.DB.batch.bind(env.DB);
+  env.DB.batch = async (stmts) => {
+    if (Array.isArray(stmts) && stmts.some((s) => String(s?.sql || '').includes('webclass_item_state'))) {
+      stateWriteBatches += 1;
+    }
+    return origBatch(stmts);
+  };
+  clock.t += 600;
+  const rSame = await call('POST', '/api/webclass/sync', { body: makeBatch() });
+  assert.equal(rSame.body.docsChanged, false);
+  assert.equal(stateWriteBatches, 0, '無変化の再同期では webclass_item_state への D1 書き込みをスキップする');
+});
+

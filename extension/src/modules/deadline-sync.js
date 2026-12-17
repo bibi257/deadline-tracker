@@ -4,14 +4,31 @@ import { DEFAULT_SETTINGS, RATE_LIMIT, SCHEMA_VERSION, SOURCE_ID, STORAGE_KEYS }
 import { adapterRegistry } from '../adapters/registry.js';
 import { moduleRegistry } from './registry.js';
 
-const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+// 429 / 503 は過負荷・レート制限の合図なので再試行せず即停止する
+const RETRY_STATUS = new Set([408, 500, 502, 504]);
+const MAX_BATCH_ITEMS = 900;
+const MAX_BATCH_BYTES = 900_000;
 
 function jitter(minMs, maxMs, rand = Math.random) {
   return Math.floor(minMs + rand() * Math.max(0, maxMs - minMs));
 }
 
+function fnvHex(str) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b);
+    h2 ^= h2 >>> 13;
+  }
+  const hex = (v) => (`0000000${(v >>> 0).toString(16)}`).slice(-8);
+  return hex(h1) + hex(h2);
+}
+
+// 詳細ページ取得前のコース一覧項目だけで指紋を作る（詳細本文でキャッシュ判定が崩れないようにするため）
 function itemFingerprint(item) {
-  return JSON.stringify([item.title, item.dueAt || '', item.submissionStatus, item.kind, item.bodyText || '', (item.attachments || []).length]);
+  return JSON.stringify([item.title, item.dueAt || '', !!item.dueParseError, item.submissionStatus, item.kind, item.detailUrl || '', item.bodyText || '', (item.attachments || []).length]);
 }
 
 function mergeAttachments(a = [], b = []) {
@@ -27,17 +44,50 @@ function mergeAttachments(a = [], b = []) {
   return out.slice(0, 10);
 }
 
-/** 読み取り専用 GET（一時エラー・429・5xx のみ指数バックオフ再試行。401/403 は再試行しない） */
-async function safeGet(fetchFn, url, { sleep, retryDelaysMs }) {
+function abortableFetch(fetchFn, url, init, timeoutMs) {
+  if (typeof AbortController !== 'function' || !timeoutMs) return fetchFn(url, init);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(new Error('通信がタイムアウトしました')), timeoutMs);
+  return fetchFn(url, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
+/**
+ * 読み取り専用 GET（redirect: 'manual' で同一オリジン遷移のみ追跡し、外部 SSO 遷移時は即座にログイン切れとして返す）。
+ * 実リクエスト試行ごとに countRequest() を呼び、429 / 503 は再試行せずそのまま返す。
+ */
+async function safeGet(fetchFn, url, expectedOrigin, { sleep, retryDelaysMs, timeoutMs, canSpend, onAttempt }) {
   let lastError = null;
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
-    if (attempt > 0) await sleep(retryDelaysMs[attempt - 1]);
+    if (attempt > 0) {
+      if (canSpend && !canSpend()) break;
+      await sleep(retryDelaysMs[attempt - 1]);
+    }
+    let curUrl = url;
     try {
-      const res = await fetchFn(url, { method: 'GET', credentials: 'include', redirect: 'follow' });
-      if (res.status === 401 || res.status === 403) return res;
-      if (!RETRY_STATUS.has(res.status)) return res;
-      lastError = new Error(`HTTP ${res.status}`);
-      lastError.status = res.status;
+      for (let hop = 0; hop < 4; hop++) {
+        if (onAttempt) onAttempt();
+        const res = await abortableFetch(fetchFn, curUrl, { method: 'GET', credentials: 'include', redirect: 'manual' }, timeoutMs);
+        if (res.type === 'opaqueredirect') return res;
+        if (res.status >= 300 && res.status < 400) {
+          const loc = res.headers?.get?.('location') || '';
+          if (!loc) return res;
+          try {
+            const next = new URL(loc, curUrl);
+            if (next.origin !== new URL(expectedOrigin).origin || /\/login(?:\.php|\/|$)/i.test(next.pathname)) {
+              return { ok: false, status: res.status, url: next.href, type: 'opaqueredirect', text: async () => '' };
+            }
+            curUrl = next.href;
+            continue;
+          } catch {
+            return res;
+          }
+        }
+        if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 503) return res;
+        if (!RETRY_STATUS.has(res.status)) return res;
+        lastError = new Error(`HTTP ${res.status}`);
+        lastError.status = res.status;
+        break;
+      }
     } catch (e) {
       lastError = e;
     }
@@ -45,19 +95,45 @@ async function safeGet(fetchFn, url, { sleep, retryDelaysMs }) {
   throw lastError || new Error('通信に失敗しました');
 }
 
-async function postTracker(fetchFn, settings, path, body, { dry = false } = {}) {
+async function postTracker(fetchFn, settings, path, body, { dry = false, timeoutMs = RATE_LIMIT.requestTimeoutMs } = {}) {
   const origin = settings.trackerOrigin.replace(/\/+$/, '');
   const qs = dry ? '?dry=1' : '';
-  const res = await fetchFn(`${origin}${path}${qs}`, {
+  const res = await abortableFetch(fetchFn, `${origin}${path}${qs}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${settings.syncToken}`,
     },
     body: JSON.stringify(body),
-  });
+  }, timeoutMs);
   const json = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, json };
+}
+
+function splitPayloads(basePayload) {
+  const totalBytes = JSON.stringify(basePayload).length;
+  if (basePayload.items.length <= MAX_BATCH_ITEMS && totalBytes <= MAX_BATCH_BYTES) return [basePayload];
+  const chunks = [];
+  let cur = [];
+  let curLen = 2048;
+  for (const it of basePayload.items) {
+    const size = JSON.stringify(it).length + 2;
+    if (cur.length >= MAX_BATCH_ITEMS || (cur.length > 0 && curLen + size > MAX_BATCH_BYTES)) {
+      chunks.push(cur);
+      cur = [];
+      curLen = 2048;
+    }
+    cur.push(it);
+    curLen += size;
+  }
+  if (cur.length) chunks.push(cur);
+  // 分割時は欠損判定を無効化し、先頭チャンクの項目を誤って消滅扱いしない
+  return chunks.map((items, i) => ({
+    ...basePayload,
+    courses: i === chunks.length - 1 ? basePayload.courses : [],
+    skipMissingCheck: true,
+    items,
+  }));
 }
 
 /**
@@ -69,6 +145,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
   const {
     fetchFn = fetch,
     parseHtml,
+    parsePage,
     storage,
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
     now = () => Date.now(),
@@ -88,28 +165,58 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   const startedAt = now();
   let requests = 0;
+  let detailFetches = 0;
+  const maxDetailFetches = limits.maxDetailFetchesPerRun ?? RATE_LIMIT.maxDetailFetchesPerRun;
+  const timeoutMs = limits.requestTimeoutMs ?? RATE_LIMIT.requestTimeoutMs;
   const budgetOk = () => requests < limits.maxRequestsPerRun && (now() - startedAt) < limits.maxRunMs;
   const detailKindSet = new Set(Array.isArray(settings.detailKinds) ? settings.detailKinds : DEFAULT_SETTINGS.detailKinds);
   const topUrl = `${settings.webclassOrigin.replace(/\/+$/, '')}${settings.webclassTopPath || '/webclass/'}`;
 
+  // Offscreen 単一パス（parsePage）があれば 1 回の DOMParser 解析でログイン判定＋抽出を完結する
+  const inspectAndParse = async (html, resMeta, method, args) => {
+    if (parsePage) {
+      return parsePage({
+        adapterId: adapter.id,
+        html,
+        method,
+        loginArgs: { responseUrl: resMeta.url, expectedOrigin: settings.webclassOrigin, status: resMeta.status, redirectType: resMeta.type },
+        parseArgs: args,
+      });
+    }
+    const doc = html ? await parseHtml(html, resMeta.url) : null;
+    const loginRequired = await adapter.detectLoginRequired({
+      doc, responseUrl: resMeta.url, expectedOrigin: settings.webclassOrigin, status: resMeta.status, redirectType: resMeta.type,
+    });
+    if (loginRequired || !resMeta.ok || !doc) return { loginRequired, data: null };
+    return { loginRequired: false, data: await adapter[method](doc, args) };
+  };
+
   const reportFail = async (reason, scope = 'global', courseLabel = '') => {
     if (dry) return;
     try {
-      await postTracker(fetchFn, settings, '/api/webclass/failure', { scope, reason, courseLabel });
+      await postTracker(fetchFn, settings, '/api/webclass/failure', { scope, reason, courseLabel }, { timeoutMs });
     } catch { /* 失敗報告自体の通信エラーは握って上位へ返す */ }
   };
 
   const saveRunSummary = async (summary) => {
     if (storage && typeof storage.set === 'function') {
-      await storage.set({ [STORAGE_KEYS.lastRun]: { ...summary, at: now(), trigger, dry } });
+      const key = dry ? STORAGE_KEYS.lastDryRun : STORAGE_KEYS.lastRun;
+      await storage.set({ [key]: { ...summary, at: now(), trigger, dry } });
     }
+  };
+
+  const getOpts = {
+    sleep,
+    retryDelaysMs: limits.retryDelaysMs,
+    timeoutMs,
+    canSpend: budgetOk,
+    onAttempt: () => { requests += 1; },
   };
 
   // 1. トップ画面取得＋ログイン確認
   let topRes;
   try {
-    requests += 1;
-    topRes = await safeGet(fetchFn, topUrl, { sleep, retryDelaysMs: limits.retryDelaysMs });
+    topRes = await safeGet(fetchFn, topUrl, settings.webclassOrigin, getOpts);
   } catch (e) {
     await reportFail('fetch_error');
     const out = { ok: false, reason: 'fetch_error', error: e.message || 'WebClass へ接続できませんでした' };
@@ -117,29 +224,36 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     return out;
   }
 
+  if (topRes.status === 429 || topRes.status === 503) {
+    await reportFail('fetch_error');
+    const out = { ok: false, reason: 'rate_limited', error: `WebClass が混み合っているため中断しました（HTTP ${topRes.status}）` };
+    await saveRunSummary(out);
+    return out;
+  }
+
   const topHtml = topRes.ok ? await topRes.text() : '';
-  const topDoc = topHtml ? await parseHtml(topHtml, topRes.url || topUrl) : null;
-  if (await adapter.detectLoginRequired({ doc: topDoc, responseUrl: topRes.url || topUrl, expectedOrigin: settings.webclassOrigin, status: topRes.status })) {
+  const topParsed = await inspectAndParse(
+    topHtml,
+    { ok: topRes.ok, status: topRes.status, type: topRes.type, url: topRes.url || topUrl },
+    'parseCourseList',
+    { origin: settings.webclassOrigin, baseUrl: topRes.url || topUrl, termLabel: settings.termLabel, excludedCourseIds: settings.excludedCourseIds },
+  );
+  if (topParsed.loginRequired) {
     await reportFail('auth_expired');
     const out = { ok: false, reason: 'auth_expired', error: 'WebClass のログインが切れています' };
     await saveRunSummary(out);
     return out;
   }
-  if (!topRes.ok || !topDoc) {
+  if (!topRes.ok || !topParsed.data) {
     await reportFail('fetch_error');
     const out = { ok: false, reason: 'fetch_error', error: `WebClass トップ取得エラー（HTTP ${topRes.status}）` };
     await saveRunSummary(out);
     return out;
   }
 
-  const courses = await adapter.parseCourseList(topDoc, {
-    origin: settings.webclassOrigin,
-    termLabel: settings.termLabel,
-    excludedCourseIds: settings.excludedCourseIds,
-  });
-
+  const courses = topParsed.data;
   const saved = storage && typeof storage.get === 'function'
-    ? await storage.get([STORAGE_KEYS.cache, STORAGE_KEYS.lastCounts])
+    ? await storage.get([STORAGE_KEYS.cache, STORAGE_KEYS.lastCounts, STORAGE_KEYS.lastPayloadHash])
     : {};
   const itemCache = { ...(saved[STORAGE_KEYS.cache] || {}) };
   const prevCounts = saved[STORAGE_KEYS.lastCounts] || null;
@@ -155,8 +269,9 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   // 2. 各コースを完全直列で巡回
   const courseResults = [];
-  const extractedItems = [];
+  const rawCourseItems = [];
   let abortedAuth = false;
+  let abortedRateLimit = null;
   let budgetExceeded = false;
 
   for (let i = 0; i < courses.length; i++) {
@@ -165,67 +280,130 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     const c = courses[i];
     let cRes;
     try {
-      requests += 1;
-      cRes = await safeGet(fetchFn, c.courseUrl, { sleep, retryDelaysMs: limits.retryDelaysMs });
+      cRes = await safeGet(fetchFn, c.courseUrl, settings.webclassOrigin, getOpts);
     } catch {
       courseResults.push({ courseId: c.courseId, courseName: c.courseName, status: 'failed', reason: 'fetch_error' });
       continue;
     }
 
+    if (cRes.status === 429 || cRes.status === 503) {
+      abortedRateLimit = cRes.status;
+      break;
+    }
+
     const cHtml = cRes.ok ? await cRes.text() : '';
-    const cDoc = cHtml ? await parseHtml(cHtml, cRes.url || c.courseUrl) : null;
-    if (await adapter.detectLoginRequired({ doc: cDoc, responseUrl: cRes.url || c.courseUrl, expectedOrigin: settings.webclassOrigin, status: cRes.status })) {
+    const cParsed = await inspectAndParse(
+      cHtml,
+      { ok: cRes.ok, status: cRes.status, type: cRes.type, url: cRes.url || c.courseUrl },
+      'parseCoursePage',
+      { origin: settings.webclassOrigin, baseUrl: cRes.url || c.courseUrl, courseId: c.courseId, courseName: c.courseName, courseRaw: c.courseRaw },
+    );
+    if (cParsed.loginRequired) {
       abortedAuth = true;
       break;
     }
-    if (!cRes.ok || !cDoc) {
+    if (!cRes.ok || !cParsed.data) {
       courseResults.push({ courseId: c.courseId, courseName: c.courseName, status: 'failed', reason: 'fetch_error' });
       continue;
     }
 
-    const parsed = await adapter.parseCoursePage(cDoc, {
-      origin: settings.webclassOrigin,
-      courseId: c.courseId,
-      courseName: c.courseName,
-      courseRaw: c.courseRaw,
-    });
+    rawCourseItems.push({ course: c, parsed: cParsed.data, items: cParsed.data.items });
+  }
 
-    // 3. 安全ホワイトリストに一致し、かつ未取得または差分がある項目だけ詳細ページを取得
-    let detailErrors = 0;
-    for (const item of parsed.items) {
+  if (abortedAuth) {
+    await reportFail('auth_expired');
+    const out = { ok: false, reason: 'auth_expired', error: '取得途中で WebClass のログインが切れました' };
+    await saveRunSummary(out);
+    return out;
+  }
+  if (abortedRateLimit) {
+    await reportFail('fetch_error');
+    const out = { ok: false, reason: 'rate_limited', error: `WebClass が混み合っているため中断しました（HTTP ${abortedRateLimit}）` };
+    await saveRunSummary(out);
+    return out;
+  }
+
+  // 3. 安全ホワイトリストに一致し、かつ未キャッシュ/差分ありの項目だけ詳細取得（未提出を先に取得）
+  const detailTargets = [];
+  for (const entry of rawCourseItems) {
+    for (const item of entry.items) {
       const fp = itemFingerprint(item);
       const cached = itemCache[item.wcKey];
       const wantsDetail = detailKindSet.has(item.kind) && !!item.detailUrl;
       const cacheHit = !forceDetail && cached && cached.fp === fp;
-
+      item._fp = fp;
+      item._wantsDetail = wantsDetail;
+      item._cacheHit = cacheHit;
+      item._detailResolved = !wantsDetail || cacheHit;
       if (wantsDetail && cacheHit) {
-        if (!item.bodyText && cached.bodyText) item.bodyText = cached.bodyText;
+        if (cached.bodyText) item.bodyText = cached.bodyText;
         item.attachments = mergeAttachments(item.attachments, cached.attachments || []);
-      } else if (wantsDetail && budgetOk()) {
-        await sleep(jitter(limits.detailDelayMinMs, limits.detailDelayMaxMs, rand));
-        try {
-          requests += 1;
-          const dRes = await safeGet(fetchFn, item.detailUrl, { sleep, retryDelaysMs: limits.retryDelaysMs });
-          const dHtml = dRes.ok ? await dRes.text() : '';
-          const dDoc = dHtml ? await parseHtml(dHtml, dRes.url || item.detailUrl) : null;
-          if (await adapter.detectLoginRequired({ doc: dDoc, responseUrl: dRes.url || item.detailUrl, expectedOrigin: settings.webclassOrigin, status: dRes.status })) {
-            abortedAuth = true;
-            break;
-          }
-          if (dRes.ok && dDoc) {
-            const detail = await adapter.parseDetailPage(dDoc, { origin: settings.webclassOrigin });
-            if (detail.bodyText) item.bodyText = detail.bodyText;
-            item.attachments = mergeAttachments(item.attachments, detail.attachments);
-          } else {
-            detailErrors += 1;
-          }
-        } catch {
-          detailErrors += 1;
-        }
+      } else if (wantsDetail) {
+        detailTargets.push({ entry, item });
       }
+    }
+  }
+  // 緊急度の高い未提出項目から詳細を取得する
+  detailTargets.sort((a, b) => (a.item.submissionStatus === 'submitted' ? 1 : 0) - (b.item.submissionStatus === 'submitted' ? 1 : 0));
 
-      if (abortedAuth) break;
-      itemCache[item.wcKey] = { fp, bodyText: item.bodyText || '', attachments: item.attachments || [] };
+  for (const target of detailTargets) {
+    if (!budgetOk() || detailFetches >= maxDetailFetches) {
+      budgetExceeded = true;
+      break;
+    }
+    const { item } = target;
+    await sleep(jitter(limits.detailDelayMinMs, limits.detailDelayMaxMs, rand));
+    detailFetches += 1;
+    try {
+      const dRes = await safeGet(fetchFn, item.detailUrl, settings.webclassOrigin, getOpts);
+      if (dRes.status === 429 || dRes.status === 503) {
+        abortedRateLimit = dRes.status;
+        break;
+      }
+      const dHtml = dRes.ok ? await dRes.text() : '';
+      const dParsed = await inspectAndParse(
+        dHtml,
+        { ok: dRes.ok, status: dRes.status, type: dRes.type, url: dRes.url || item.detailUrl },
+        'parseDetailPage',
+        { origin: settings.webclassOrigin, baseUrl: dRes.url || item.detailUrl },
+      );
+      if (dParsed.loginRequired) {
+        abortedAuth = true;
+        break;
+      }
+      if (dRes.ok && dParsed.data) {
+        if (dParsed.data.bodyText) item.bodyText = dParsed.data.bodyText;
+        item.attachments = mergeAttachments(item.attachments, dParsed.data.attachments);
+        item._detailResolved = true;
+      } else {
+        target.entry.detailErrors = (target.entry.detailErrors || 0) + 1;
+      }
+    } catch {
+      target.entry.detailErrors = (target.entry.detailErrors || 0) + 1;
+    }
+  }
+
+  if (abortedAuth) {
+    await reportFail('auth_expired');
+    const out = { ok: false, reason: 'auth_expired', error: '取得途中で WebClass のログインが切れました' };
+    await saveRunSummary(out);
+    return out;
+  }
+  if (abortedRateLimit) {
+    await reportFail('fetch_error');
+    const out = { ok: false, reason: 'rate_limited', error: `WebClass が混み合っているため中断しました（HTTP ${abortedRateLimit}）` };
+    await saveRunSummary(out);
+    return out;
+  }
+
+  const extractedItems = [];
+  for (const entry of rawCourseItems) {
+    const { course: c, parsed } = entry;
+    const detailErrors = entry.detailErrors || 0;
+    for (const item of entry.items) {
+      if (item._detailResolved) {
+        itemCache[item.wcKey] = { fp: item._fp, bodyText: item.bodyText || '', attachments: item.attachments || [] };
+      }
       extractedItems.push({
         wcKey: item.wcKey,
         courseId: item.courseId,
@@ -234,6 +412,8 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
         title: item.title,
         kind: item.kind,
         dueAt: item.dueAt,
+        dueParseError: !!item.dueParseError,
+        ...(item.dueRaw ? { dueRaw: item.dueRaw } : {}),
         publishedDate: item.publishedDate,
         submissionStatus: item.submissionStatus,
         bodyText: item.bodyText || '',
@@ -241,8 +421,6 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
         itemUrl: item.itemUrl,
       });
     }
-
-    if (abortedAuth) break;
     const partial = parsed.parseErrors > 0 || detailErrors > 0;
     courseResults.push({
       courseId: c.courseId,
@@ -251,13 +429,6 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
       ...(partial ? { reason: parsed.parseErrors > 0 ? 'parse_error' : 'partial_course' } : {}),
       itemCount: parsed.items.length,
     });
-  }
-
-  if (abortedAuth) {
-    await reportFail('auth_expired');
-    const out = { ok: false, reason: 'auth_expired', error: '取得途中で WebClass のログインが切れました' };
-    await saveRunSummary(out);
-    return out;
   }
 
   // 項目数の極端な急減検知（全科目成功なのに前回比50%未満へ急減した場合）
@@ -281,25 +452,52 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     items: extractedItems,
   };
 
-  let syncRes;
-  try {
-    syncRes = await postTracker(fetchFn, settings, '/api/webclass/sync', payload, { dry });
-  } catch (e) {
-    const out = { ok: false, reason: 'server_error', error: e.message || '期日帳サーバーに接続できませんでした' };
+  const payloadHash = fnvHex(JSON.stringify(payload));
+  if (!dry && !forceDetail && trigger === 'page-opened' && allCoursesOk && saved[STORAGE_KEYS.lastPayloadHash] === payloadHash) {
+    if (storage && typeof storage.set === 'function') {
+      const cacheEntries = Object.entries(itemCache).slice(-1000);
+      await storage.set({ [STORAGE_KEYS.cache]: Object.fromEntries(cacheEntries) });
+    }
+    const out = {
+      ok: true, dry: false, skippedUnchanged: true,
+      courses: courseResults, itemCount: extractedItems.length, requests, budgetExceeded,
+      server: { ok: true, docsChanged: false, summary: { unchanged: extractedItems.length } },
+    };
     await saveRunSummary(out);
     return out;
   }
 
-  if (!syncRes.ok) {
-    const out = { ok: false, reason: 'server_error', status: syncRes.status, error: syncRes.json?.error || `HTTP ${syncRes.status}`, problems: syncRes.json?.problems };
-    await saveRunSummary(out);
-    return out;
+  const batches = splitPayloads(payload);
+  let lastSyncJson = null;
+  for (const batch of batches) {
+    let syncRes;
+    try {
+      syncRes = await postTracker(fetchFn, settings, '/api/webclass/sync', batch, { dry, timeoutMs });
+    } catch (e) {
+      await reportFail('server_error');
+      const out = { ok: false, reason: 'server_error', error: e.message || '期日帳サーバーに接続できませんでした' };
+      await saveRunSummary(out);
+      return out;
+    }
+    if (!syncRes.ok) {
+      if (syncRes.status !== 401 && syncRes.status !== 403 && syncRes.status !== 503) await reportFail('server_error');
+      const out = {
+        ok: false, reason: 'server_error', status: syncRes.status,
+        error: syncRes.json?.error || `HTTP ${syncRes.status}`, problems: syncRes.json?.problems,
+      };
+      await saveRunSummary(out);
+      return out;
+    }
+    lastSyncJson = syncRes.json;
   }
 
   if (!dry && storage && typeof storage.set === 'function') {
     const cacheEntries = Object.entries(itemCache).slice(-1000);
     const toSave = { [STORAGE_KEYS.cache]: Object.fromEntries(cacheEntries) };
-    if (allCoursesOk) toSave[STORAGE_KEYS.lastCounts] = { term: settings.term, courses: courses.length, items: extractedItems.length, at: now() };
+    if (allCoursesOk) {
+      toSave[STORAGE_KEYS.lastCounts] = { term: settings.term, courses: courses.length, items: extractedItems.length, at: now() };
+      toSave[STORAGE_KEYS.lastPayloadHash] = payloadHash;
+    }
     await storage.set(toSave);
   }
 
@@ -310,7 +508,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     itemCount: extractedItems.length,
     requests,
     budgetExceeded,
-    server: syncRes.json,
+    server: lastSyncJson,
   };
   await saveRunSummary(out);
   return out;

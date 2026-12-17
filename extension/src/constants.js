@@ -10,6 +10,8 @@ export const STORAGE_KEYS = {
   cache: 'dtWcItemCache',
   lastCounts: 'dtWcLastCounts',
   lastRun: 'dtWcLastRun',
+  lastDryRun: 'dtWcLastDryRun',
+  lastPayloadHash: 'dtWcLastPayloadHash',
 };
 
 export const DEFAULT_SETTINGS = {
@@ -26,7 +28,8 @@ export const DEFAULT_SETTINGS = {
   dailyHourJst: 8,
   pageTriggerEnabled: true,
   excludedCourseIds: [],
-  enabledModules: ['deadline-sync'],
+  // null のときは登録済み全モジュールを有効化（配列を指定すると明示ホワイトリスト）
+  enabledModules: null,
 };
 
 export const RATE_LIMIT = {
@@ -34,12 +37,14 @@ export const RATE_LIMIT = {
   courseDelayMaxMs: 2500,
   detailDelayMinMs: 1000,
   detailDelayMaxMs: 2000,
-  maxRequestsPerRun: 200,
-  maxRunMs: 5 * 60 * 1000,
+  maxRequestsPerRun: 350,
+  maxDetailFetchesPerRun: 80,
+  maxRunMs: 8 * 60 * 1000,
+  requestTimeoutMs: 15000,
   retryDelaysMs: [3000, 10000],
-  pageCooldownSuccessMs: 20 * 60 * 1000,
+  pageCooldownSuccessMs: 60 * 60 * 1000,
   pageCooldownTryMs: 5 * 60 * 1000,
-  dailyRetryCooldownMs: 60 * 60 * 1000,
+  dailyRetryCooldownMs: 50 * 60 * 1000,
 };
 
 export const MSG = {
@@ -48,4 +53,5 @@ export const MSG = {
   getState: `${MSG_PREFIX}get-state`,
   settingsUpdated: `${MSG_PREFIX}settings-updated`,
   parseHtml: `${MSG_PREFIX}parse-html`,
+  parsePage: `${MSG_PREFIX}parse-page`,
 };

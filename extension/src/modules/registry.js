@@ -1,5 +1,9 @@
 // 機能モジュール・レジストリ。
 // 期日帳同期（deadline-sync）を1モジュールとして扱い、将来別の WebClass 拡張機能を追加しても疎結合に共存できる。
+//
+// モジュール契約:
+//   { id, name, description?, onAlarm?(ctx), onPageOpened?(ctx), onManualRun?(ctx), onMessage?(message, sender, ctx) }
+// enabledModules が null/undefined のときは登録済み全モジュールが有効になる。配列を指定したときは含まれる id のみ有効。
 
 export function createModuleRegistry() {
   const map = new Map();

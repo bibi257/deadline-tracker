@@ -1,5 +1,12 @@
 // サイトアダプター・レジストリ。
 // 大学ごとの WebClass HTML 構造の差異や、別の WebClass 拡張向けパーサーを差し替え・追加登録できるようにする。
+//
+// 必須メソッドの契約（戻り値はシリアライズ可能な JSON、Offscreen 内で async/sync どちらも可）:
+//   sanitizeUrl(rawUrl, baseUrl) -> string（https:// の正規化 URL、不正時は ''）
+//   detectLoginRequired({ doc, responseUrl, expectedOrigin, status, redirectType? }) -> boolean
+//   parseCourseList(doc, { origin, baseUrl?, termLabel?, excludedCourseIds? }) -> [{ courseId, courseRaw, courseName, courseUrl }]
+//   parseCoursePage(doc, { origin, baseUrl?, courseId, courseName, courseRaw? }) -> { candidateCount, parsedCount, parseErrors, items }
+//   parseDetailPage(doc, { origin, baseUrl? }) -> { bodyText, attachments: [{ name, url }] }
 
 const REQUIRED_METHODS = [
   'detectLoginRequired',

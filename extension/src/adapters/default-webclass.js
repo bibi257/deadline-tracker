@@ -1,5 +1,5 @@
 // 標準的な WebClass 画面構造を想定した既定サイトアダプター（純粋関数・読み取り専用）。
-// 大学ごとの HTML 差異がある場合は、このモジュールと同じインターフェースで別アダプターを adapterRegistry に登録できる。
+// 大学ごとの HTML 差異がある場合は、同じインターフェースで別アダプターを adapterRegistry.register(...) で登録できる。
 // ※ 実大学固有の URL・名称・学籍番号・実 HTML は一切含めない。
 import { adapterRegistry } from './registry.js';
 
@@ -9,9 +9,14 @@ const CONTENTS_ID_QUERY_RE = /[?&](?:contents_id|contents|id)=([A-Za-z0-9_-]{1,1
 const STRIP_QUERY_KEYS = new Set(['phpsessid', 'sid', 'token', 'acs_', 'session_id', 'jsessionid', 'nonce']);
 const ATTACHMENT_EXT_RE = /\.(?:pdf|docx?|pptx?|xlsx?|csv|txt|md|zip|png|jpe?g|gif|webp)(?:$|\?)/i;
 const DATETIME_RE = /(\d{4})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})/g;
+const CTRL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+const SAFE_ID_RE = /^[A-Za-z0-9._:@/-]{1,160}$/;
 const MAX_BODY_LEN = 800;
+const MAX_URL_LEN = 500;
+const MAX_ATTACHMENTS = 10;
 
-const clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+const stripCtrl = (s) => String(s == null ? '' : s).replace(CTRL_RE, '');
+const clean = (s) => stripCtrl(s).replace(/\s+/g, ' ').trim();
 
 function fnv16(s) {
   let h1 = 0x811c9dc5;
@@ -26,11 +31,17 @@ function fnv16(s) {
   return hex(h1) + hex(h2);
 }
 
-/** URL を絶対 URL 化し、https: 以外およびセッション系クエリを除去する */
+function safeId(raw, fallbackInput) {
+  const s = clean(raw);
+  if (s && SAFE_ID_RE.test(s) && s.length <= 100) return s;
+  return `id_${fnv16(s || String(fallbackInput || ''))}`;
+}
+
+/** URL を絶対 URL 化し、https: 以外・制御文字・長さ超過・セッション系クエリを除去する */
 export function sanitizeUrl(rawUrl, baseUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
   try {
-    const u = new URL(rawUrl.trim(), baseUrl);
+    const u = new URL(stripCtrl(rawUrl).trim(), baseUrl);
     if (u.protocol !== 'https:') return '';
     u.hash = '';
     for (const key of [...u.searchParams.keys()]) {
@@ -39,7 +50,20 @@ export function sanitizeUrl(rawUrl, baseUrl) {
         u.searchParams.delete(key);
       }
     }
-    return u.href;
+    if (u.href.length <= MAX_URL_LEN) return u.href;
+    const base = `${u.origin}${u.pathname}`;
+    return base.length <= MAX_URL_LEN ? base : '';
+  } catch {
+    return '';
+  }
+}
+
+/** 設定された WebClass オリジンと同一オリジンの https: URL のみ許可する（認証付き GET の宛先限定） */
+export function sanitizeSameOriginUrl(rawUrl, baseUrl, expectedOrigin) {
+  const url = sanitizeUrl(rawUrl, baseUrl);
+  if (!url || !expectedOrigin) return '';
+  try {
+    return new URL(url).origin === new URL(expectedOrigin).origin ? url : '';
   } catch {
     return '';
   }
@@ -56,13 +80,19 @@ export function normalizeKind(raw) {
   return 'その他';
 }
 
-/** 提出状況ラベルを正規化する（確実な提出済/回答済のみ submitted にする） */
+/** 提出状況ラベルを正規化する（否定接頭辞を先に判定し、英語は単語境界で比較する） */
 export function normalizeSubmissionStatus(raw) {
   const s = clean(raw);
   if (!s) return 'unknown';
-  if (/未提出|未回答|未実施|未受験|未完了|not\s*submitted/i.test(s)) return 'unsubmitted';
-  if (/提出済|回答済|実施済|受験済|完了|submitted|answered/i.test(s)) return 'submitted';
-  if (/閲覧済|確認済|参照済|viewed/i.test(s)) return 'viewed';
+  if (/未提出|未回答|未実施|未受験|未完了|\bunsubmitted\b|\bunanswered\b|\bnot[\s_-]*(?:submitted|answered)\b/i.test(s)) {
+    return 'unsubmitted';
+  }
+  if (/提出済|回答済|実施済|受験済|完了|\b(?:submitted|answered)\b/i.test(s)) {
+    return 'submitted';
+  }
+  if (/閲覧済|確認済|参照済|\bviewed\b/i.test(s)) {
+    return 'viewed';
+  }
   return 'unknown';
 }
 
@@ -98,10 +128,10 @@ export function parsePeriodText(text) {
   return { dueAt: parsed[0].iso, publishedDate: null, parseError: false };
 }
 
-/** 直書き本文の整形（期日帳チェックリスト誤認防止＋上限切り詰め） */
+/** 直書き本文の整形（制御文字除去・チェックリスト無害化・文字数上限） */
 export function formatBodyText(raw) {
   if (typeof raw !== 'string') return '';
-  const text = raw
+  const text = stripCtrl(raw)
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.replace(/^(\s*)[-*]\s*\[([ xX])\]\s+/, '$1・[$2] ').trim())
@@ -109,16 +139,23 @@ export function formatBodyText(raw) {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   if (text.length <= MAX_BODY_LEN) return text;
-  return `${text.slice(0, MAX_BODY_LEN)}…（続きはWebClassリンク参照）`;
+  const suffix = '…（続きはWebClassリンク参照）';
+  return `${text.slice(0, MAX_BODY_LEN - suffix.length)}${suffix}`;
 }
 
-export function buildWcKey(origin, courseId, contentsId, fallbackUrl) {
+export function buildWcKey(origin, courseId, contentsId, fallbackSeed) {
   let host = 'webclass';
   try {
-    host = new URL(origin).host.toLowerCase();
+    const h = new URL(origin).host.toLowerCase();
+    if (SAFE_ID_RE.test(h)) host = h;
   } catch { /* fallback */ }
-  if (contentsId) return `v2:${host}:${courseId}:${contentsId}`;
-  return `v2u:${host}:${courseId}:${fnv16(String(fallbackUrl || ''))}`;
+  const cid = safeId(courseId, 'course');
+  if (contentsId) {
+    const candidate = `v2:${host}:${cid}:${contentsId}`;
+    if (candidate.length <= 160 && SAFE_ID_RE.test(candidate)) return candidate;
+    return `v2h:${host}:${cid}:${fnv16(String(contentsId))}`;
+  }
+  return `v2u:${host}:${cid}:${fnv16(String(fallbackSeed || ''))}`;
 }
 
 function extractAttachmentsFrom(container, baseUrl) {
@@ -143,6 +180,7 @@ function extractAttachmentsFrom(container, baseUrl) {
       }
     }
     out.push({ name: name.slice(0, 160), url });
+    if (out.length >= MAX_ATTACHMENTS) break;
   }
   return out;
 }
@@ -162,8 +200,9 @@ function contentsIdFromUrl(url) {
 }
 
 /** ログイン切れ・SSO リダイレクト判定 */
-export function detectLoginRequired({ doc, responseUrl, expectedOrigin, status } = {}) {
-  if (status === 401 || status === 403) return true;
+export function detectLoginRequired({ doc, responseUrl, expectedOrigin, status, redirectType } = {}) {
+  if (redirectType === 'opaqueredirect') return true;
+  if (status === 401 || status === 403 || (status >= 300 && status < 400)) return true;
   if (responseUrl && expectedOrigin) {
     try {
       const actual = new URL(responseUrl);
@@ -181,22 +220,23 @@ export function detectLoginRequired({ doc, responseUrl, expectedOrigin, status }
 }
 
 /** トップ画面から今期コース一覧を抽出する */
-export function parseCourseList(doc, { origin, termLabel = '', excludedCourseIds = [] } = {}) {
+export function parseCourseList(doc, { origin, baseUrl, termLabel = '', excludedCourseIds = [] } = {}) {
   const excluded = new Set(Array.isArray(excludedCourseIds) ? excludedCourseIds : []);
-  const baseUrl = `${origin.replace(/\/+$/, '')}/webclass/`;
+  const resolveBase = sanitizeSameOriginUrl(baseUrl, origin, origin) || `${origin.replace(/\/+$/, '')}/webclass/`;
   const courses = [];
   const seen = new Set();
 
-  // 学期ブロック（data-term / data-term-label 等）がある場合は termLabel に合うブロックだけを対象にする
+  // 学期ブロック（data-term / data-term-label 等）がある場合に termLabel 指定で 0 件一致なら空配列を返す（過去期混入防止）
   let roots = [doc];
-  if (termLabel && typeof doc.querySelectorAll === 'function') {
+  if (termLabel && typeof doc?.querySelectorAll === 'function') {
     const termSections = [...doc.querySelectorAll('[data-term], [data-term-label], section.term-group')];
     if (termSections.length) {
       const matched = termSections.filter((sec) => {
         const label = clean(sec.getAttribute('data-term-label') || sec.getAttribute('data-term') || sec.querySelector('h2,h3,h4')?.textContent);
         return label.includes(termLabel) || /通年/.test(label);
       });
-      if (matched.length) roots = matched;
+      if (!matched.length) return [];
+      roots = matched;
     }
   }
 
@@ -204,17 +244,19 @@ export function parseCourseList(doc, { origin, termLabel = '', excludedCourseIds
     if (!root || typeof root.querySelectorAll !== 'function') continue;
     for (const a of root.querySelectorAll('a[href*="course.php/"], a[data-course-id]')) {
       const href = a.getAttribute('href') || '';
-      if (/\/logout(?:\/|$|\?)/i.test(href)) continue;
-      const url = sanitizeUrl(href, baseUrl);
-      const courseId = clean(a.getAttribute('data-course-id') || courseIdFromUrl(url || href));
-      if (!courseId || !url || seen.has(courseId) || excluded.has(courseId)) continue;
-      const courseRaw = clean(a.getAttribute('data-course-name') || a.textContent);
+      if (a.getAttribute('data-native') === 'logout' || /\/logout(?:\.php)?(?:\/|$|\?)/i.test(href)) continue;
+      const url = sanitizeSameOriginUrl(href, resolveBase, origin);
+      const rawCid = clean(a.getAttribute('data-course-id') || courseIdFromUrl(url || href));
+      const courseId = rawCid ? safeId(rawCid, url) : '';
+      if (!courseId || !url || seen.has(courseId) || excluded.has(courseId) || excluded.has(rawCid)) continue;
+      const courseRaw = clean(a.getAttribute('data-course-name') || a.textContent).slice(0, 140);
       if (!courseRaw) continue;
       seen.add(courseId);
+      const courseName = (stripCourseId(courseRaw) || courseRaw).slice(0, 80);
       courses.push({
         courseId,
         courseRaw,
-        courseName: stripCourseId(courseRaw) || courseRaw,
+        courseName,
         courseUrl: url,
       });
     }
@@ -223,12 +265,16 @@ export function parseCourseList(doc, { origin, termLabel = '', excludedCourseIds
 }
 
 /** コースページから全種類の教材・課題・小テスト・アンケートを抽出する */
-export function parseCoursePage(doc, { origin, courseId, courseName, courseRaw } = {}) {
-  const baseUrl = `${origin.replace(/\/+$/, '')}/webclass/course.php/${encodeURIComponent(courseId || '')}/`;
+export function parseCoursePage(doc, { origin, baseUrl, courseId, courseName, courseRaw } = {}) {
+  const resolveBase = sanitizeSameOriginUrl(baseUrl, origin, origin)
+    || `${origin.replace(/\/+$/, '')}/webclass/course.php/${encodeURIComponent(courseId || '')}/`;
+  const safeCourseId = safeId(courseId, resolveBase);
+  const safeCourseName = clean(courseName || courseId).slice(0, 80) || safeCourseId;
+  const safeCourseRaw = clean(courseRaw || safeCourseName).slice(0, 140) || safeCourseName;
+
   const nodes = typeof doc?.querySelectorAll === 'function'
     ? [...doc.querySelectorAll('[data-contents-id], .cl-contentsList_listGroupItem, tr[data-contents-id]')]
     : [];
-  // 重複ノードを除外
   const uniqueNodes = [];
   const nodeSet = new Set();
   for (const n of nodes) {
@@ -238,16 +284,18 @@ export function parseCoursePage(doc, { origin, courseId, courseName, courseRaw }
   const items = [];
   let parseErrors = 0;
 
-  for (const node of uniqueNodes) {
+  uniqueNodes.forEach((node, idx) => {
     const titleEl = node.querySelector('.cm-contentsList_contentName, [data-contents-title], h4, h3, .content-title, a[href*="do_contents.php"]');
-    const title = clean(node.getAttribute('data-contents-name') || titleEl?.textContent);
-    if (!title) { parseErrors += 1; continue; }
+    const title = clean(node.getAttribute('data-contents-name') || titleEl?.textContent).slice(0, 240);
+    if (!title) { parseErrors += 1; return; }
 
     const mainLink = node.querySelector('a[href*="do_contents.php"], .cm-contentsList_contentName a[href], a[data-role="content-link"]');
     const detailLink = node.querySelector('a[href*="show_info.php"], a.detail[href], a[data-role="detail-link"]');
     const rawItemHref = mainLink?.getAttribute('href') || detailLink?.getAttribute('href') || '';
-    const itemUrl = sanitizeUrl(rawItemHref, baseUrl) || sanitizeUrl(baseUrl, origin);
-    const detailUrl = sanitizeUrl(detailLink?.getAttribute('href') || rawItemHref, baseUrl);
+    const itemUrl = sanitizeUrl(rawItemHref, resolveBase) || sanitizeSameOriginUrl(resolveBase, origin, origin) || origin;
+    // 詳細リンクが明示的に存在する場合のみ detailUrl を設定（本体リンク do_contents.php へのフォールバック GET を防ぐ）
+    const detailHref = detailLink?.getAttribute('href') || '';
+    const detailUrl = detailHref ? sanitizeSameOriginUrl(detailHref, resolveBase, origin) : '';
 
     const contentsId = clean(
       node.getAttribute('data-contents-id')
@@ -259,7 +307,7 @@ export function parseCoursePage(doc, { origin, courseId, courseName, courseRaw }
       || node.querySelector('.cm-contentsList_contentType, .content-kind, [data-kind]')?.textContent,
     );
     const periodEl = node.querySelector('.cm-contentsList_period, [data-due], [data-period], .content-period');
-    const dueRaw = clean(node.getAttribute('data-due') || periodEl?.textContent);
+    const dueRaw = clean(node.getAttribute('data-due') || periodEl?.textContent).slice(0, 120);
     const period = parsePeriodText(dueRaw);
     if (period.parseError) parseErrors += 1;
 
@@ -269,17 +317,19 @@ export function parseCoursePage(doc, { origin, courseId, courseName, courseRaw }
     );
     const inlineBodyEl = node.querySelector('.cm-contentsList_description, .content-description, [data-body]');
     const inlineBody = formatBodyText(inlineBodyEl?.textContent || '');
-    const attachments = extractAttachmentsFrom(node, baseUrl);
+    const attachments = extractAttachmentsFrom(node, resolveBase);
 
+    const fallbackSeed = rawItemHref ? itemUrl : `${resolveBase}#${title}\n${dueRaw}\n${idx}`;
     items.push({
-      wcKey: buildWcKey(origin, courseId, contentsId, itemUrl),
-      courseId,
-      courseName: courseName || courseId,
-      courseRaw: courseRaw || courseName || courseId,
+      wcKey: buildWcKey(origin, safeCourseId, contentsId, fallbackSeed),
+      courseId: safeCourseId,
+      courseName: safeCourseName,
+      courseRaw: safeCourseRaw,
       contentsId,
       title,
       kind: normalizeKind(kindRaw),
       dueAt: period.dueAt,
+      dueParseError: !!period.parseError,
       dueRaw,
       publishedDate: period.publishedDate,
       submissionStatus: normalizeSubmissionStatus(statusRaw),
@@ -289,7 +339,7 @@ export function parseCoursePage(doc, { origin, courseId, courseName, courseRaw }
       itemUrl,
       detailUrl,
     });
-  }
+  });
 
   return {
     candidateCount: uniqueNodes.length,
@@ -300,28 +350,27 @@ export function parseCoursePage(doc, { origin, courseId, courseName, courseRaw }
 }
 
 /** 教材詳細ページ（または案内ページ）から直書き本文と添付 URL のみを読み取る（フォーム操作なし） */
-export function parseDetailPage(doc, { origin } = {}) {
-  const baseUrl = `${origin.replace(/\/+$/, '')}/webclass/`;
+export function parseDetailPage(doc, { origin, baseUrl } = {}) {
+  const resolveBase = sanitizeSameOriginUrl(baseUrl, origin, origin) || `${origin.replace(/\/+$/, '')}/webclass/`;
   if (!doc || typeof doc.querySelector !== 'function') return { bodyText: '', attachments: [] };
   const bodyEl = doc.querySelector('[data-detail-body], .content-body, #ContentInfo, .cl-contentDetail_body, main, article');
   const root = bodyEl || doc.querySelector('body') || doc;
 
-  // スクリプト・スタイル・ボタン・フォーム送信要素を除いたテキストを抽出する
+  // NodeList は配列でないため [...el.childNodes] で反復し、<script>・<style>・フォーム要素を除外する
   const extractSafeText = (el) => {
     if (!el) return '';
     if (el.nodeType === 3) return el.textContent || '';
     const tag = String(el.tagName || '').toLowerCase();
     if (['script', 'style', 'noscript', 'nav', 'button', 'input', 'select', 'textarea'].includes(tag)) return '';
-    if (Array.isArray(el.childNodes) && el.childNodes.length) {
-      const parts = el.childNodes.map(extractSafeText);
-      const joined = parts.join('');
+    if (el.childNodes && el.childNodes.length) {
+      const joined = [...el.childNodes].map(extractSafeText).join('');
       return ['p', 'div', 'li', 'tr', 'br', 'h1', 'h2', 'h3', 'h4'].includes(tag) ? `${joined}\n` : joined;
     }
     return el.textContent || '';
   };
 
   const bodyText = formatBodyText(extractSafeText(root));
-  const attachments = extractAttachmentsFrom(root, baseUrl);
+  const attachments = extractAttachmentsFrom(root, resolveBase);
   return { bodyText, attachments };
 }
 

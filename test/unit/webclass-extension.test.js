@@ -101,6 +101,9 @@ test('URL サニタイズ・種別正規化・提出状況正規化・期間日�
 
   assert.equal(normalizeSubmissionStatus('提出済み'), 'submitted');
   assert.equal(normalizeSubmissionStatus('未提出'), 'unsubmitted');
+  assert.equal(normalizeSubmissionStatus('Unsubmitted'), 'unsubmitted');
+  assert.equal(normalizeSubmissionStatus('unanswered'), 'unsubmitted');
+  assert.equal(normalizeSubmissionStatus('Not submitted'), 'unsubmitted');
   assert.equal(normalizeSubmissionStatus('閲覧済み'), 'viewed');
   assert.equal(normalizeSubmissionStatus(''), 'unknown');
 
@@ -111,7 +114,7 @@ test('URL サニタイズ・種別正規化・提出状況正規化・期間日�
   assert.equal(parsePeriodText('2026/02/30 10:00').parseError, true);
 });
 
-test('拡張ポイント: アダプターレジストリとモジュールレジストリへ追加登録し共存実行できる', async () => {
+test('拡張ポイント: アダプターレジストリとモジュールレジストリへ追加登録し共存実行・無効化スキップできる', async () => {
   const adapters = createAdapterRegistry();
   adapters.register(defaultWebclassAdapter);
   adapters.register({
@@ -124,14 +127,72 @@ test('拡張ポイント: アダプターレジストリとモジュールレジ
 
   const modules = createModuleRegistry();
   const order = [];
-  modules.register({ id: 'deadline-sync', onPageOpened: () => order.push('sync') });
+  modules.register({
+    id: 'deadline-sync',
+    onPageOpened: () => order.push('sync'),
+    onMessage: (msg) => ({ handled: msg.type === 'ping' }),
+  });
   modules.register({ id: 'extra-helper', onPageOpened: () => order.push('extra') });
-  const res = await modules.dispatch('onPageOpened', {}, ['deadline-sync', 'extra-helper']);
-  assert.equal(res.length, 2);
+
+  // enabledModules: null なら全登録モジュールが実行される
+  const resAll = await modules.dispatch('onPageOpened', {}, null);
+  assert.equal(resAll.length, 2);
   assert.deepEqual(order, ['sync', 'extra']);
+
+  // onMessage フックの応答も受け取れる
+  const msgRes = await modules.dispatch('onMessage', { type: 'ping' }, ['deadline-sync']);
+  assert.equal(msgRes[0].result.handled, true);
 });
 
-test('エンドツーエンド同期: ダミー HTML 抽出 → ホワイトリスト安全弁（小テスト詳細非取得・POST 0回）→ Worker D1 保存 → 差分キャッシュで詳細再取得スキップ', async () => {
+test('パーサー安全性: NodeList script 除去・同一オリジン制限・logout.php 除外・termLabel 0件返却・リンク無し重複ID識別', () => {
+  // miniDom が Array ではなく NodeList 互換であることを確認しつつ script 除去を検査
+  const detailDoc = parseMiniHtml(DETAIL_REP01_HTML, `${WC_ORIGIN}/webclass/show_info.php`);
+  assert.equal(Array.isArray(detailDoc.querySelector('[data-detail-body]').childNodes), false);
+  const parsedDetail = defaultWebclassAdapter.parseDetailPage(detailDoc, {
+    origin: WC_ORIGIN,
+    baseUrl: `${WC_ORIGIN}/webclass/show_info.php`,
+  });
+  assert.ok(!parsedDetail.bodyText.includes('alert("xss")'));
+
+  // 外部オリジン・/logout.php は除外され、termSections があって 0 件一致時は [] を返す（全期フォールバックしない）
+  const topHtml = `<!doctype html><html><body>
+    <section data-term-label="2026年度 後期">
+      <a href="https://evil.example.invalid/phish" data-course-id="evil">外部リンク</a>
+      <a href="/lms/logout.php" data-course-id="out1">ログアウト</a>
+      <a href="/lms/course.php/c999/" data-course-id="c999">別パス科目</a>
+    </section>
+  </body></html>`;
+  const topDoc = parseMiniHtml(topHtml, `${WC_ORIGIN}/lms/`);
+  const coursesMatched = defaultWebclassAdapter.parseCourseList(topDoc, {
+    origin: WC_ORIGIN,
+    baseUrl: `${WC_ORIGIN}/lms/`,
+    termLabel: '2026年度 後期',
+  });
+  assert.deepEqual(coursesMatched.map((c) => c.courseId), ['c999']);
+  const coursesZero = defaultWebclassAdapter.parseCourseList(topDoc, {
+    origin: WC_ORIGIN,
+    baseUrl: `${WC_ORIGIN}/lms/`,
+    termLabel: '2099年度 後期',
+  });
+  assert.deepEqual(coursesZero, []);
+
+  // リンクも contents_id も無い重複項目でも一意な wcKey が生成され制御文字が除去される
+  const courseDoc = parseMiniHtml(`<!doctype html><html><body>
+    <section class="cl-contentsList_listGroupItem" data-contents-kind="資料" data-due=""><h4>配布\u0000資料</h4></section>
+    <section class="cl-contentsList_listGroupItem" data-contents-kind="資料" data-due=""><h4>配布資料</h4></section>
+  </body></html>`, `${WC_ORIGIN}/webclass/course.php/c1/`);
+  const parsedCourse = defaultWebclassAdapter.parseCoursePage(courseDoc, {
+    origin: WC_ORIGIN,
+    baseUrl: `${WC_ORIGIN}/webclass/course.php/c1/`,
+    courseId: 'c1',
+    courseName: 'テスト科目',
+  });
+  assert.equal(parsedCourse.items.length, 2);
+  assert.notEqual(parsedCourse.items[0].wcKey, parsedCourse.items[1].wcKey);
+  assert.ok(!parsedCourse.items[0].wcKey.includes('\u0000'));
+});
+
+test('エンドツーエンド同期: ダミー HTML 抽出 → ホワイトリスト安全弁（詳細リンク無し do_contents 非取得・POST 0回）→ Worker D1 保存 → 差分キャッシュで詳細再取得スキップ', async () => {
   const env = { DB: createD1(), APP_KEY, WEBCLASS_SYNC_TOKEN: WC_TOKEN, NOW: () => 1_797_496_200 };
   await worker.fetch(new Request('https://x.test/api/health'), env);
   await worker.fetch(new Request('https://x.test/api/data', {
@@ -183,8 +244,10 @@ test('エンドツーエンド同期: ダミー HTML 抽出 → ホワイトリ�
   const out1 = await runDeadlineSync(settings, deps, { trigger: 'manual' });
   assert.equal(out1.ok, true);
   assert.equal(out1.courses.length, 2, '過去期 old01 は除外され今期2科目のみ');
+  assert.ok(out1.courses.every((c) => c.status === 'ok'), '詳細リンク無しの c102 もエラーにならず ok になる');
   assert.equal(out1.itemCount, 6, '全4種類＋未知種別＋2科目目の計6件が抜けなく取得される');
   assert.ok(webclassCalls.every((c) => c.method === 'GET'), 'WebClass へは GET 以外を一切送らない');
+  assert.ok(!webclassCalls.some((c) => c.url.includes('do_contents.php')), '一覧の do_contents.php へ詳細取得しない');
   assert.ok(!webclassCalls.some((c) => c.url.includes('quiz01') || c.url.includes('surv01')), '小テスト・アンケートの詳細ページへ踏み込まない');
   assert.ok(!webclassCalls.some((c) => c.url.includes('file_down.php') || c.url.endsWith('.pdf')), '添付ファイル本体をダウンロードしない');
 
@@ -209,7 +272,7 @@ test('エンドツーエンド同期: ダミー HTML 抽出 → ホワイトリ�
   assert.ok(!secondCalls.some((c) => c.url.includes('show_info.php')));
 });
 
-test('ログイン切れ・件数急減を検知したら巡回中止して失敗 API へ報告する', async () => {
+test('ログイン切れ(画面・opaqueredirect)・件数急減・429停止・詳細失敗非キャッシュを正しく制御する', async () => {
   const failures = [];
   const baseDeps = (wcHandler, initStore = {}) => ({
     fetchFn: async (url, init = {}) => {
@@ -217,19 +280,39 @@ test('ログイン切れ・件数急減を検知したら巡回中止して失�
         failures.push({ url, body: JSON.parse(init.body) });
         return new Response(JSON.stringify({ ok: true, count: failures.length }), { status: 200 });
       }
-      return wcHandler(url);
+      return wcHandler(url, init);
     },
     parseHtml: async (html, url) => parseMiniHtml(html, url),
     storage: memoryStorage(initStore),
     sleep: async () => {},
   });
-  const settings = { webclassOrigin: WC_ORIGIN, trackerOrigin: TR_ORIGIN, syncToken: WC_TOKEN, term: '2026-fall' };
+  const settings = { webclassOrigin: WC_ORIGIN, trackerOrigin: TR_ORIGIN, syncToken: WC_TOKEN, term: '2026-fall', termLabel: '2026年度 後期' };
 
   // パスワード入力画面（ログイン切れ）
   const authOut = await runDeadlineSync(settings, baseDeps(() => new Response('<form action="/login.php"><input type="password" name="pw"></form>', { status: 200 })));
   assert.equal(authOut.ok, false);
   assert.equal(authOut.reason, 'auth_expired');
   assert.equal(failures.at(-1).body.reason, 'auth_expired');
+
+  // 外部 SSO リダイレクト（opaqueredirect）も auth_expired 扱い
+  const redirOut = await runDeadlineSync(settings, baseDeps(() => ({
+    type: 'opaqueredirect',
+    ok: false,
+    status: 0,
+    headers: new Headers({ Location: 'https://idp.example.invalid/sso' }),
+  })));
+  assert.equal(redirOut.ok, false);
+  assert.equal(redirOut.reason, 'auth_expired');
+
+  // 429 受信時はリトライせず即時停止し rate_limited を返す
+  let rateCalls = 0;
+  const rateOut = await runDeadlineSync(settings, baseDeps(() => {
+    rateCalls += 1;
+    return new Response('too many requests', { status: 429 });
+  }));
+  assert.equal(rateOut.ok, false);
+  assert.equal(rateOut.reason, 'rate_limited');
+  assert.equal(rateCalls, 1, '429 ではリトライせず即時終了する');
 
   // 件数急減（前回 4 科目あったのに今回 1 科目に急減）
   const dropOut = await runDeadlineSync(
@@ -241,6 +324,52 @@ test('ログイン切れ・件数急減を検知したら巡回中止して失�
   assert.equal(dropOut.ok, false);
   assert.equal(dropOut.reason, 'count_drop');
   assert.equal(failures.at(-1).body.reason, 'count_drop');
+
+  // 詳細取得失敗時は detailCache に記録せず、成功時は inlineBody より詳細本文を優先保持する
+  let detailCalls = 0;
+  let lastSyncedPayload = null;
+  const storage = memoryStorage();
+  const detailCourseHtml = `<!doctype html><html><body>
+    <section data-contents-id="rep9" data-contents-name="詳細リトライ課題" data-contents-kind="課題" data-due="2026/12/24 23:59" data-status="未提出">
+      <div class="cm-contentsList_description">短い概要</div>
+      <a class="detail" href="/webclass/show_info.php?course=c101&contents_id=rep9">詳細</a>
+    </section>
+  </body></html>`;
+  const oneCourseTop = `<!doctype html><html><body>
+    <section data-term-label="2026年度 後期"><a href="/webclass/course.php/c101/" data-course-id="c101">テスト科目</a></section>
+  </body></html>`;
+
+  const failDetailDeps = {
+    fetchFn: async (url, init = {}) => {
+      if (url.startsWith(TR_ORIGIN)) {
+        if (url.includes('/api/webclass/sync')) lastSyncedPayload = JSON.parse(init.body);
+        return new Response(JSON.stringify({ ok: true, docsChanged: true, summary: {} }), { status: 200 });
+      }
+      if (url.endsWith('/webclass/')) return new Response(oneCourseTop, { status: 200 });
+      if (url.includes('/course.php/c101/')) return new Response(detailCourseHtml, { status: 200 });
+      detailCalls += 1;
+      if (detailCalls === 1) return new Response('not found', { status: 404 });
+      return new Response('<main data-detail-body>詳細ページの本文です。</main>', { status: 200 });
+    },
+    parseHtml: async (html, url) => parseMiniHtml(html, url),
+    storage,
+    sleep: async () => {},
+  };
+  await runDeadlineSync(settings, failDetailDeps);
+  assert.deepEqual(storage.data.dtWcItemCache, {}, '詳細取得失敗時はキャッシュに保存しない');
+
+  const okRetry = await runDeadlineSync(settings, failDetailDeps);
+  assert.equal(okRetry.ok, true);
+  assert.equal(detailCalls, 2, '前回失敗した詳細はキャッシュされず再取得される');
+  const cachedKey = Object.keys(storage.data.dtWcItemCache)[0];
+  assert.equal(storage.data.dtWcItemCache[cachedKey].bodyText, '詳細ページの本文です。');
+
+  // 3回目もキャッシュから詳細本文を優先復元する（概要で上書きしない）
+  const cachedOut = await runDeadlineSync(settings, failDetailDeps);
+  assert.equal(cachedOut.ok, true);
+  assert.equal(detailCalls, 2, 'キャッシュ済み詳細は再取得しない');
+  assert.equal(cachedOut.courses[0].status, 'ok');
+  assert.equal(lastSyncedPayload.items[0].bodyText, '詳細ページの本文です。');
 });
 
 test('公開リポジトリ保護: extension/ と docs/WEBCLASS-IMPORT.md に固有大学ドメイン・実在学籍番号・秘密トークンが含まれない', () => {

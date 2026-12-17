@@ -157,7 +157,7 @@ export function buildMailBody(feed, target, opts = {}) {
   if (wcFails.length) {
     out.push(`■ WebClass取り込みの未解消エラー（${wcFails.length}件）`);
     for (const f of wcFails) out.push(`- ${oneLine(f)}`);
-    out.push('※ WebClassを開いて正常に取り込まれると、この表示は自動で消えます。');
+    out.push('※ 原因が解消して正常に同期されると、この表示は自動で消えます（容量警告の場合は不要な完了項目の整理等が必要です）。');
     out.push('');
   }
   out.push('-- ');

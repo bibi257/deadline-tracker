@@ -53,12 +53,17 @@ form.addEventListener('submit', async (e) => {
     });
     if (!granted) throw new Error('接続先オリジンの権限が許可されませんでした');
 
+    const saved = await chrome.storage.local.get(STORAGE_KEYS.settings);
+    const prev = saved[STORAGE_KEYS.settings] || {};
     const detailKinds = [...document.querySelectorAll('#detailKinds input[type="checkbox"]:checked')].map((x) => x.value);
     const excludedCourseIds = document.getElementById('excludedCourseIds').value
       .split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    const rawHour = Number(document.getElementById('dailyHourJst').value);
+    const dailyHourJst = Number.isInteger(rawHour) ? Math.min(23, Math.max(0, rawHour)) : 8;
 
     const next = {
       ...DEFAULT_SETTINGS,
+      enabledModules: prev.enabledModules ?? null,
       webclassOrigin,
       webclassTopPath: document.getElementById('webclassTopPath').value.trim() || '/webclass/',
       trackerOrigin,
@@ -68,7 +73,7 @@ form.addEventListener('submit', async (e) => {
       adapterId: adapterSelect.value || DEFAULT_SETTINGS.adapterId,
       detailKinds,
       dailyEnabled: document.getElementById('dailyEnabled').checked,
-      dailyHourJst: Math.min(23, Math.max(0, Number(document.getElementById('dailyHourJst').value) || 0)),
+      dailyHourJst,
       pageTriggerEnabled: document.getElementById('pageTriggerEnabled').checked,
       excludedCourseIds,
     };
