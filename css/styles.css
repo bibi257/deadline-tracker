@@ -755,6 +755,27 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 .mtime-opt[aria-pressed="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .mtime-opt[aria-pressed="true"] .star{visibility:visible}
 .mtime-foot{display:flex;justify-content:flex-end;margin-top:var(--spacing-1);padding-top:var(--spacing-1);border-top:1px solid var(--color-border)}
+/* ---- 自作の日付選択（js/app-datepick.js）。欄の中で通常フロー展開し、ダイアログや固定ボタン帯を覆わない ---- */
+.mdate{width:100%}
+.mdate-btn{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-2);width:100%;min-height:var(--target-min);padding:var(--spacing-1) var(--spacing-2);border:0;border-bottom:1.5px dotted var(--color-rule-dotted);background:transparent;color:var(--color-text-primary);font:inherit;text-align:left;cursor:pointer}
+.mdate-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:1px}
+.mdate-btn.is-empty span:first-child{color:var(--color-text-tertiary)}
+.mdate-pop{margin-top:var(--spacing-2);padding:var(--spacing-2);border:1px solid var(--color-border);border-radius:var(--radius-popover);background:var(--color-background-surface);color:var(--color-text-primary);box-shadow:var(--shadow-popover);max-width:100%;box-sizing:border-box}
+.mdate-head,.mdate-actions{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-1)}
+.mdate-head strong{font-size:var(--font-size-l)}
+.mdate-nav,.mdate-today,.mdate-clear{min-width:var(--target-min);min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-surface);color:var(--color-text-primary);font:inherit;cursor:pointer}
+.mdate-nav{font-size:var(--font-size-2xl)}
+.mdate-actions{justify-content:flex-end;margin:var(--spacing-1) 0}
+.mdate-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.mdate-weekday{padding:var(--spacing-1) 0;color:var(--color-text-secondary);font-size:var(--font-size-s)}
+.mdate-day{min-width:0;min-height:36px;border:1px solid transparent;border-radius:var(--radius-element);background:transparent;color:var(--color-text-primary);font:inherit;cursor:pointer}
+.mdate-day.outside{color:var(--color-text-tertiary)}
+.mdate-day.today{box-shadow:inset 0 0 0 1.5px var(--color-status-today-text);color:var(--color-status-today-text);font-weight:var(--font-weight-bold)}
+.mdate-day.selected{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
+.mdate-day:focus-visible,.mdate-day.keyboard-active{outline:2px solid var(--color-focus);outline-offset:-2px}
+.move-row .mdate{width:auto;flex:1}
+.move-row .mdate-btn{min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-surface)}
+.move-date-label{font-size:var(--font-size-s);color:var(--color-text-secondary)}
 /* WebClass の並び順の見出し */
 .wc-sort-row{display:flex;align-items:center;gap:var(--spacing-2);font-size:var(--font-size-m);color:var(--color-text-secondary)}
 

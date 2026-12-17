@@ -17,6 +17,7 @@ const CORE_FILES = [
   "./js/app-view.js",
   "./js/app-select.js",
   "./js/app-timepick.js",
+  "./js/app-datepick.js",
   "./js/app-items.js",
   "./js/app-list.js",
   "./js/app-calendar.js",

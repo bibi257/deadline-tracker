@@ -688,11 +688,11 @@ test('ページの地の和紙: 和紙のいちばん暗い点・いちばん明
   }
 });
 
-test('影: --shadow-popover は自作プルダウンの一覧（.msel-list）だけ', () => {
+test('影: --shadow-popover は自作プルダウンと日付カレンダーのパネルだけ', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-popover)'))
     .map((m) => m[1].trim());
-  assert.deepEqual(blocks, ['.msel-list']);
+  assert.deepEqual(blocks, ['.msel-list', '.mdate-pop']);
 });
 
 test('配色の比（用紙）: 2つのテーマで、本文の字は用紙・2つの帯の上で 4.5 以上、点線の下線は 3 以上', () => {

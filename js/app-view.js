@@ -515,9 +515,10 @@ function aiInfoHtml(it){
 function openMoveRow(el, it){
   var acts=el.querySelector(".acts"), row=el.querySelector(".move-row");
   if(!row){
-    row=h('<label class="move-row">移す日 <input type="date" class="move-date"></label>');
+    row=h('<div class="move-row"><span class="move-date-label" id="moveDateLabel">移す日</span><input type="date" class="move-date"></div>');
     var inp0=row.querySelector("input");
     inp0.value=toLocalISO(parseItemDate(it));
+    enhanceDate(inp0,{labelledby:"moveDateLabel"});
     inp0.onchange=function(){ moveToDay(it.id, inp0.value); };
     acts.parentNode.insertBefore(row, acts);
   }

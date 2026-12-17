@@ -12,6 +12,7 @@ var dlg=document.getElementById("dlg"), dlgForm=document.getElementById("dlgForm
 [["fStartTime","startTimeLabel"],["fTime","timeLabel"],["fEndTime","endTimeLabel"]].forEach(function(p){
   enhanceTime(document.getElementById(p[0]),{labelledby:p[1]});
 });
+[["fStart","startDateLabel"],["fDate","dueLabel"]].forEach(function(p){ enhanceDate(document.getElementById(p[0]),{labelledby:p[1]}); });
 dlg.addEventListener("close",function(){
   // キャンセル等で閉じた場合、隔離修復中の状態が残っているとバグの元になるためリセットする
   // (保存成功時は既にnullにしている。ここで消えるのは「修復せず閉じた」場合のみ)

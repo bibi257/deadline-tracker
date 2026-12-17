@@ -1,0 +1,22 @@
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+const read=(f)=>readFileSync(new URL(`../../${f}`,import.meta.url),'utf8');
+const ctx=vm.createContext({}); vm.runInContext(read('js/app-datepick.js'),ctx);
+const {ddateCells,enhanceDate}=ctx;
+test('ddateCells: 月曜始まりではなく日曜始まりの42マス。月初・末を含む',()=>{
+  const c=Array.from(ddateCells(2026,11));
+  assert.equal(c.length,42); assert.equal(c[0].key,'2026-11-29'); assert.equal(c[2].key,'2026-12-01'); assert.equal(c[33].key,'2027-01-01');
+  assert.equal(c.filter(x=>x.current).length,31);
+});
+test('ddateCells: うるう年の2月を正しく計算する',()=>{
+  const c=Array.from(ddateCells(2024,1)); assert.equal(c.filter(x=>x.current).length,29); assert.ok(c.some(x=>x.key==='2024-02-29'));
+});
+test('enhanceDate: DOM が無い環境では何もしない',()=>assert.doesNotThrow(()=>enhanceDate(null)));
+test('登録ダイアログと回移動の日付欄を自作ピッカーに渡す',()=>{
+  const d=read('js/app-dialog.js'),v=read('js/app-view.js');
+  assert.match(d,/\[\["fStart","startDateLabel"\],\["fDate","dueLabel"\]\][\s\S]*?enhanceDate/);
+  assert.match(v,/enhanceDate\(inp0,\{labelledby:"moveDateLabel"\}\)/);
+  assert.match(read('index.html'),/<script src="js\/app-datepick\.js\?v=dev"><\/script>/);
+});

@@ -94,11 +94,11 @@
     <label class="field"><span>場所（任意）</span><input type="text" id="fPlace" maxlength="100" placeholder="例：第2会議室・オンライン"></label>
     <div class="paper-strip is-date">
     <div class="two" id="startRow" hidden>
-      <label class="field"><span>開始日</span><input type="date" id="fStart"></label>
+      <div class="field"><span id="startDateLabel">開始日</span><input type="date" id="fStart"></div>
       <div class="field startTimeCell"><span id="startTimeLabel">開始時刻</span><input type="time" id="fStartTime" value="09:00"></div>
     </div>
     <div class="two">
-      <label class="field"><span id="dueLabel">日付</span><input type="date" id="fDate" required></label>
+      <div class="field"><span id="dueLabel">日付</span><input type="date" id="fDate" required></div>
       <div class="field dueTimeCell"><span id="timeLabel">時刻</span><input type="time" id="fTime" value="09:00" required></div>
     </div>
     <p class="note note-tight" id="dueNote">締切のある予定は、この日時が締切になります</p>
@@ -154,6 +154,7 @@
 <script src="js/app-view.js?v=dev"></script>
 <script src="js/app-select.js?v=dev"></script>
 <script src="js/app-timepick.js?v=dev"></script>
+<script src="js/app-datepick.js?v=dev"></script>
 <script src="js/app-items.js?v=dev"></script>
 <script src="js/app-list.js?v=dev"></script>
 <script src="js/app-calendar.js?v=dev"></script>
