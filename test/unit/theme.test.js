@@ -176,14 +176,14 @@ test('styles.css: 2つのテーマで、選択・今日・通知の帯の文字�
   }
 });
 
-test('styles.css: ボタンのホバーの動きは、ホバーできる端末（hover:hover と pointer:fine）の中だけにあり、transform を使わない', () => {
+test('styles.css: 主要ボタンの動きはホバー端末だけで、reduced-motion では止まる', () => {
   const at = css.indexOf('@media (hover:hover) and (pointer:fine){');
   assert.ok(at >= 0, 'ホバーの端末だけのメディアがある');
   const block = css.slice(at, css.indexOf('\n}', at));
-  for (const sel of ['.btn:hover', '.chip:hover', '.fab:hover', '.gear:hover', '.nav:hover', '.tab:hover', '.act.main:hover']) assert.ok(block.includes(sel), sel);
-  assert.ok(!/animation:btn-hop/.test(css.slice(0, at)), 'メディアの外でホバーの動きを付けない');
-  const kf = /@keyframes btn-hop\{([^}]*\}){3}\}/.exec(css);
-  assert.ok(kf && !kf[0].includes('transform'), '.fab の位置決め（transform）を上書きしない');
+  for (const sel of ['.btn:hover', '.chip:hover', '.fab:hover', '.gear:hover', '.nav:hover', '.tab:hover', '.act.main:hover', '.rec-do:hover', '.msel-btn:hover', '.mdate-btn:hover']) assert.ok(block.includes(sel), sel);
+  assert.match(block, /translate:0 -1px/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{[^}]*transition:none!important/);
+  assert.match(css, /:active\{scale:\.97\}/);
 });
 
 /* ---- 日数タイル（D24）：サイズをそろえ、印紙風の装飾を付ける ---- */
@@ -268,10 +268,10 @@ test('styles.css: スマホ幅（720px 以下）のタブの選択は面を持�
   assert.match(sel[1], /color:var\(--color-accent-ink\)/);
 });
 
-test('styles.css: 選んだチップは青緑の面と白い文字で選択を示す', () => {
+test('styles.css: 選んだチップは淡い青緑の面と濃い文字で選択を示す', () => {
   const chip = compBlock('.chip[aria-pressed="true"]');
-  assert.match(chip, /background:var\(--color-accent\)/);
-  assert.match(chip, /color:var\(--color-on-accent\)/);
+  assert.match(chip, /background:var\(--color-accent-soft\)/);
+  assert.match(chip, /color:var\(--color-accent-ink\)/);
   assert.match(components,/html\[data-theme="dark"\] \.chip\[aria-pressed="true"\]\{background:transparent/);
   assert.match(components,/html\[data-theme="dark"\] \.picks\.has-rec\{/);
   assert.match(components,/html\[data-theme="dark"\] \.tabs\{/);

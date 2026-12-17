@@ -244,6 +244,8 @@ header{
   flex:0 0 auto;border:0;background:none;padding:var(--spacing-2) 10px;font-size:var(--font-size-m);font-weight:var(--font-weight-regular);color:var(--color-text-tertiary);
   white-space:nowrap
 }
+.tab{transition:color 180ms ease-out,box-shadow 180ms ease-out,scale 180ms ease-out}
+.tab:active{scale:.97}
 .tab:hover{color:var(--color-text-primary)}
 .tab[aria-selected="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .tab-badge{display:inline-block;margin-left:var(--spacing-1);background:var(--color-danger);color:var(--color-on-danger);font-family:var(--font-family-num);font-size:var(--font-size-xs);font-weight:600;line-height:1;padding:2px var(--spacing-1);border-radius:var(--radius-element);vertical-align:1px}
@@ -255,11 +257,13 @@ header{
   flex:0 0 auto;border:1px solid var(--color-border);background:var(--color-background-surface);color:var(--color-text-secondary);
   border-radius:var(--radius-element);padding:var(--spacing-1) var(--spacing-3);font-size:var(--font-size-m);white-space:nowrap;min-height:36px
 }
+.chip{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.chip:active{scale:.97}
 .chip:hover{border-color:var(--color-text-tertiary);color:var(--color-text-primary)}
 /* 絞り込みの列のチップは枠を消し、選んだものだけ面で示す */
 .filters .chip{border-color:transparent;background:none;min-height:40px}
 /* 選んだチップ：形は選んでいないものと同じで、薄い青緑の面と濃い青緑の文字で示す（1色1役割） */
-.chip[aria-pressed="true"]{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-on-accent)}
+.chip[aria-pressed="true"]{background:var(--color-accent-soft);border-color:var(--color-accent-soft);color:var(--color-accent-ink)}
 html[data-theme="dark"] .chip[aria-pressed="true"]{background:transparent;border-color:var(--color-accent-ink);color:var(--color-accent-ink)}
 
 /* ---- 一覧の見出し（見本の .sec-head：文字の後ろに線）。期限切れの見出しは赤 ---- */
@@ -313,6 +317,8 @@ html[data-theme="dark"] .card.over{background:var(--color-sticky);border-color:t
   background:transparent;color:var(--color-text-primary);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1
 }
 .card .done-btn:hover{background:var(--color-background-surface)}
+.card .done-btn{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,color 180ms ease-out}
+.card .done-btn:active{scale:.97}
 .title{font-family:var(--font-family-hand);font-size:var(--font-size-xl);font-weight:var(--font-weight-hand);margin:0 0 var(--spacing-1);line-height:1.45;word-break:break-word}
 .title-open{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-align:left;border:0;padding:0;background:none;color:inherit;font:inherit;line-height:inherit;word-break:inherit;cursor:pointer}
 .card.done:not(.expanded) .title,.card.done:not(.expanded) .meta,.card.done:not(.expanded) .rail,.card.done:not(.expanded) .acts,.card.done:not(.expanded) .done-btn,.card.done:not(.expanded) .memo-mark,.card.done:not(.expanded) .memo,.card.done:not(.expanded) .chk-prog{display:none}
@@ -363,7 +369,8 @@ html[data-theme="dark"] .card.over{background:var(--color-sticky);border-color:t
 .act{border:0;background:transparent;color:var(--color-text-secondary);border-radius:var(--radius-element);padding:3px 6px;font-size:var(--font-size-m)}
 .act:hover{color:var(--color-text-primary);text-decoration:underline;text-underline-offset:3px}
 /* 完了：塗らない枠のボタン（主役の大きいボタンは今日の一手だけ） */
-.act.main{background:transparent;color:var(--color-text-primary);border:1px solid var(--color-border-strong);font-weight:var(--font-weight-bold);padding:3px 10px;margin-right:var(--spacing-1)}
+.act.main{background:transparent;color:var(--color-text-primary);border:1px solid var(--color-border-strong);font-weight:var(--font-weight-bold);padding:3px 10px;margin-right:var(--spacing-1);transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.act.main:active{scale:.97}
 .act.main:hover{text-decoration:none;border-color:var(--color-text-secondary)}
 .act.primary{color:var(--color-text-secondary)}
 .act.danger{color:var(--color-text-tertiary);margin-left:auto}
@@ -414,7 +421,8 @@ html[data-theme="dark"] .sum{border-color:var(--color-border-subtle);background:
 .cal-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-regular)}
 .cal-y{font-size:var(--font-size-m);color:var(--color-text-secondary)}
 .cal-head .num{font-size:var(--font-size-4xl);font-weight:var(--font-weight-bold);margin-right:var(--spacing-1)}
-.nav{border:1px solid var(--color-border);background:none;border-radius:var(--radius-element);width:36px;height:36px;font-size:var(--font-size-l);color:var(--color-text-secondary)}
+.nav{border:1px solid var(--color-border);background:none;border-radius:var(--radius-element);width:36px;height:36px;font-size:var(--font-size-l);color:var(--color-text-secondary);transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.nav:active{scale:.97}
 .nav:hover{border-color:var(--color-text-tertiary)}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;border:0}
 .dow{text-align:center;font-size:var(--font-size-xs);padding:0 0 6px;margin-bottom:var(--spacing-1);color:var(--color-text-tertiary);border:0;border-bottom:1.5px dotted var(--color-rule-dotted);font-weight:var(--font-weight-regular)}
@@ -535,10 +543,11 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
   border-radius:var(--radius-full);padding:var(--spacing-3) var(--spacing-6);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);letter-spacing:.06em;
   box-shadow:0 0 0 4px var(--color-background-body)
 }
+.fab{transition:translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,color 180ms ease-out}
 .fab-plus{margin-right:var(--spacing-1)}
 /* スマホのタブの形（印と「新規予定」）は、広い画面では出さない */
 .fab-ico,.fab-tab-name{display:none}
-.fab:active{transform:translateX(-50%) translateY(1px)}
+.fab:active{scale:.97}
 
 /* ---- 設定 ---- */
 /* 設定の紙（.sec）：設定の各節と、一覧の先頭に差し込む .ics の書き出しの案内（js/app.js の .sec.bd-blue）。
@@ -632,6 +641,8 @@ dialog.paper-tape .dlg-acts{position:sticky;bottom:0;z-index:2;background:var(--
 #ttDlg.paper-tape .dlg-acts{margin-left:calc(-1 * var(--spacing-5));margin-right:calc(-1 * var(--spacing-5));margin-bottom:calc(-1 * var(--spacing-8));padding-left:var(--spacing-5);padding-right:var(--spacing-5)}
 .wc-dlg.paper-tape .dlg-acts{margin-left:-18px;margin-right:-18px;margin-bottom:calc(-1 * var(--spacing-4));padding-left:18px;padding-right:18px}
 .btn{border:1px solid var(--color-border);background:transparent;border-radius:var(--radius-element);padding:var(--spacing-2) var(--spacing-4);font-size:var(--font-size-l)}
+.btn{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.btn:active{scale:.97}
 .btn:hover{border-color:var(--color-text-tertiary)}
 .btn.fill{background:var(--color-accent);color:var(--color-on-accent);border-color:var(--color-accent);font-weight:var(--font-weight-bold);min-height:var(--target-min)}
 @media (max-width:520px){
@@ -717,6 +728,8 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
   padding:var(--spacing-2) var(--spacing-3);border:1px solid var(--color-border-strong);border-radius:var(--radius-element);
   background:var(--color-background-surface);color:var(--color-text-primary);font-size:var(--font-size-l);text-align:left;cursor:pointer
 }
+.msel-btn{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.msel-btn:active{scale:.97}
 .msel-btn:disabled{color:var(--color-text-tertiary);cursor:default}
 /* 値と一覧の文字は、どの場所でも本文の書体（数字・時刻・アプリの言葉を含むため、--font-family-hand を使わない） */
 .msel-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-family-body)}
@@ -752,7 +765,8 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 .mtime-cols{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-1)}
 .mtime-col{max-height:240px;overflow-y:auto;overscroll-behavior:contain}
 .mtime-col + .mtime-col{border-left:1px solid var(--color-border)}
-.mtime-opt{width:100%;justify-content:center;padding-left:var(--spacing-8);padding-right:var(--spacing-8);border:0;background:transparent;font-variant-numeric:tabular-nums}
+.mtime-opt{width:100%;justify-content:center;padding-left:var(--spacing-8);padding-right:var(--spacing-8);border:0;background:transparent;font-variant-numeric:tabular-nums;transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,color 180ms ease-out}
+.mtime-opt:active{scale:.97}
 .mtime-opt:hover{background:var(--color-accent-soft)}
 .mtime-opt[aria-pressed="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .mtime-opt[aria-pressed="true"] .star{visibility:visible}
@@ -760,6 +774,8 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 /* ---- 自作の日付選択（js/app-datepick.js）。欄の中で通常フロー展開し、ダイアログや固定ボタン帯を覆わない ---- */
 .mdate{width:100%}
 .mdate-btn{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-2);width:100%;min-height:var(--target-min);padding:var(--spacing-1) var(--spacing-2);border:0;border-bottom:1.5px dotted var(--color-rule-dotted);background:transparent;color:var(--color-text-primary);font:inherit;text-align:left;cursor:pointer}
+.mdate-btn,.mdate-nav,.mdate-today,.mdate-clear,.mdate-day{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.mdate-btn:active,.mdate-nav:active,.mdate-today:active,.mdate-clear:active,.mdate-day:active{scale:.97}
 .mdate-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:1px}
 .mdate-btn.is-empty span:first-child{color:var(--color-text-tertiary)}
 .mdate-pop{margin-top:var(--spacing-2);padding:var(--spacing-2);border:1px solid var(--color-border);border-radius:var(--radius-popover);background:var(--color-background-surface);color:var(--color-text-primary);box-shadow:var(--shadow-popover);max-width:100%;box-sizing:border-box}
@@ -934,6 +950,8 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 .gear{position:absolute;top:var(--spacing-3);right:0;width:var(--target-min);height:var(--target-min);display:inline-flex;align-items:center;justify-content:center;
   border:0;background:none;border-radius:var(--radius-container);color:var(--color-text-secondary);padding:0}
 .gear--theme{right:52px}
+.gear{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.gear:active{scale:.97}
 .gear svg{width:20px;height:20px}
 .gear:hover{color:var(--color-text-primary);border-color:var(--color-text-tertiary)}
 .gear[aria-pressed="true"]{color:var(--color-accent-ink)}
@@ -977,7 +995,7 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
     border:0;border-radius:var(--radius-element);background:transparent;color:var(--color-text-tertiary);box-shadow:none;
     font-size:var(--font-size-m);font-weight:var(--font-weight-regular);letter-spacing:normal;z-index:30}
   .fab:hover{color:var(--color-text-primary)}
-  .fab:active{transform:translateX(-50%) translateY(1px)}
+  .fab:active{scale:.97}
   .fab-plus,.fab-text{display:none}
   .fab-ico{display:block;width:22px;height:22px;flex-shrink:0}
   .fab-tab-name{display:block;white-space:nowrap}
@@ -1279,6 +1297,8 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .rec-do{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:var(--spacing-4);border:0;border-radius:var(--radius-container);
   background:var(--color-accent);color:var(--color-on-accent);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);letter-spacing:.06em}
 .rec-do::before{content:"✓";margin-right:var(--spacing-2)}
+.rec-do{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,color 180ms ease-out}
+.rec-do:active{scale:.97}
 .rec-do:active{translate:0 1px}
 html[data-theme="dark"] .picks.has-rec{border-color:var(--color-border-subtle);background:var(--color-background-surface);box-shadow:none}
 html[data-theme="dark"] .picks.has-rec::before,html[data-theme="dark"] .picks.has-rec::after{background:var(--color-background-body)}
@@ -1337,13 +1357,11 @@ main[inert],.fab[inert]{opacity:.55}
 /* 定時の通知が届いたか（設定） */
 .notify-log{margin-top:var(--spacing-2);font-size:var(--font-size-m);color:var(--color-text-secondary)}
 .notify-log .notify-fail{margin-top:var(--spacing-1);color:var(--color-danger);font-weight:var(--font-weight-bold)}
-/* ボタンのホバー：上に 2px 跳ねて戻る。マウスなど、ホバーできる端末だけ（タッチの端末でタップ後に動きが残らないように）。
-   translate プロパティで動かす（.fab は位置決めに transform を使っているので、transform を上書きしない）。
-   動きを減らす設定では、全体を止める規則（prefers-reduced-motion）で止まる */
-@keyframes btn-hop{0%{translate:0 0}40%{translate:0 -2px}100%{translate:0 0}}
+/* ホバーできる端末だけ、主要ボタンをわずかに浮かせる */
 @media (hover:hover) and (pointer:fine){
-  .btn:hover,.chip:hover,.fab:hover,.gear:hover,.nav:hover,.tab:hover,.act.main:hover{animation:btn-hop var(--motion-duration-hop) ease-out}
+  .btn:hover,.chip:hover,.fab:hover,.gear:hover,.nav:hover,.tab:hover,.act.main:hover,.card .done-btn:hover,.rec-do:hover,.msel-btn:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-today:hover,.mdate-clear:hover,.mdate-day:hover,.mtime-opt:hover{translate:0 -1px;box-shadow:var(--shadow-sheet)}
 }
+@media (prefers-reduced-motion:reduce){.btn,.chip,.fab,.gear,.nav,.tab,.act.main,.card .done-btn,.rec-do,.msel-btn,.mtime-opt,.mdate-btn,.mdate-nav,.mdate-today,.mdate-clear,.mdate-day{transition:none!important} .btn:hover,.chip:hover,.fab:hover,.gear:hover,.nav:hover,.tab:hover,.act.main:hover,.card .done-btn:hover,.rec-do:hover,.msel-btn:hover,.mtime-opt:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-today:hover,.mdate-clear:hover,.mdate-day:hover{translate:none!important;box-shadow:none!important}.btn:active,.chip:active,.fab:active,.gear:active,.nav:active,.tab:active,.act.main:active,.card .done-btn:active,.rec-do:active,.msel-btn:active,.mtime-opt:active,.mdate-btn:active,.mdate-nav:active,.mdate-today:active,.mdate-clear:active,.mdate-day:active{scale:1!important}}
 /* カテゴリーのアイコン：文字の高さに合わせた小さな画像（行の高さを変えない） */
 .cat-ico{display:inline-block;width:1.15em;height:1.15em;margin-right:var(--spacing-1);vertical-align:-.2em;border-radius:var(--radius-inner);object-fit:cover;flex-shrink:0}
 .witem .cat-ico{align-self:center;margin-right:0}
