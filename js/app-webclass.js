@@ -53,8 +53,8 @@ function openWebclassPreview(parsed){
   var rows=WC.wcPlan(parsed.entries, db.items, db.wcExcluded, now).filter(function(r){ return r.state!=="registered"; });
   var sel=rows.map(function(r){ return r.selected; });
   var state={filter:"all", q:"", showEx:false, sort:"csv"};
-  var dlg=h('<dialog class="wc-dlg paper paper-tape"><div class="dlg-in">'+
-    '<h2><span class="star paper-deco" aria-hidden="true"></span>WebClass の CSV から取り込む</h2>'+
+  var dlg=h('<dialog class="wc-dlg paper"><div class="dlg-in">'+
+    '<h2>WebClass の CSV から取り込む</h2>'+
     '<p class="wc-sum note"></p>'+
     '<div class="wc-tools"><div class="row wc-filters"></div><div class="wc-sort-row"><span class="wc-sort-l" id="wcSortLabel">並び順</span><select class="wc-sort">'+
     '<option value="csv">CSVの順（既定）</option><option value="dueAsc">締切が近い順</option><option value="dueDesc">締切が遠い順</option><option value="title">教材名順</option><option value="course">コース名順</option></select></div>'+
