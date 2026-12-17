@@ -38,11 +38,12 @@ import { HttpError, readJson } from './http.js';
 import { DISCORD_SCHEMA, collect } from './discord.js';
 import { DISCORD_IMPORT_SCHEMA, getPending, postImport } from './discord-import.js';
 import { NOTES_WEEKLY_SCHEMA, getNotesWeekly, postNotesWeekly } from './notes-weekly.js';
+import { WEBCLASS_SYNC_SCHEMA, getWebclassStatus, postWebclassFailure, postWebclassSync } from './webclass-sync.js';
 
 const MIN_KEY_LENGTH = 24;
 // D1 の1行の上限は 2,000,000 バイト。日本語は1文字3バイトなので、文字数ではなくバイト数で測る（余裕を残した値）
 const MAX_DATA_BYTES = 1_900_000;
-const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'place', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt', 'fromRep', 'fromRepKey', 'classId']; // 項目の中で、あれば文字列でなければならない値
+const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'place', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'wcKey', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt', 'fromRep', 'fromRepKey', 'classId']; // 項目の中で、あれば文字列でなければならない値
 const SNAPSHOT_INTERVAL = 30 * 60; // 世代バックアップを残す間隔（秒）。自動同期の連続保存で増えすぎないようにする
 const SNAPSHOT_LIST_LIMIT = 200;
 const AUTH_MISS_MAX = 10; // 認証の失敗を許す回数（IP ごと）
@@ -59,6 +60,7 @@ const SCHEMA = [
   ...DISCORD_SCHEMA,
   ...DISCORD_IMPORT_SCHEMA,
   ...NOTES_WEEKLY_SCHEMA,
+  ...WEBCLASS_SYNC_SCHEMA,
 ];
 
 const DOC_ID = 'main';
@@ -129,7 +131,10 @@ async function sameSecret(given, expected) {
 }
 
 // 鍵ごとに失敗の数を分けて数える（別の鍵の失敗で、アプリが止まらないように）
-const AUTH_PREFIX = { APP_KEY: 'auth:', USAGE_TOKEN: 'auth:usage:', DISCORD_IMPORT_TOKEN: 'auth:discord:', NOTES_DIGEST_TOKEN: 'auth:notes:' };
+const AUTH_PREFIX = {
+  APP_KEY: 'auth:', USAGE_TOKEN: 'auth:usage:', DISCORD_IMPORT_TOKEN: 'auth:discord:',
+  NOTES_DIGEST_TOKEN: 'auth:notes:', WEBCLASS_SYNC_TOKEN: 'auth:webclass:',
+};
 
 async function authorize(env, request, secretName = 'APP_KEY') {
   // ダッシュボードに貼ったキーの前後に空白や改行が混ざっても通るようにする
@@ -392,6 +397,41 @@ async function appendItems(env, build) {
   throw new HttpError(409, '締切データの保存が他の端末の更新と何度もぶつかりました。次の回にやり直します');
 }
 
+/**
+ * 締切データを安全にマージ更新する（WebClass 自動取り込み用）。
+ * mutate(data) が true を返したときだけ保存する（変更が0件なら rev を進めない）。
+ * 版が衝突したら読み直して最大4回やり直す。保存前の内容は putData と同じ間隔で世代バックアップに残す。
+ */
+async function mutateDoc(env, mutate, onBytes) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const cur = await env.DB.prepare('SELECT json, rev FROM docs WHERE id = ?').bind(DOC_ID).first();
+    if (!cur) throw new HttpError(409, '締切データがまだありません。アプリで一度保存してください');
+    const data = JSON.parse(cur.json);
+    const changed = await mutate(data);
+    if (!changed) {
+      if (onBytes) onBytes(utf8Bytes(cur.json, MAX_DATA_BYTES));
+      return false;
+    }
+    const t = now(env);
+    data.updatedAt = new Date(t * 1000).toISOString();
+    checkData(data);
+    const text = JSON.stringify(data);
+    const bytes = utf8Bytes(text, MAX_DATA_BYTES);
+    if (bytes > MAX_DATA_BYTES) throw new HttpError(413, '締切データが大きすぎます');
+    const last = await env.DB.prepare('SELECT MAX(at) AS at FROM snapshots').first('at');
+    const stmts = [];
+    if (last === null || t - last >= SNAPSHOT_INTERVAL) stmts.push(env.DB.prepare('INSERT INTO snapshots (at, rev, json) VALUES (?, ?, ?)').bind(t, cur.rev, cur.json));
+    const upd = env.DB.prepare('UPDATE docs SET json = ?, rev = rev + 1, updated_at = ?, saved_at = ? WHERE id = ? AND rev = ?')
+      .bind(text, data.updatedAt, t, DOC_ID, cur.rev);
+    const results = await env.DB.batch([...stmts, upd]);
+    if (results[results.length - 1].meta.changes === 1) {
+      if (onBytes) onBytes(bytes);
+      return true;
+    }
+  }
+  throw new HttpError(409, '締切データの保存が他の端末の更新と何度もぶつかりました。次の回にやり直します');
+}
+
 async function listSnapshots(env) {
   const { results } = await env.DB.prepare('SELECT id, at, rev, LENGTH(json) AS size FROM snapshots ORDER BY id DESC LIMIT ?')
     .bind(SNAPSHOT_LIST_LIMIT).all();
@@ -555,10 +595,31 @@ async function route(env, request) {
   }
   if (path === '/api/notes/weekly' && ['GET', 'POST'].includes(method)) {
     const token = secret(env, 'NOTES_DIGEST_TOKEN');
-    if (token && [secret(env, 'DISCORD_IMPORT_TOKEN'), secret(env, 'USAGE_TOKEN')].includes(token)) throw new HttpError(503, 'NOTES_DIGEST_TOKEN は他の用途の鍵と別の値にしてください');
+    if (token && [secret(env, 'DISCORD_IMPORT_TOKEN'), secret(env, 'USAGE_TOKEN'), secret(env, 'WEBCLASS_SYNC_TOKEN')].includes(token)) throw new HttpError(503, 'NOTES_DIGEST_TOKEN は他の用途の鍵と別の値にしてください');
     await authorize(env, request, 'NOTES_DIGEST_TOKEN');
     if (method === 'GET') return json(await getNotesWeekly(env, url));
     const result = await postNotesWeekly(env, now(env), url, await readJson(request, 8_000));
+    return json(result.body, result.status);
+  }
+  if (
+    (path === '/api/webclass/sync' && method === 'POST')
+    || (path === '/api/webclass/failure' && method === 'POST')
+    || (path === '/api/webclass/status' && method === 'GET')
+  ) {
+    const token = secret(env, 'WEBCLASS_SYNC_TOKEN');
+    if (token && [secret(env, 'DISCORD_IMPORT_TOKEN'), secret(env, 'USAGE_TOKEN'), secret(env, 'NOTES_DIGEST_TOKEN')].includes(token)) {
+      throw new HttpError(503, 'WEBCLASS_SYNC_TOKEN は他の用途の鍵と別の値にしてください');
+    }
+    await authorize(env, request, 'WEBCLASS_SYNC_TOKEN');
+    if (path === '/api/webclass/status') return json(await getWebclassStatus(env));
+    if (path === '/api/webclass/failure') {
+      const result = await postWebclassFailure(env, now(env), await readJson(request, 16_000));
+      return json(result.body, result.status);
+    }
+    const result = await postWebclassSync(env, now(env), url, await readJson(request, 450_000), {
+      mutateDoc: (mutate, onBytes) => mutateDoc(env, mutate, onBytes),
+      loadDoc: () => loadRaw(env),
+    });
     return json(result.body, result.status);
   }
   const usageRoute = path === '/api/usage' && ['GET', 'PUT'].includes(method);

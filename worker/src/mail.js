@@ -6,6 +6,7 @@
 // 前日の夜（20:23）と当日の早朝（5:23）の2回送る。
 import { addDaysStr, cmpStr, dateStr, diffDays, jstParts } from './time.js';
 import { APP_NAME } from './brand.js';
+import { summarizeWebclassMemoForMail } from './webclass-sync.js';
 
 export const SUBJECT_PREFIX = `【${APP_NAME}】`;
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
@@ -45,7 +46,7 @@ function line(e, today) {
   let s = `- ${mark}${oneLine(e.title)} ［${oneLine(e.category)}］ ${when}${extra}`;
   if (e.repeat) s += ` ／${oneLine(e.repeat)}`;
   if (typeof e.place === 'string' && e.place) s += `\n    場所： ${oneLine(e.place)}`;
-  if (typeof e.memo === 'string' && e.memo) s += `\n    メモ： ${oneLine(e.memo)}`;
+  if (typeof e.memo === 'string' && e.memo) s += `\n    メモ： ${oneLine(summarizeWebclassMemoForMail(e.memo))}`;
   return s;
 }
 
@@ -103,8 +104,9 @@ function prioritySection(items, target) {
 
 /**
  * メール本文。feed は buildFeed の結果、target は "YYYY-MM-DD"。feed.items は buildFeed の順（締切日順）で並んでいること（節の並びがそれに頼っている）。
+ * opts.webclassFailures（未解消かつ3回以上の WebClass 取り込み失敗の配列）があるときだけ末尾に節を足す（空なら従来と1文字も変わらない）。
  */
-export function buildMailBody(feed, target) {
+export function buildMailBody(feed, target, opts = {}) {
   const items = feed.items ?? [];
   const over = items.filter((e) => e.due_date < target);
   const today = items.filter((e) => e.due_date === target);
@@ -149,6 +151,13 @@ export function buildMailBody(feed, target) {
     const limit = rangeEnd ? `　※${jp(rangeEnd)}まで` : '';
     out.push(`■ 8日以降（${countText(later)}）${range}${limit}`);
     out.push(...later.map((e) => line(e, target)));
+    out.push('');
+  }
+  const wcFails = Array.isArray(opts.webclassFailures) ? opts.webclassFailures.filter((x) => typeof x === 'string' && x.trim()) : [];
+  if (wcFails.length) {
+    out.push(`■ WebClass取り込みの未解消エラー（${wcFails.length}件）`);
+    for (const f of wcFails) out.push(`- ${oneLine(f)}`);
+    out.push('※ WebClassを開いて正常に取り込まれると、この表示は自動で消えます。');
     out.push('');
   }
   out.push('-- ');
