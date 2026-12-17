@@ -484,7 +484,7 @@ function cardStateOf(it){
   var st;
   if(due<now) st="over";
   else {
-    var n=daysBetween(now, ongoing?due:refDate(it));
+    var n=daysBetween(now, due);
     st=n<=0?"today":n<=3?"soon":n<=7?"near":"far";
   }
   // 日数の列の「超過／あと」と同じことを言う判子は付けない。進行中だけ、文字の印で示す
@@ -537,15 +537,16 @@ function cardOf(it, opts){
   var numClass=tileNumClass(r);
   // AI が足して、まだ確認していない項目（完了したものは、確認の手段がないので、ふつうの項目と同じに出す）
   var aiPending=!!it.unverified && !it.done;
-  var dateLabel=fmtDay(d), statusLabel=it.done?"完了":r.n+" "+r.u+(r.w?" "+r.w:"");
+  var dateLabel=fmtDay(d), statusLabel=it.done?"完了":(st==="over"?"超過":st==="today"?"今日":st==="soon"?"近い":"あと");
   var same=!!opts.sameDate&&!it.done;
-  var stub=same?'<span class="same-day-mark" aria-hidden="true">〃</span><span class="u" aria-hidden="true">同じ日</span>':
-    '<span class="stub-month">'+(d.getMonth()+1)+'月</span><b class="n num'+(numClass?" "+numClass:"")+'">'+d.getDate()+'</b><span class="u">'+DOW[d.getDay()]+'曜</span><span class="u">'+escHtml(r.n)+" "+escHtml(r.u)+(r.w?" "+escHtml(r.w):"")+'</span>';
+  var statusWord=st==="over"?"超過":st==="today"?"今日":st==="soon"?"近い":"あと";
+  var stub=same?'<span class="same-day-mark" aria-hidden="true">〃</span><span class="u">同じ日</span><span class="u state-word">'+statusWord+'</span>':
+    '<span class="stub-month">'+(d.getMonth()+1)+'月</span><b class="n num'+(numClass?" "+numClass:"")+'">'+d.getDate()+'</b><span class="u">'+DOW[d.getDay()]+'曜</span><span class="u state-word">'+statusWord+'</span>';
   var accessible=dateLabel+"、"+statusLabel+"、"+it.title;
-  var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+(it.done?" folded":"")+'" data-id="'+escHtml(it.id)+'" aria-label="'+escHtml(accessible)+'">'+
+  var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+'" data-id="'+escHtml(it.id)+'" aria-label="'+escHtml(accessible)+'">'+
     '<div class="left" aria-hidden="true">'+stub+'</div><div class="perforation" aria-hidden="true"></div>'+
     '<div class="body">'+
-      '<h3 class="title"><button type="button" class="title-open" aria-label="'+escHtml("編集: "+it.title)+'">'+escHtml(it.title)+'</button></h3>'+
+      '<h3 class="title">'+(it.done||isCopy?escHtml(it.title):'<button type="button" class="title-open" aria-label="'+escHtml("編集: "+it.title)+'">'+escHtml(it.title)+'</button>')+'</h3>'+
       // 1行目は「いつ」（状態の判子と日時）、2行目は属性。日時がどのカードでも同じ位置に来る
       '<div class="meta meta-when">'+(badge?'<span class="badge '+badge[2]+'"><i aria-hidden="true">'+badge[0]+'</i>'+badge[1]+'</span>':'')+
       (aiPending?'<span class="badge ai-unverified"><i aria-hidden="true">?</i>未確認</span>':'')+
@@ -564,14 +565,15 @@ function cardOf(it, opts){
       (it.rep&&it.rep!=="none"?'<span class="cat">'+({weekly:"毎週",biweekly:"隔週",monthly:"毎月",yearly:"毎年"}[it.rep])+
         (it.repCount>0?" 残"+it.repCount+"回":"")+'</span>':"")+'</div>'+
       // 未確認のあいだは、メモの代わりに AI の根拠などを出す（取り込みのメモは同じ内容なので、二重に出さない）
-      (it.memo&&!aiPending?'<button type="button" class="memo-mark" aria-label="メモあり。編集画面を開く" title="メモあり">▤</button>':"")+
+      (it.memo&&!aiPending?(checklistProgress(it.memo)?memoChecklistHtml(it.memo,!!it.done||isCopy)+'<div class="chk-prog" aria-label="チェックリスト"></div>':'<button type="button" class="memo-mark" aria-label="メモあり。編集画面を開く" title="メモあり">▤</button>'):"")+
       (aiPending?aiInfoHtml(it):"")+
       (isStale(it)&&!it.done?'<p class="stale-note"><b>滞留</b> '+overdueDays(it)+'日が過ぎています。まだ必要ですか？完了か削除をおすすめします。</p>':"")+
       '<div class="rail"><i data-st="width:'+pct+'%"></i></div>'+
       '<div class="acts"></div>'+
     '</div></article>');
   wireChecklist(el, it);
-  el.querySelector(".title-open").onclick=function(){ if(!it.done&&!isCopy) openDialog(it); };
+  var titleOpen=el.querySelector(".title-open");
+  if(titleOpen) titleOpen.onclick=function(){ openDialog(it); };
   var memoMark=el.querySelector(".memo-mark");
   if(memoMark) memoMark.onclick=function(){ if(!it.done&&!isCopy) openDialog(it); };
   var acts=el.querySelector(".acts");
@@ -616,7 +618,8 @@ function cardOf(it, opts){
   } else {
     var foldedLabel=h('<button type="button" class="done-summary" aria-expanded="false"></button>');
     foldedLabel.textContent="✓ 済　"+it.title;
-    foldedLabel.onclick=function(){ el.classList.toggle("expanded"); foldedLabel.setAttribute("aria-expanded",el.classList.contains("expanded")?"true":"false"); };
+    foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+"（詳細を表示）");
+    foldedLabel.onclick=function(){ var open=el.classList.toggle("expanded"); foldedLabel.setAttribute("aria-expanded",open?"true":"false"); foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+(open?"（詳細を隠す）":"（詳細を表示）")); };
     el.querySelector(".body").insertBefore(foldedLabel,el.querySelector(".body").firstChild);
     add("戻す","",function(){
       // 完了の記録とEXPも取り消す（同じ締切を何度も完了→戻すでEXPが増えないように）
@@ -637,13 +640,12 @@ function cardOf(it, opts){
     acts.parentNode.appendChild(more);
   }
   if(roundDone){
-    var doneBtn=h('<button type="button" class="done-btn" data-sfx="own" aria-label="完了にする" title="完了にする">✓</button>');
+    var doneBtn=h('<button type="button" class="done-btn" data-sfx="own" aria-label="'+escHtml("完了にする: "+it.title)+'" title="完了にする">✓</button>');
     doneBtn.onclick=function(){ complete(it, el); };
-    el.insertBefore(doneBtn,el.querySelector(".body"));
+    el.querySelector(".title").appendChild(doneBtn);
   }
   // 付箋の地の色は、予定につけた色（個別の色が無ければカテゴリの色）を薄めたものにする（混ぜ方は CSS 側）
   el.style.setProperty("--card-col", itemColor(it));
-  if(st==="today") el.classList.add("today");
   return el;
 }
 

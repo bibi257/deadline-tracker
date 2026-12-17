@@ -277,6 +277,8 @@ header{
   border-radius:var(--radius-sticky);padding:0;margin-bottom:var(--spacing-3);min-height:80px
 }
 .card .body{padding:8px 0 8px 10px;min-width:0;grid-column:3;grid-row:1}
+html[data-theme="dark"] .card{background:color-mix(in srgb,var(--card-col,var(--color-sticky)) var(--sticky-tint),var(--color-paper));box-shadow:var(--shadow-sticky)}
+html[data-theme="dark"] .card.over{background:var(--color-sticky);border-color:transparent}
 /* 完了：色あせた付箋。地は不透明（透明にすると固定の背景の装飾が透けて、カードの上に出て見える） */
 .card.done{border:1px dashed var(--color-border);background:var(--color-sticky-done);box-shadow:none;min-height:44px}
 /* 超過は枠を付けない。地は色を混ぜず元の付箋色のまま。赤は日数の列の数字・「超過」・日時の文字だけ */
@@ -292,6 +294,8 @@ header{
 .card.today .left .n,.card.today .left .u{color:var(--color-status-today-text);font-weight:var(--font-weight-bold)}
 .card.over .left{background:var(--color-status-overdue-bg)}
 .card.over .left .n,.card.over .left .u{color:var(--color-status-overdue-text)}
+.card.over .left .stub-month{color:var(--color-status-overdue-text)}
+.card.stale .left{background-image:repeating-linear-gradient(135deg,transparent 0 5px,var(--color-stag-line) 5px 6px)}
 .card.done .left,.card.done .perforation{display:none}.card.done .body{grid-column:1/5;padding:0 6px}
 .stub-month{font-size:var(--font-size-xs);line-height:1.1;color:var(--color-text-secondary)}
 .same-day-mark{font-size:var(--font-size-xl);line-height:1.1}
@@ -302,7 +306,7 @@ header{
 .card.done .left .n{color:var(--color-text-tertiary)}
 /* 完了の丸ボタン（付箋の右の列）：予定の色の細い丸に ✓。押せる大きさは 44px（--target-min）。「…」は本文の中に残す */
 .card .done-btn{
-  grid-column:4;grid-row:1;justify-self:center;align-self:center;flex:none;width:var(--target-min);height:var(--target-min);margin:0;padding:0;
+  position:absolute;right:2px;top:50%;transform:translateY(-50%);flex:none;width:var(--target-min);height:var(--target-min);margin:0;padding:0;
   display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-full);
   border:1.5px solid color-mix(in srgb,var(--card-col,var(--color-sticky)) 40%,var(--color-text-primary));
   background:transparent;color:var(--color-text-primary);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1
@@ -310,8 +314,9 @@ header{
 .card .done-btn:hover{background:var(--color-background-surface)}
 .title{font-family:var(--font-family-hand);font-size:var(--font-size-xl);font-weight:var(--font-weight-hand);margin:0 0 var(--spacing-1);line-height:1.45;word-break:break-word}
 .title-open{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-align:left;border:0;padding:0;background:none;color:inherit;font:inherit;line-height:inherit;word-break:inherit;cursor:pointer}
-.card.done:not(.expanded) .title,.card.done:not(.expanded) .meta,.card.done:not(.expanded) .rail,.card.done:not(.expanded) .acts,.card.done:not(.expanded) .done-btn{display:none}
+.card.done:not(.expanded) .title,.card.done:not(.expanded) .meta,.card.done:not(.expanded) .rail,.card.done:not(.expanded) .acts,.card.done:not(.expanded) .done-btn,.card.done:not(.expanded) .memo-mark,.card.done:not(.expanded) .memo,.card.done:not(.expanded) .chk-prog{display:none}
 .card.done:not(.expanded) .done-summary{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.done.expanded .done-summary{display:block}
 .done-summary{display:none;border:0;background:none;color:var(--color-text-secondary);font:inherit;text-align:left;width:100%;min-height:44px;padding:8px}
 .memo-mark{display:inline-block;margin-top:2px;padding:0;border:0;background:none;color:var(--color-text-secondary);font-size:var(--font-size-s);cursor:pointer}
 .card.done .title{text-decoration:line-through;text-decoration-color:var(--color-text-tertiary);color:var(--color-text-secondary)}
@@ -510,7 +515,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
   background:var(--color-background-body);border:1px solid var(--color-text-tertiary);color:var(--color-text-primary)
 }
 .dv-ev.over,.dv-ev.today{border-color:var(--color-status-overdue-text);background:var(--color-status-overdue-bg)}
-.dv-ev.soon{border-color:var(--color-status-today-text);background:var(--color-status-today-bg)}
+.dv-ev.soon{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .dv-ev.near{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .dv-ev.routine{border-color:var(--color-routine);background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
 .dv-ev b{font-weight:var(--font-weight-bold);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

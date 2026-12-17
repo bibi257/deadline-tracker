@@ -304,8 +304,9 @@ test('カードの完了: 完了ボタン（.done-btn）は右列に付き、ほ
   const src = appSourceAll();
   // 丸ボタンを出す条件（未確認でない・未完了・複製でない）と、付箋の右の列への追加
   assert.match(src, /var roundDone=!aiPending && !it\.done && !isCopy;/);
-  assert.match(src, /<button type="button" class="done-btn" data-sfx="own" aria-label="完了にする" title="完了にする">✓<\/button>/);
-  assert.match(src, /doneBtn\.onclick=function\(\)\{ complete\(it, el\); \};\s*el\.insertBefore\(doneBtn,el\.querySelector\("\.body"\)\);/);
+  assert.match(src, /aria-label="'\+escHtml\("完了にする: "\+it\.title\)/);
+  assert.match(src, /title="完了にする">✓<\/button>/);
+  assert.match(src, /doneBtn\.onclick=function\(\)\{ complete\(it, el\); \};\s*el\.querySelector\("\.title"\)\.appendChild\(doneBtn\);/);
   // 丸ボタンを出すカードは「…」を出して、ほかの操作をそこに畳む（完了は畳まない）
   assert.match(src, /if\(mainAct \|\| roundDone\)\{/);
   assert.doesNotMatch(src, /add\("完了にする",aiPending\?"":"main"/);

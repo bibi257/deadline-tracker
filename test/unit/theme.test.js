@@ -214,6 +214,17 @@ test('styles.css: 予定カードは日付半券・ミシン目・本文・完�
   assert.match(components, /\.left \.u\{[^}]*line-height:1\.4/);
 });
 
+test('半券: 半券の列は60px、残り状態語は1語で折らず、曜日を重ねない。墨の券は従来の地と影', () => {
+  assert.match(components, /grid-template-columns:60px 12px minmax\(0,1fr\) 48px/);
+  assert.match(components, /\.left \.u\{[^}]*white-space:nowrap/);
+  const view = read('js/app-view.js');
+  assert.match(view, /state-word/);
+  assert.doesNotMatch(view, /r\.n\+" "\+r\.u\+\(r\.w\?/);
+  assert.match(components, /\.card\.stale \.left\{background-image:repeating-linear-gradient/);
+  assert.match(components, /html\[data-theme="dark"\] \.card\{background:color-mix\([^}]*var\(--sticky-tint\)[^}]*box-shadow:var\(--shadow-sticky\)/);
+  assert.match(components, /\.dv-ev\.soon\{border-color:var\(--color-status-soon-text\);background:var\(--color-status-soon-bg\)\}/);
+});
+
 test('styles.css: 状態面は超過と今日だけ。操作ボタンは44pxを保つ', () => {
   assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
   assert.match(components, /\.card\.today \.left\{background:var\(--color-status-today-bg\)/);

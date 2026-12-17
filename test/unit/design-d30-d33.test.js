@@ -36,7 +36,7 @@ test('D30: 授業用の色順は36色で重複せず、既知の題名の色を�
 test('D31: 滞留は文字だけで示し、超過カードのメーターと赤い左面を表示しない', () => {
   const css = read('css/styles.css'), view = read('js/app-view.js');
   assert.match(css, /\.card\.over \.rail\{display:none\}/);
-  assert.doesNotMatch(css, /\.card\.stale:not\(\.done\) \.left/);
+  assert.match(css, /\.card\.stale \.left\{background-image:repeating-linear-gradient/);
   assert.match(view, /<b>滞留<\/b> '\+overdueDays/);
   assert.match(css, /\.stale-note\{font-size:var\(--font-size-s\);color:var\(--color-status-overdue-text\);margin:6px 0 0;line-height:1\.5\}/);
 });

@@ -425,7 +425,7 @@ function renderListBody(){
     }
     var previousDate="";
     arr.forEach(function(i){
-      var day=toLocalISO(refDate(i));
+      var day=toLocalISO(parseItemDate(i));
       body.appendChild(cardOf(i,{sameDate:day===previousDate}));
       previousDate=day;
     });

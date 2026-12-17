@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { APP_SCRIPTS } from '../../scripts/build.mjs';
+import { loadAppFunctions } from '../support/appFns.js';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
@@ -19,7 +20,44 @@ test('一覧券: 同日省略・読み上げ名・題名編集・メモ印・完
   assert.match(view, /class="memo-mark" aria-label="メモあり/);
   assert.match(view, /class="done-summary" aria-expanded="false"/);
   assert.match(view, /el\.classList\.toggle\("expanded"\)/);
-  assert.match(list, /cardOf\(i,\{sameDate:day===previousDate\}\)/);
+  assert.match(list, /var day=toLocalISO\(parseItemDate\(i\)\)/);
+  assert.match(view, /state-word/);
+  assert.match(view, /memoChecklistHtml\(it\.memo/);
+  assert.match(view, /\.title"\)\.appendChild\(doneBtn\)/);
+});
+
+test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券の開閉ボタンを確認', () => {
+  function node(){ return { children:[], attrs:{}, appendChild(x){ this.children.push(x); }, setAttribute(k,v){ this.attrs[k]=v; }, getAttribute(k){ return this.attrs[k]; }, querySelector(){ return null; } }; }
+  let article, summary, titleNode;
+  function h(html){
+    if(html.startsWith('<article')){
+      titleNode=node();
+      article={html, classList:{values:new Set(),toggle(k){ if(this.values.has(k)){this.values.delete(k);return false;}this.values.add(k);return true;}}, style:{setProperty(){}}, querySelector(sel){ if(sel==='.title-open')return node(); if(sel==='.memo-mark')return null; if(sel==='.title')return titleNode; if(sel==='.acts'){if(!this.acts){this.acts=node();this.acts.parentNode=node();this.acts.querySelector=()=>null;}return this.acts;} if(sel==='.body'){if(!this.body){this.body=node();this.body.insertBefore=(x)=>{summary=x;};}return this.body;} return null; }};
+      return article;
+    }
+    const out=node();
+    if(html.includes('done-summary')){ summary=out; out.attrs['aria-expanded']='false'; }
+    return out;
+  }
+  const ctx=loadAppFunctions(['cardOf'], {
+    h, DOW:['日','月','火','水','木','金','土'], cardStateOf:(it)=>({cls:it.done?'done':'soon',badge:null}), remainText:()=>({n:3,u:'日後',w:'水曜'}),
+    tileNumClass:()=>'', progressOf:()=>20, isRepeating:()=>false, isStale:()=>false, parseItemDate:(it)=>new Date(it.due),
+    escHtml:(x)=>String(x), fmtDay:(d)=>`${d.getMonth()+1}/${d.getDate()}`, isTimeBlock:()=>false, fmtTime:()=>'', fmtDue:()=> '締切',
+    aiTagHtml:()=>'', itemColor:()=> '#123456', swatch:()=>'', catIcon:()=>'', classTagHtml:()=>'', wireChecklist(){}, techoStyle:()=>false,
+    toLocalISO:()=> '2026-12-17', tomorrowKey:()=> '2026-12-18', isRepeating:()=>false, isStale:()=>false,
+    openDialog(){}, saveAsTemplate(){}, downloadICS(){}, complete(){}, confirm:()=>false, animateCardOut(){}, deleteItem(){},
+    db:{completions:[],items:[]}, save(){}, render(){}, scheduleAutoSync(){}, unnotePickDone(){},
+  });
+  const due='2026-12-19T12:00:00';
+  ctx.cardOf({id:'a',title:'予定A',due,cat:'仕事'}, {sameDate:true});
+  assert.match(article.html,/aria-label="12\/19、近い、予定A"/);
+  assert.match(article.html,/〃<\/span><span class="u">同じ日<\/span><span class="u state-word">近い/);
+  ctx.cardOf({id:'b',title:'完了予定',due,cat:'仕事',done:true});
+  assert.ok(summary, '完了券に開閉ボタンを描画する');
+  assert.equal(summary.attrs['aria-expanded'],'false');
+  summary.onclick();
+  assert.equal(summary.attrs['aria-expanded'],'true');
+  assert.equal(article.classList.values.has('expanded'),true);
 });
 // 分けたファイル：app-*.js のうち app-calc.js（即時関数で DTCalc だけを出す）を除き、app.js を含める
 const SPLIT = APP_SCRIPTS.filter((f) => (f.startsWith('js/app-') && f !== 'js/app-calc.js') || f === 'js/app.js');
