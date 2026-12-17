@@ -69,6 +69,20 @@ export function sanitizeSameOriginUrl(rawUrl, baseUrl, expectedOrigin) {
   }
 }
 
+/** 取得用の一時 URL（同一オリジンの https: 限定・フラグメントと制御文字のみ除去し acs_ 等のクエリは保持） */
+export function sanitizeFetchUrl(rawUrl, baseUrl, expectedOrigin) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim() || !expectedOrigin) return '';
+  try {
+    const u = new URL(stripCtrl(rawUrl).trim(), baseUrl);
+    if (u.protocol !== 'https:') return '';
+    if (u.origin !== new URL(expectedOrigin).origin) return '';
+    u.hash = '';
+    return u.href.length <= 1000 ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+
 /** 教材種別ラベルを期日帳の 5 区分へ正規化する（未知表記も落とさず「その他」にする） */
 export function normalizeKind(raw) {
   const s = clean(raw);
@@ -199,6 +213,12 @@ function contentsIdFromUrl(url) {
   return m ? m[1] : '';
 }
 
+function isAuthLoginPath(pathname) {
+  const path = String(pathname || '');
+  if (/\/course\.php\//i.test(path)) return false;
+  return /(?:^|\/)login(?:\.php|\/|$)/i.test(path);
+}
+
 /** ログイン切れ・SSO リダイレクト判定 */
 export function detectLoginRequired({ doc, responseUrl, expectedOrigin, status, redirectType } = {}) {
   if (redirectType === 'opaqueredirect') return true;
@@ -208,14 +228,18 @@ export function detectLoginRequired({ doc, responseUrl, expectedOrigin, status, 
       const actual = new URL(responseUrl);
       const expected = new URL(expectedOrigin);
       if (actual.origin !== expected.origin) return true;
-      if (/\/login(?:\.php|\/|$)/i.test(actual.pathname)) return true;
+      if (isAuthLoginPath(actual.pathname)) return true;
     } catch {
       return true;
     }
   }
   if (!doc || typeof doc.querySelector !== 'function') return false;
   if (doc.querySelector('input[type="password"]')) return true;
-  if (doc.querySelector('form[action*="login"]')) return true;
+  const forms = typeof doc.querySelectorAll === 'function' ? [...doc.querySelectorAll('form[action]')] : [];
+  for (const form of forms) {
+    const action = form.getAttribute?.('action') || '';
+    if (!/course\.php/i.test(action) && /(?:^|\/)login(?:\.php|\/|\?|$)/i.test(action)) return true;
+  }
   return false;
 }
 
@@ -246,9 +270,10 @@ export function parseCourseList(doc, { origin, baseUrl, termLabel = '', excluded
       const href = a.getAttribute('href') || '';
       if (a.getAttribute('data-native') === 'logout' || /\/logout(?:\.php)?(?:\/|$|\?)/i.test(href)) continue;
       const url = sanitizeSameOriginUrl(href, resolveBase, origin);
+      const fetchUrl = sanitizeFetchUrl(href, resolveBase, origin);
       const rawCid = clean(a.getAttribute('data-course-id') || courseIdFromUrl(url || href));
       const courseId = rawCid ? safeId(rawCid, url) : '';
-      if (!courseId || !url || seen.has(courseId) || excluded.has(courseId) || excluded.has(rawCid)) continue;
+      if (!courseId || !url || !fetchUrl || seen.has(courseId) || excluded.has(courseId) || excluded.has(rawCid)) continue;
       const courseRaw = clean(a.getAttribute('data-course-name') || a.textContent).slice(0, 140);
       if (!courseRaw) continue;
       seen.add(courseId);
@@ -258,6 +283,7 @@ export function parseCourseList(doc, { origin, baseUrl, termLabel = '', excluded
         courseRaw,
         courseName,
         courseUrl: url,
+        courseFetchUrl: fetchUrl,
       });
     }
   }
@@ -293,9 +319,10 @@ export function parseCoursePage(doc, { origin, baseUrl, courseId, courseName, co
     const detailLink = node.querySelector('a[href*="show_info.php"], a.detail[href], a[data-role="detail-link"]');
     const rawItemHref = mainLink?.getAttribute('href') || detailLink?.getAttribute('href') || '';
     const itemUrl = sanitizeUrl(rawItemHref, resolveBase) || sanitizeSameOriginUrl(resolveBase, origin, origin) || origin;
-    // 詳細リンクが明示的に存在する場合のみ detailUrl を設定（本体リンク do_contents.php へのフォールバック GET を防ぐ）
+    // 詳細リンクが明示的に存在する場合のみ detailUrl / detailFetchUrl を設定（本体リンク do_contents.php へのフォールバック GET を防ぐ）
     const detailHref = detailLink?.getAttribute('href') || '';
     const detailUrl = detailHref ? sanitizeSameOriginUrl(detailHref, resolveBase, origin) : '';
+    const detailFetchUrl = detailHref ? sanitizeFetchUrl(detailHref, resolveBase, origin) : '';
 
     const contentsId = clean(
       node.getAttribute('data-contents-id')
@@ -338,6 +365,7 @@ export function parseCoursePage(doc, { origin, baseUrl, courseId, courseName, co
       attachments,
       itemUrl,
       detailUrl,
+      detailFetchUrl,
     });
   });
 
