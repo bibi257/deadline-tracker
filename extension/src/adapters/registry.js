@@ -4,8 +4,8 @@
 // 必須メソッドの契約（戻り値はシリアライズ可能な JSON、Offscreen 内で async/sync どちらも可）:
 //   sanitizeUrl(rawUrl, baseUrl) -> string（https:// の正規化 URL、不正時は ''）
 //   detectLoginRequired({ doc, responseUrl, expectedOrigin, status, redirectType? }) -> boolean
-//   parseCourseList(doc, { origin, baseUrl?, termLabel?, excludedCourseIds? }) -> [{ courseId, courseRaw, courseName, courseUrl }]
-//   parseCoursePage(doc, { origin, baseUrl?, courseId, courseName, courseRaw? }) -> { candidateCount, parsedCount, parseErrors, items }
+//   parseCourseList(doc, { origin, baseUrl?, termLabel?, excludedCourseIds? }) -> [{ courseId, courseRaw, courseName, courseUrl, courseFetchUrl? }]
+//   parseCoursePage(doc, { origin, baseUrl?, courseId, courseName, courseRaw? }) -> { candidateCount, parsedCount, parseErrors, items } （各 item に detailFetchUrl? を付与可）
 //   parseDetailPage(doc, { origin, baseUrl? }) -> { bodyText, attachments: [{ name, url }] }
 
 const REQUIRED_METHODS = [
