@@ -174,7 +174,37 @@ function clipTitle(title) {
   return t.length > MAX_TITLE_LEN ? `${t.slice(0, MAX_TITLE_LEN - 1)}…` : t;
 }
 
-function categoryFor(item) {
+function normalizeWcConfig(raw) {
+  const src = isObj(raw) ? raw : {};
+  const kinds = {};
+  for (const k of ALLOWED_KINDS) kinds[k] = src.kinds?.[k] !== false;
+  const cats = {};
+  for (const k of ALLOWED_KINDS) {
+    const v = src.cats?.[k];
+    cats[k] = isStr(v) && !CTRL_RE.test(v) ? v.trim().slice(0, 20) : (KIND_CATEGORY[k] || '');
+  }
+  return {
+    kinds,
+    cats,
+    noDue: src.noDue === 'skip' ? 'skip' : 'done',
+    importSubmitted: src.importSubmitted !== false,
+    autoComplete: src.autoComplete !== false,
+    skipSelfStudy: src.skipSelfStudy === true,
+    skipOptional: src.skipOptional === true,
+  };
+}
+
+function shouldFilterWebclassItem(item, cfg) {
+  if (cfg.kinds[item.kind] === false) return true;
+  if (cfg.skipSelfStudy && /自習用/.test(item.title || '')) return true;
+  if (cfg.skipOptional && (/任意/.test(item.title || '') || /任意/.test(item.courseRaw || item.courseName || ''))) return true;
+  if (cfg.noDue === 'skip' && !item.dueAt && !item.dueParseError) return true;
+  return false;
+}
+
+function categoryFor(item, cfg) {
+  const custom = cfg?.cats?.[item.kind];
+  if (isStr(custom) && custom) return custom;
   if (item.kind in KIND_CATEGORY) return KIND_CATEGORY[item.kind];
   return item.dueAt || item.dueParseError ? '課題' : '資料';
 }
@@ -535,7 +565,7 @@ function syncDeletedFlags(stateByKey, itemByWcKey, itemById, nowSec, nextStates)
 }
 
 /** 2a. 現行 CSV 取り込み項目（item.wc）との初回突合 */
-function linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, term, summary) {
+function linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, term, cfg, summary) {
   const candidates = [];
   if (inc.courseRaw) candidates.push(legacyWcKey(inc.courseRaw, inc.title));
   candidates.push(legacyWcKey(inc.courseName, inc.title));
@@ -560,7 +590,7 @@ function linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, auto
     const shortBlock = [WC_AUTO_START, `【WebClassリンク】\n${inc.itemUrl}`, WC_AUTO_END].join('\n');
     existing.memo = baseMemo ? `${baseMemo}\n\n${shortBlock}` : shortBlock;
   }
-  if (inc.submissionStatus === 'submitted' && !existing.done) {
+  if (cfg.autoComplete && inc.submissionStatus === 'submitted' && !existing.done) {
     existing.done = true;
     existing.doneAt = nowIso;
     pushAutoCompletion(data, existing, nowIso);
@@ -581,8 +611,8 @@ function linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, auto
 }
 
 /** 2b. 新規 WebClass 項目の作成（締切なしは仮日付＋初回から完了扱い、日時解析失敗は未完了のまま登録） */
-function createNewWebclassItem(data, items, categories, itemByWcKey, itemById, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload, summary) {
-  const cat = categoryFor(inc);
+function createNewWebclassItem(data, items, categories, itemByWcKey, itemById, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload, cfg, summary) {
+  const cat = categoryFor(inc, cfg);
   if (!categories.includes(cat)) categories.push(cat);
   const hasDue = !!inc.dueAt;
   const noDue = !hasDue && !inc.dueParseError;
@@ -623,7 +653,7 @@ function createNewWebclassItem(data, items, categories, itemByWcKey, itemById, s
 }
 
 /** 2c. 既存項目の更新判定（放置なら上書き、期日帳側に変更があれば永続保護し差分のみ追記） */
-function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, term, summary) {
+function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, term, cfg, summary) {
   let stateChanged = false;
   if (!st) {
     // 世代バックアップからの復元等で docs に wcKey だけ残り状態テーブルに行が無い場合は、安全側（編集済み扱い）で状態を再構築する
@@ -660,7 +690,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
 
   // 提出済みによる自動完了（ただし手動で未完了へ戻した場合は再完了しない。手動完了は絶対に未完了へ戻さない）
   let didAutoComplete = false;
-  if (inc.submissionStatus === 'submitted' && !existing.done && !reopened) {
+  if (cfg.autoComplete && inc.submissionStatus === 'submitted' && !existing.done && !reopened) {
     existing.done = true;
     existing.doneAt = nowIso;
     pushAutoCompletion(data, existing, nowIso);
@@ -737,6 +767,7 @@ function planMerge(data, existingStates, payload, nowSec) {
   const syncAtText = fmtJstDateTime(nowSec * 1000);
   const items = Array.isArray(data.items) ? data.items : [];
   const categories = Array.isArray(data.categories) ? data.categories : [];
+  const cfg = normalizeWcConfig(data.wcConfig);
   const excludedByHash = new Map();
   if (Array.isArray(data.wcExcluded)) {
     for (const x of data.wcExcluded) {
@@ -758,7 +789,7 @@ function planMerge(data, existingStates, payload, nowSec) {
   const nextStates = [];
   const summary = {
     added: 0, updated: 0, appended: 0, autoCompleted: 0,
-    unchanged: 0, missingMarked: 0, skippedDeleted: 0, skippedExcluded: 0, linkedLegacy: 0,
+    unchanged: 0, missingMarked: 0, skippedDeleted: 0, skippedExcluded: 0, skippedFiltered: 0, linkedLegacy: 0,
   };
   let docsChanged = false;
 
@@ -776,7 +807,7 @@ function planMerge(data, existingStates, payload, nowSec) {
 
     const existing = itemByWcKey.get(inc.wcKey) || (st ? itemById.get(st.item_id) : null);
     if (!existing && !st) {
-      const linked = linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload.term, summary);
+      const linked = linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload.term, cfg, summary);
       if (linked) {
         docsChanged = true;
         nextStates.push(linked);
@@ -789,13 +820,17 @@ function planMerge(data, existingStates, payload, nowSec) {
     }
 
     if (!existing) {
-      const created = createNewWebclassItem(data, items, categories, itemByWcKey, itemById, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload, summary);
+      if (shouldFilterWebclassItem(inc, cfg) || (!cfg.importSubmitted && inc.submissionStatus === 'submitted')) {
+        summary.skippedFiltered += 1;
+        continue;
+      }
+      const created = createNewWebclassItem(data, items, categories, itemByWcKey, itemById, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload, cfg, summary);
       docsChanged = true;
       nextStates.push(created);
       continue;
     }
 
-    const res = updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload.term, summary);
+    const res = updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, payload.term, cfg, summary);
     if (res.docsChanged) docsChanged = true;
     if (res.nextState) nextStates.push(res.nextState);
   }

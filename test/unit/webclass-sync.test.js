@@ -676,3 +676,200 @@ test('旧CSVの除外リスト(wcExcluded)引き継ぎ: 未登録項目を締切
   assert.equal(r3.status, 200);
   assert.equal(r3.body.summary.added, 1, 'wcExcluded を空にした後は再度取り込める');
 });
+
+test('PUT /api/data: wcConfig の検証と古いクライアントによる省略時の保持', async () => {
+  const { putDoc, getDoc } = await setup();
+
+  const validCfg = {
+    kinds: { '課題': true, '小テスト': false, 'アンケート': true, '教材資料': false, 'その他': true },
+    cats: { '課題': 'レポート', '小テスト': 'テスト', 'アンケート': '提出物', '教材資料': '資料', 'その他': '' },
+    noDue: 'skip',
+    importSubmitted: false,
+    autoComplete: false,
+    skipSelfStudy: true,
+    skipOptional: true,
+  };
+  const rOk = await putDoc({ items: [], categories: ['課題', 'レポート'], wcConfig: validCfg }, 1);
+  assert.equal(rOk.status, 200);
+  assert.deepEqual((await getDoc()).data.wcConfig, validCfg);
+
+  const rOmitted = await putDoc({ items: [], categories: ['課題', 'レポート'] }, 2);
+  assert.equal(rOmitted.status, 200);
+  assert.deepEqual((await getDoc()).data.wcConfig, validCfg, 'wcConfig を送らない更新では既存設定が保持される');
+
+  for (const bad of [
+    'invalid',
+    { unknownKey: 1 },
+    { kinds: { '課題': 'yes' } },
+    { kinds: { '未知の種類': true } },
+    { cats: { '課題': 123 } },
+    { noDue: 'invalid' },
+    { importSubmitted: 'true' },
+    { autoComplete: 1 },
+    { skipSelfStudy: 0 },
+    { skipOptional: null },
+  ]) {
+    const rBad = await putDoc({ items: [], categories: ['課題'], wcConfig: bad }, 3);
+    assert.equal(rBad.status, 400, `不正な wcConfig (${JSON.stringify(bad)}) は 400`);
+  }
+});
+
+test('POST /api/webclass/sync: wcConfig の種類・ジャンル・条件設定が新規取り込みと更新に反映され、既存項目は消えない', async () => {
+  const existingMissingCandidate = {
+    id: 'wc_existing_quiz',
+    title: '小テスト1',
+    due: '2026-12-21T23:59',
+    cat: '課題',
+    done: false,
+    wcKey: 'v2:webclass.example.invalid:c1:m_quiz_old',
+    wcMeta: {
+      source: 'webclass',
+      wcKey: 'v2:webclass.example.invalid:c1:m_quiz_old',
+      courseKey: 'c1',
+      courseName: '情報工学概論',
+      kind: '小テスト',
+      autoVersion: 1,
+      lastSyncedAt: '2026-12-10T00:00:00.000Z',
+    },
+  };
+  const existingOpenReport = {
+    id: 'wc_existing_rep',
+    title: '既存レポート',
+    due: '2026-12-22T23:59',
+    cat: '課題',
+    done: false,
+    wcKey: 'v2:webclass.example.invalid:c1:m_rep_old',
+    wcMeta: {
+      source: 'webclass',
+      wcKey: 'v2:webclass.example.invalid:c1:m_rep_old',
+      courseKey: 'c1',
+      courseName: '情報工学概論',
+      kind: '課題',
+      autoVersion: 1,
+      lastSyncedAt: '2026-12-10T00:00:00.000Z',
+    },
+  };
+
+  const wcConfig = {
+    kinds: { '課題': true, '小テスト': false, 'アンケート': true, '教材資料': true, 'その他': true },
+    cats: { '課題': 'レポート', '小テスト': '課題', 'アンケート': 'サーベイ', '教材資料': '配布物', 'その他': '' },
+    noDue: 'skip',
+    importSubmitted: false,
+    autoComplete: false,
+    skipSelfStudy: true,
+    skipOptional: true,
+  };
+
+  const { call, getDoc } = await setup({
+    items: [existingMissingCandidate, existingOpenReport],
+    categories: ['課題', '資料', '提出物'],
+    wcConfig,
+  });
+
+  const batch = makeBatch({
+    items: [
+      // 既存小テスト（kinds['小テスト']=false だが、既存項目なので保持され、missing 扱いもされない）
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_quiz_old',
+        title: '小テスト1',
+        kind: '小テスト',
+        dueAt: '2026-12-21T14:59:00.000Z',
+        submissionStatus: 'submitted',
+      },
+      // 既存レポートが提出済みになったが autoComplete: false のため done のままにならない
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_rep_old',
+        title: '既存レポート',
+        kind: '課題',
+        dueAt: '2026-12-22T14:59:00.000Z',
+        submissionStatus: 'submitted',
+      },
+      // 新規課題 → カスタムカテゴリ 'レポート' が割り当てられる
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_new_rep',
+        title: '新規課題A',
+        kind: '課題',
+        dueAt: '2026-12-23T14:59:00.000Z',
+        submissionStatus: 'unsubmitted',
+      },
+      // 新規小テスト → kinds['小テスト']=false でスキップ
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_new_quiz',
+        title: '新規小テスト',
+        kind: '小テスト',
+        dueAt: '2026-12-24T14:59:00.000Z',
+        submissionStatus: 'unsubmitted',
+      },
+      // 締切なし教材資料 → noDue:'skip' でスキップ
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_new_mat',
+        title: '第1回スライド',
+        kind: '教材資料',
+        dueAt: null,
+        dueStatus: 'none',
+        submissionStatus: 'unsubmitted',
+      },
+      // 初回提出済み → importSubmitted:false でスキップ
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_new_sub',
+        title: '提出済み課題',
+        kind: '課題',
+        dueAt: '2026-12-25T14:59:00.000Z',
+        submissionStatus: 'submitted',
+      },
+      // 自習用 → skipSelfStudy:true でスキップ
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_new_self',
+        title: '自習用ドリル',
+        kind: '課題',
+        dueAt: '2026-12-26T14:59:00.000Z',
+        submitted: false,
+      },
+      // 任意 → skipOptional:true でスキップ
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_new_opt',
+        title: '任意提出課題',
+        kind: '課題',
+        dueAt: '2026-12-27T14:59:00.000Z',
+        submitted: false,
+      },
+      // その他（締切あり）→ cats['その他']='' なので自動判定で '課題'
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_new_other',
+        title: 'その他タスク',
+        kind: 'その他',
+        dueAt: '2026-12-28T14:59:00.000Z',
+        submitted: false,
+      },
+    ],
+  });
+
+  const res = await call('POST', '/api/webclass/sync', { body: batch });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.summary.added, 2, '新規課題A と その他タスク の2件だけ追加');
+  assert.equal(res.body.summary.skippedFiltered, 5, '新規5件が条件によりスキップ');
+  assert.equal(res.body.summary.missingMarked, 0, '既存のフィルタ対象項目が missing にならない');
+
+  const doc = (await getDoc()).data;
+  const newRep = doc.items.find((x) => x.title === '新規課題A');
+  assert.equal(newRep.cat, 'レポート');
+  assert.ok(doc.categories.includes('レポート'), 'カスタムカテゴリが自動追加される');
+
+  const newOther = doc.items.find((x) => x.title === 'その他タスク');
+  assert.equal(newOther.cat, '課題');
+
+  const oldQuiz = doc.items.find((x) => x.id === 'wc_existing_quiz');
+  assert.ok(oldQuiz && !oldQuiz.wcMeta.missingSince, '既存小テストは削除も missing 通知もされない');
+
+  const oldRep = doc.items.find((x) => x.id === 'wc_existing_rep');
+  assert.equal(oldRep.done, false, 'autoComplete: false なので既存課題は完了にならない');
+});
