@@ -255,7 +255,7 @@ test('styles.css: 主ボタンの面（--color-accent）は、主ボタン・登
   for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do)(?![\w-])/, sel);
 });
 
-test('styles.css: スマホ幅（720px 以下）のタブの選択は面を持たず、濃いオレンジの文字と太さだけ（選びは色で示す）', () => {
+test('styles.css: スマホ幅（720px 以下）のタブの選択は面を持たず、濃いアクセント文字と太さだけ（選びは色で示す）', () => {
   const mobile = [...components.matchAll(/@media \(max-width:720px\)\{[^]*?\n\}/g)].map((m) => m[0]).join('\n');
   const sel = /\.tab\[aria-selected="true"\]\{([^}]*)\}/.exec(mobile);
   assert.ok(sel, '720px 以下に選んだタブの規則がある');
@@ -263,7 +263,7 @@ test('styles.css: スマホ幅（720px 以下）のタブの選択は面を持�
   assert.match(sel[1], /color:var\(--color-accent-ink\)/);
 });
 
-test('styles.css: 選んだチップは薄いオレンジの面と濃いオレンジの文字（1色1役割）', () => {
+test('styles.css: 選んだチップはアクセントの薄い面と濃い文字（1色1役割）', () => {
   const chip = compBlock('.chip[aria-pressed="true"]');
   assert.match(chip, /background:var\(--color-accent-soft\)/);
   assert.match(chip, /color:var\(--color-accent-ink\)/);
@@ -453,7 +453,7 @@ test('付箋の影は、畳む演出でも切れない（切る線は付箋の�
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
     const m = /0 (\d+)px (\d+)px (-?\d+)px rgba\([^)]*\)\s*$/.exec(v['--shadow-sticky']);
     if (!m) {
-      assert.match(v['--shadow-sticky'], /^0 1px 0 #[0-9A-Fa-f]{6}$/, `${t}: 柿の券はぼかしなしの1px線`);
+      assert.equal(v['--shadow-sticky'], '0 1px 0 var(--color-edge)', `${t}: 柿の券は境界色のぼかしなし1px線`);
       continue;
     }
     const [, y, blur, spread] = m.map(Number);
@@ -704,6 +704,7 @@ test('配色の比（用紙）: 2つのテーマで、本文の字は用紙・2�
       check('--color-text-secondary', bg, 4.5, '注記');
       check('--color-rule-dotted', bg, 3, '点線の下線');
     }
+    if (t === 'kaki') check('--color-rule-dotted', '--color-background-body', 3, '点線の下線とページの地');
   }
 });
 

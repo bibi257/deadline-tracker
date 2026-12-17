@@ -8,7 +8,7 @@
    ・文字の太さは 400 と 600 の2段だけ（見出し・b・strong も 600）。一覧の文字は 15px と 13px の2段
    ・1色1役割：青緑の面は主ボタンだけ、薄い青緑の面＋濃い青緑の文字は選択と今日、
      赤は超過と、同期・通知の失敗、手帳風の朱印、取り返しのつかない操作だけ。選んだものは色だけで示し、形は変えない
-   ・予定カード（付箋）は、予定の色を薄く混ぜた淡い地と浅い影だけ。テープ・傾き・折れ・紙の繊維は付けない。
+   ・予定カード（付箋）は、テーマごとの --sticky-tint で予定色を混ぜた地と浅い影だけ。テープ・傾き・折れ・紙の繊維は付けない。
      日数の列は地を持たず、境目は予定の色の点線1本。超過は赤い文字（日数・「超過」・日時）だけ
    ・用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）は、決めた面だけに付ける（一覧の今日の一手の1枚、登録・編集・WebClass の取り込みのダイアログ）。カードには付けない
    ・設定の紙（.sec）は、紙の繊維と画像のテープを .sec と .sec::before で持つ（用紙の飾りの枚数の制限の対象外）
@@ -16,7 +16,7 @@
      色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる。
      作り方・出典・ライセンスは docs/ASSETS.md。紙の繊維の濃さは文字の配色比に効くので、上げるときはそこの計算をやり直す
    ・影は今日の一手・ダイアログ・プルダウンの一覧・予定カード（付箋）・設定の紙（.sec）だけ。ぼかしは使わない（ストライプとパンチ穴の模様だけ、背景のグラデーションで描く）
-   ・ページの地は和紙の画像（html::before の固定の層と刊頭。継ぎ目なく並ぶタイルで、平均の色が地の色）。背景の図形（水彩・点・✦）は置かない
+   ・ページの地は柿が単色、墨が和紙の画像（html::before の固定の層と刊頭）。背景の図形（水彩・点・✦）は置かない
    ・固定の層は内容の後ろを流れるので、上に重なる面（カード・タブ）は透明にしない（透けて装飾が貫通して見える）
    ・角は 4px（予定カード＝付箋・設定の紙・今日の一手の地）・6px（ボタン・チップ）・10px（カード）・12px（欄・ダイアログ・通知の帯）・14px（用紙：ダイアログ・カレンダー・空の表示）
    ・書体は、画面の文字・数字・日付・時刻・自分が書いた言葉（予定の題名・メモ・入力中の値）のすべてを IBM Plex Sans JP にそろえる
@@ -48,7 +48,7 @@
   --radius-popover:12px; /* 自作プルダウンの一覧 */
   --radius-sticky:4px; /* 予定カード（付箋）と設定の紙（.sec）。本物の紙に近い、ほぼ四角の角 */
   /* 画像の素材（assets/texture/。作り方・出典は docs/ASSETS.md）。テーマで変わらないもの。パスは styles.css から見た位置 */
-  --img-sticky-grain:url("../assets/texture/paper-grain.webp"); /* 紙の繊維：薄い透明度の模様。付箋（.card）と設定の紙（.sec）の地の色に重ねる */
+  --img-sticky-grain:url("../assets/texture/paper-grain.webp"); /* 紙の繊維：薄い透明度の模様。設定の紙（.sec）の地の色に重ねる */
   --sticky-grain-size:128px; /* 256px の画像を半分で敷く（高精細の画面でつぶれない）。付箋と設定の紙で共通 */
   --img-tape:url("../assets/texture/tape-mask.webp"); /* マスキングテープの形と透け具合（マスク。色は --color-tape） */
   --washi-size:768px 480px; /* ページの地の和紙（--img-washi）を敷く大きさ。1024×640 の画像を少し縮めて敷く（繊維が実物に近い大きさ） */
@@ -90,13 +90,13 @@
   --color-warning:#3C4957; --color-info:#3C4957; --color-routine:#3C4957; /* 1色1役割のため色を持たせない（--color-text-secondary と同じ） */
   --color-status-overdue-text:#B0101A;
   --color-status-overdue-bg:#FCE1E1;
-  --color-status-today-text:#8A3A00; --color-status-today-bg:#FFE4CC;
+  --color-status-today-text:#005A60; --color-status-today-bg:#DCEFF0;
   --color-status-soon-text:#0B1622; --color-status-soon-bg:#EDF1F5;
   --color-status-later-text:#3C4957; --color-status-later-bg:#EDF1F5;
   --color-heat-0:#ECEFF2; --color-heat-1:#A4D888; --color-heat-2:#7EC356; --color-heat-3:#4D9900; --color-heat-4:#346A00; --color-heat-edge:rgba(36,40,48,.08);
   --color-band-bg:#FFFFFF; --color-band-text:#0B1622; --color-band-border:#B9C3CD; --color-band-sub:#3C4957; --color-band-mark:#005A60;
   --color-band-focus:#005A60;
-  --color-band-danger:#B0101A; /* 帯の中の赤（オフラインの星）。--color-status-overdue-text と同じ */
+  --color-band-danger:#B0101A; /* 帯の中の赤（オフラインの星） */
   --shadow-rec:0 1px 1px rgba(120,80,50,.06);
   /* メモ用紙（見本の値を写したもの。配色の比は §5 のテストで見張る） */
   --color-paper:#FFFFFF; /* 案6：白い券 */
@@ -109,7 +109,7 @@
   --color-seal-bg:#EDB3A8; --color-seal-text:#8E3A2F; /* 丸シール（淡い朱）。判子ではなく飾り */
   --color-strip-date-bg:#FDF3EC; /* 日時の帯（柿 soft） */
   --color-strip-field-bg:#FCF7EC; /* 区分・繰り返しの帯（クリーム） */
-  --color-rule-dotted:#958A80; /* 点線の下線：入力欄の境目なので 3 以上（WCAG 1.4.11） */
+  --color-rule-dotted:#76828F; /* 点線の下線：入力欄の境目なので 3 以上（WCAG 1.4.11） */
   --shadow-paper:0 1px 3px rgba(120,80,50,.05), 0 18px 40px -8px rgba(120,80,50,.11);
   --shadow-popover:0 2px 6px rgba(120,80,50,.06), 0 14px 32px -6px rgba(120,80,50,.16);
   /* 予定カード（付箋）：地は用紙より少し色のある淡い温かい色。影は背景から少し浮く程度 */
@@ -118,7 +118,8 @@
   --color-stub:#EDF1F5; --color-perf:#9AA6B2; --color-edge:#B9C3CD; --color-stag-line:#F2C4C4;
   --img-washi:none; /* 案6の段階1では単色の地にする */
   --sticky-tint:0%; /* 案6：券に予定色を混ぜない */
-  --shadow-sticky:0 1px 0 #B9C3CD;
+  --tt-tint:14%; /* 時間割の授業色の混ぜ率 */
+  --shadow-sticky:0 1px 0 var(--color-edge);
   --shadow-sheet:0 1px 2px rgba(120,80,50,.06), 0 7px 14px -9px rgba(120,80,50,.24); /* 設定の紙（.sec）：付箋より低く、机に置いた紙ほど */
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
@@ -150,9 +151,9 @@ html[data-theme="dark"]{
   --color-status-soon-text:#EDEBE8; --color-status-soon-bg:#292420; /* 3日以内（--color-text-primary・--color-background-muted と同じ） */
   --color-status-later-text:#B4B0AC; --color-status-later-bg:#292420; /* それより先（--color-text-secondary・--color-background-muted と同じ） */
   --color-heat-0:#292420; --color-heat-1:#183A00; --color-heat-2:#306600; --color-heat-3:#4D9900; --color-heat-4:#80D43A; --color-heat-edge:rgba(255,255,255,.06);
-  --color-band-bg:#F4F5F7; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#8A5435; /* 白系の帯（文字・印は柿と同じ） */
-  --color-band-focus:#8A5435; /* 帯の中のフォーカス枠（柿と同じ。白系の帯の上で 3 以上） */
-  --color-band-danger:#A21A1B; /* 帯の中の赤（柿と同じ） */
+  --color-band-bg:#F4F5F7; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#8A5435; /* 白系の帯。文字は墨の本文色、印は茶色 */
+  --color-band-focus:#8A5435; /* 帯の中のフォーカス枠（白系の帯の上で 3 以上） */
+  --color-band-danger:#A21A1B; /* 帯の中の赤 */
   --shadow-rec:0 1px 1px rgba(0,0,0,.4);
   /* メモ用紙：墨は「夜のメモ」（飾りはそのまま、色だけ暗く淡く） */
   --color-paper:#201C18; /* 用紙＝今の面 */
@@ -174,6 +175,7 @@ html[data-theme="dark"]{
   --color-stub:#292420; --color-perf:#6F757B; --color-edge:#37322D; --color-stag-line:#6B3A3A;
   --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨では、地の色のまま繊維がかすかに見える程度に暗く薄くしたもの */
   --sticky-tint:16%; /* 墨では暗い地に混ぜるので、少し強く */
+  --tt-tint:14%; /* 時間割の授業色の混ぜ率 */
   --shadow-sticky:0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75);
   --shadow-sheet:0 0 0 1px rgba(255,255,255,.05), 0 7px 14px -9px rgba(0,0,0,.7);
 }
@@ -256,7 +258,7 @@ header{
 .chip:hover{border-color:var(--color-text-tertiary);color:var(--color-text-primary)}
 /* 絞り込みの列のチップは枠を消し、選んだものだけ面で示す */
 .filters .chip{border-color:transparent;background:none;min-height:40px}
-/* 選んだチップ：形は選んでいないものと同じで、色だけが違う（薄いオレンジの面と濃いオレンジの文字。1色1役割） */
+/* 選んだチップ：形は選んでいないものと同じで、薄い青緑の面と濃い青緑の文字で示す（1色1役割） */
 .chip[aria-pressed="true"]{background:var(--color-accent-soft);border-color:var(--color-accent-soft);color:var(--color-accent-ink)}
 
 /* ---- 一覧の見出し（見本の .sec-head：文字の後ろに線）。期限切れの見出しは赤 ---- */
@@ -410,9 +412,9 @@ header{
 .day.out{background:transparent;color:var(--color-text-tertiary)}
 .day .d{font-family:var(--font-family-num);font-size:var(--font-size-l);color:var(--color-text-primary);align-self:center;padding:0 2px}
 .day.out .d{color:var(--color-text-tertiary)}
-/* 今日：塗りをやめ、濃いオレンジの太字に下線（見本の今日の印） */
+/* 今日：塗りをやめ、濃い青緑の太字に下線（見本の今日の印） */
 .day.is-today .d,.day.is-today.holiday .d{color:var(--color-accent-ink);font-weight:var(--font-weight-bold);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;background:none;padding:0}
-/* 選んだ日：薄いオレンジの面（件数の濃さより優先） */
+/* 選んだ日：薄い青緑の面（件数の濃さより優先） */
 .day.sel,.day.sel.load1,.day.sel.load2,.day.sel.load3{background:var(--color-accent-soft)}
 .day.sel .d{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .day.holiday .d{color:var(--color-text-secondary)}
@@ -445,7 +447,7 @@ header{
 .wday-head.tap:hover .num{text-decoration:underline;text-underline-offset:3px}
 .wday-head .num{display:inline-block;justify-self:start;line-height:1;padding:3px 5px 2px;font-family:var(--font-family-num);font-size:var(--font-size-2xl);font-weight:600}
 /* 今日：蛍光ペン風の帯は書体の上下余白で位置がずれるため、墨の反転ブロックにする */
-/* 今日の行は線で囲まず、日付の数字を濃いオレンジの太字に下線（見本の今日の印） */
+/* 今日の行は線で囲まず、日付の数字を濃い青緑の太字に下線（見本の今日の印） */
 .wday.is-today .wday-head .num{background:none;color:var(--color-accent-ink);font-weight:var(--font-weight-bold);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px}
 .wday.is-today .wtag{border-color:var(--color-text-primary);color:var(--color-text-primary);font-weight:var(--font-weight-bold)}
 .wday-head .wgo{font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
@@ -725,7 +727,7 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
   color:var(--color-text-secondary);font-family:var(--font-family-body);font-size:var(--font-size-xl);line-height:1.75;white-space:nowrap;cursor:pointer
 }
 .msel-opt.is-active{background:var(--color-accent-soft)}
-/* 選んでいる項目：✦ と濃いオレンジの太字（1色1役割）。✦ は選んでいるときだけ見せる */
+/* 選んでいる項目：✦ と濃い青緑の太字（1色1役割）。✦ は選んでいるときだけ見せる */
 .msel-opt .star{position:absolute;left:var(--spacing-3);top:50%;transform:translateY(-50%);color:var(--color-accent-ink);visibility:hidden}
 .msel-opt[aria-selected="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .msel-opt[aria-selected="true"] .star{visibility:visible}
@@ -1051,7 +1053,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .day.load2,.lg-sw.load2{background:color-mix(in srgb,var(--color-text-primary) 14%,var(--color-background-surface))}
 .day.load3,.lg-sw.load3{background:color-mix(in srgb,var(--color-text-primary) 22%,var(--color-background-surface))}
 .day.out.load1,.day.out.load2,.day.out.load3{opacity:.75}
-/* 今日は混み具合の地を付けない（薄いオレンジの文字の上で AA を保つ）。今日の印は下線・太字・濃い文字と点で示す。選んだ日は .sel の面が優先 */
+/* 今日は混み具合の地を付けない（今日の文字色の上で AA を保つ）。今日の印は下線・太字・濃い文字と点で示す。選んだ日は .sel の面が優先 */
 .day.is-today:not(.sel){background:var(--color-background-surface)}
 .wk-h{color:var(--color-text-tertiary);font-weight:var(--font-weight-regular)}
 .wk{display:flex;flex-direction:column;align-items:center;gap:1px;padding-top:6px;background:none;
@@ -1231,7 +1233,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .rec-check .box{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border:1.5px solid var(--color-border-strong);border-radius:4px}
 .rec-check li.done{color:var(--color-text-tertiary);text-decoration:line-through}
 .rec-check li.done .box::after{content:"✓";font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);line-height:1}
-/* 完了：主役だけの大きいボタン（一覧で唯一、オレンジの面を使う） */
+/* 完了：主役だけの大きいボタン（一覧で唯一、青緑の面に白い文字を使う） */
 .rec-do{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:var(--spacing-4);border:0;border-radius:var(--radius-container);
   background:var(--color-accent);color:var(--color-on-accent);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);letter-spacing:.06em}
 .rec-do::before{content:"✓";margin-right:var(--spacing-2)}
@@ -1326,7 +1328,7 @@ main[inert],.fab[inert]{opacity:.55}
 .wc-flag{border:1px solid var(--color-text-tertiary);border-radius:var(--radius-inner);padding:0 var(--spacing-1);font-size:var(--font-size-xs);color:var(--color-text-secondary)}
 .wc-flag.warn{border-color:var(--color-status-overdue-text);color:var(--color-status-overdue-text);background:var(--color-status-overdue-bg)}
 
-/* ---- 時間割（v5.7）：曜日×時限の表。授業は付箋の地（授業の色を --sticky-tint で紙に混ぜる）に、授業の色の細い枠。影は付けない（影は予定カードだけ） ---- */
+/* ---- 時間割（v5.7）：曜日×時限の表。授業は授業色を --tt-tint で紙に混ぜた地に、授業色の細い枠。影は付けない（影は予定カードだけ） ---- */
 .tt-head{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-3);margin:var(--spacing-4) 0 var(--spacing-3)}
 .tt-title{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);letter-spacing:.04em}
 .tt-set-btn{min-height:44px;font-size:var(--font-size-m)}
@@ -1355,7 +1357,7 @@ main[inert],.fab[inert]{opacity:.55}
 .tt-empty span{opacity:0}
 .tt-empty:hover span,.tt-empty:focus-visible span{opacity:1}
 @media (hover:none){ .tt-empty span{opacity:.6} }
-.tt-class{--card-col:var(--color-sticky);background:color-mix(in srgb,var(--card-col) var(--sticky-tint),var(--color-paper));border:1px solid color-mix(in srgb,var(--card-col) 55%,transparent)}
+.tt-class{--card-col:var(--color-sticky);background:color-mix(in srgb,var(--card-col) var(--tt-tint),var(--color-paper));border:1px solid color-mix(in srgb,var(--card-col) 55%,transparent)}
 .tt-cell.is-now{outline:2px solid var(--color-focus);outline-offset:1px}
 .tt-name{font-size:var(--font-size-m);font-weight:var(--font-weight-bold);line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .tt-room{font-size:var(--font-size-xs);line-height:1.3;color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
