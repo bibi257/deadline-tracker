@@ -25,7 +25,7 @@
 ## 2. 色
 
 ### テーマ
-- **柿**（ライト・既定）: `html[data-theme="kaki"]` と `:root`。薄い和紙の地に、温かいオレンジの選択色。
+- **柿**（ライト・既定）: `html[data-theme="kaki"]` と `:root`。青灰色の単色の地に、白い券と青緑の選択色（段階1）。
 - **墨**（ダーク）: `html[data-theme="dark"]`。同じ役割の値を、暗い地にそろえたもの。
 - テーマで変わる値（色・影）は、2つのブロックに同じ変数名をすべて書く。抜けると前のテーマの値が残る。
 
@@ -33,47 +33,47 @@
 
 | 役割 | 変数（例） | 柿 | 墨 |
 |---|---|---|---|
-| 地（ページ） | `--color-background-body` | `#F3F0EA` | `#191511` |
-| 面（白い面。カード・欄・枠の中の地） | `--color-background-surface` | `#FDFEFF` | `#201C18` |
-| 沈み面 | `--color-background-muted` | `#ECEFF2` | `#292420` |
-| 文字 主 | `--color-text-primary` | `#1B2025` | `#EDEBE8` |
-| 文字 副 | `--color-text-secondary` | `#53595F` | `#B4B0AC` |
-| 文字 補足 | `--color-text-tertiary` | `#65696F` | `#9C9792` |
-| 境界 | `--color-border` | `#DBDEE2` | `#37322D` |
-| 境界 淡 | `--color-border-subtle` | `#E5E8EB` | `#292420` |
-| 境界 強 | `--color-border-strong` | `#82878C` | `#75716B` |
-| アクセント（主ボタンの面だけ） | `--color-accent` | `#E9A679` | `#E9A679` |
-| 面の上の文字 | `--color-on-accent` | `#291507` | `#291507` |
-| 選択の面 | `--color-accent-soft` | `#FBEDE4` | `#412C1E` |
-| 選択の文字・今日の印・フォーカス | `--color-accent-ink` / `--color-focus` | `#8A5435` | `#F3C2A3` |
-| 危険（超過・同期と通知の失敗など） | `--color-danger` | `#BA1E20` | `#F47B74` |
+| 地（ページ） | `--color-background-body` | `#DCE3EA` | `#191511` |
+| 面（白い面。カード・欄・枠の中の地） | `--color-background-surface` | `#FFFFFF` | `#201C18` |
+| 沈み面 | `--color-background-muted` | `#EDF1F5` | `#292420` |
+| 文字 主 | `--color-text-primary` | `#0B1622` | `#EDEBE8` |
+| 文字 副 | `--color-text-secondary` | `#3C4957` | `#B4B0AC` |
+| 文字 補足 | `--color-text-tertiary` | `#3C4957` | `#9C9792` |
+| 境界 | `--color-border` | `#B9C3CD` | `#37322D` |
+| 境界 淡 | `--color-border-subtle` | `#B9C3CD` | `#292420` |
+| 境界 強 | `--color-border-strong` | `#66737F` | `#75716B` |
+| アクセント（主ボタンの面だけ） | `--color-accent` | `#005A60` | `#E9A679` |
+| 面の上の文字 | `--color-on-accent` | `#FFFFFF` | `#291507` |
+| 選択の面 | `--color-accent-soft` | `#DCEFF0` | `#412C1E` |
+| 選択の文字・今日の印・フォーカス | `--color-accent-ink` / `--color-focus` | `#005A60` | `#F3C2A3` |
+| 危険（超過・同期と通知の失敗など） | `--color-danger` | `#B0101A` | `#F47B74` |
 | 危険の面の上の文字 | `--color-on-danger` | `#FFFFFF` | `#191511` |
-| 超過の文字 | `--color-status-overdue-text` | `#A21A1B` | `#FF958D` |
-| 超過の地 | `--color-status-overdue-bg` | `#FFEDEB` | `#381E1C` |
-| 用紙 | `--color-paper` | `#FFFDF9` | `#201C18` |
+| 超過の文字 | `--color-status-overdue-text` | `#B0101A` | `#FF958D` |
+| 超過の地 | `--color-status-overdue-bg` | `#FCE1E1` | `#381E1C` |
+| 用紙 | `--color-paper` | `#FFFFFF` | `#201C18` |
 | テープ | `--color-tape` | `rgba(240,196,166,.40)` | `rgba(253,168,86,.16)` |
 | 隅のテープ | `--color-tape-alt` | `rgba(238,218,176,.48)` | `rgba(236,222,190,.09)` |
-| 付箋 | `--color-sticky` | `#FFF4DE` | `#2E2820` |
-| 完了の付箋 | `--color-sticky-done` | `#FAF7F1` | `#211D18` |
-| 付箋の混ぜ率 | `--sticky-tint` | 14% | 16% |
+| 付箋 | `--color-sticky` | `#FFFFFF` | `#2E2820` |
+| 完了の付箋 | `--color-sticky-done` | `#EEF1F4` | `#211D18` |
+| 付箋の混ぜ率 | `--sticky-tint` | 0% | 16% |
 | 点線の下線（入力欄の境目） | `--color-rule-dotted` | `#958A80` | `#6F757B` |
 | 帯（通知・読み込み中） 地 | `--color-band-bg` | `#FFFFFF` | `#F4F5F7` |
-| 帯 文字 | `--color-band-text` | `#1B2025` | `#1B2025` |
+| 帯 文字 | `--color-band-text` | `#0B1622` | `#1B2025` |
 | 帯 境界 | `--color-band-border` | `#D5D8DB` | `#D5D8DB` |
 | 色見本の縁（両テーマ共通） | `--color-swatch-edge` | `rgba(0,0,0,.15)` | `rgba(0,0,0,.15)` |
 
 注:
 - 墨の「帯（通知）」は白系のまま。文字と印も柿と同じ色を使う。
-- 墨の危険の色は、面の上では `#F47B74`、帯の中では `#A21A1B`（柿と同じ）。
+- 墨の危険の色は、面の上では `#F47B74`、帯の中では `#B0101A`（柿と同じ）。
 - 状態の色（3日以内・それより先）は、文字と地の組で定める。
-  - 柿: 3日以内 `#1B2025` / `#ECEFF2`、それより先 `#53595F` / `#ECEFF2`
+  - 柿: 3日以内 `#0B1622` / `#EDF1F5`、それより先 `#3C4957` / `#EDF1F5`
   - 墨: 3日以内 `#EDEBE8` / `#292420`、それより先 `#B4B0AC` / `#292420`
 
 ### 影（テーマで変わる）
 
 | 名前 | 柿 | 墨 |
 |---|---|---|
-| 付箋（予定カード） `--shadow-sticky` | `0 1px 1px rgba(120,80,50,.07), 0 9px 12px -8px rgba(120,80,50,.32)` | `0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75)` |
+| 付箋（予定カード） `--shadow-sticky` | `0 1px 0 #B9C3CD` | `0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75)` |
 | 用紙（ダイアログ） `--shadow-paper` | `0 1px 3px rgba(120,80,50,.05), 0 18px 40px -8px rgba(120,80,50,.11)` | `0 0 0 1px rgba(255,255,255,.05), 0 12px 32px -8px rgba(0,0,0,.6)` |
 | 一覧（プルダウン） `--shadow-popover` | `0 2px 6px rgba(120,80,50,.06), 0 14px 32px -6px rgba(120,80,50,.16)` | `0 0 0 1px rgba(255,255,255,.06), 0 10px 24px -6px rgba(0,0,0,.55)` |
 | 今日の一手 `--shadow-rec` | `0 1px 1px rgba(120,80,50,.06)` | `0 1px 1px rgba(0,0,0,.4)` |
@@ -120,7 +120,7 @@
 - **広い画面（960px 以上）**: 一覧のカードは2列（設定で1列も選べる）。`.wrap` は 1040px。カレンダーは「月の表」と「選んだ日の予定」を左右に並べる。今週・日表示・設定は縦に読むので 720px のまま。
 - **スマホ（720px 以下）**: 画面の下に、5つの画面を並べたタブバー（詳細は §7）。
 - **ヘッダー**: `position: sticky`、下辺は 1.5px の点線（`--color-rule-dotted`）。
-- **ページの地**: 和紙の画像（`--img-washi`、`--washi-size` 768×480px）を、画面に固定した一番後ろの層に敷く。平均の色は `--color-background-body`。背景の図形（水彩・点・✦）は置かない。
+- **ページの地**: 柿は単色の地（案6段階1）。墨は従来の和紙画像（`--img-washi`）を使う。背景の図形（水彩・点・✦）は置かない。
 - **重なり**（`z-index`）: ヘッダー 20 ／ 下のタブ・登録ボタン 25〜30 ／ ダイアログ・シート 50 ／ 通知の帯 70。
 
 ---
@@ -147,7 +147,7 @@
 
 - **影を付ける面は限定する**: 今日の一手・ダイアログ・プルダウンの一覧・予定カード（付箋）・設定の紙。それ以外（ボタン・チップ・欄）に影は付けない。
 - **ぼかしは使わない**。模様はストライプ（`repeating-linear-gradient`）とパンチ穴（`radial-gradient`）で描く。
-- **付箋（予定カード）の地**: 予定の色を `--sticky-tint`（柿 14%・墨 16%）で紙の色（`--color-paper`）に混ぜる。紙の繊維の画像（`--img-sticky-grain`、128px）を、薄い透明度で重ねる。
+- **付箋（予定カード）の地**: 柿の券は白にそろえ、予定の色を混ぜない（`--sticky-tint:0%`）。墨は従来どおり 16% 混ぜる。紙の繊維の画像（`--img-sticky-grain`、128px）を、薄い透明度で重ねる。
 - **用紙の飾り**（テープ・パンチ穴・下端のストライプ・丸シール）は、決めた面だけに付ける。
   - 一覧の今日の一手の上のテープ（1枚だけ）。
   - 登録・編集ダイアログ、WebClass の取り込みダイアログ（テープ・パンチ穴・ストライプ・丸シール）。

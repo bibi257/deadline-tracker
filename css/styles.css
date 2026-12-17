@@ -6,7 +6,7 @@
      2つのブロックに同じ名前をすべてそろえて書く（抜けると前のテーマの値が残る）
    ・名前は --種類-役割-段階。部品は意味の変数だけを参照する
    ・文字の太さは 400 と 600 の2段だけ（見出し・b・strong も 600）。一覧の文字は 15px と 13px の2段
-   ・1色1役割：オレンジの面は主ボタンだけ、薄いオレンジの面＋濃いオレンジの文字は選択と今日、
+   ・1色1役割：青緑の面は主ボタンだけ、薄い青緑の面＋濃い青緑の文字は選択と今日、
      赤は超過と、同期・通知の失敗、手帳風の朱印、取り返しのつかない操作だけ。選んだものは色だけで示し、形は変えない
    ・予定カード（付箋）は、予定の色を薄く混ぜた淡い地と浅い影だけ。テープ・傾き・折れ・紙の繊維は付けない。
      日数の列は地を持たず、境目は予定の色の点線1本。超過は赤い文字（日数・「超過」・日時）だけ
@@ -65,45 +65,45 @@
   --color-fx-accept:#3FC1A5; --color-fx-accept-deep:#1E5E52; --color-fx-accept-title:#E6FFF7; --color-fx-accept-glow:rgba(63,193,165,.45);
   --color-fx-clear:#FFD34D; --color-fx-clear-deep:#B98A16; --color-fx-clear-title:#FFF3C4; --color-fx-clear-glow:rgba(255,211,77,.35);
 }
-/* 柿（既定・明るい）：薄い紙の地に、オレンジは主ボタンの面だけ。選択は薄いオレンジの面＋濃いオレンジの文字 */
+/* 柿（既定・明るい）：青灰色の地に、白い券。青緑は主ボタンと選択に使う */
 :root, html[data-theme="kaki"]{
   color-scheme:light;
-  --color-background-body:#F3F0EA; /* 和紙の地（--img-washi の平均の色。淡黄蘗の和紙を明るく薄くした色） */
-  --color-background-surface:#FDFEFF; /* oklch(99.6% 0.002 250) */
-  --color-background-muted:#ECEFF2; /* oklch(95% 0.005 250) */
+  --color-background-body:#DCE3EA; /* 案6：青灰色の地 */
+  --color-background-surface:#FFFFFF; /* 案6：白い券 */
+  --color-background-muted:#EDF1F5; /* 案6：半券の地 */
   --color-overlay:rgba(20,24,32,.45); --color-overlay-light:rgba(20,24,32,.22);
-  --color-text-primary:#1B2025; /* oklch(24% 0.012 250) */
-  --color-text-secondary:#53595F; /* oklch(46% 0.012 250) */
-  --color-text-tertiary:#65696F; /* oklch(52% 0.01 250)：調整（見本 62%） */
-  --color-on-accent:#291507; /* oklch(22% 0.04 55) */
+  --color-text-primary:#0B1622;
+  --color-text-secondary:#3C4957;
+  --color-text-tertiary:#3C4957;
+  --color-on-accent:#FFFFFF;
   --color-on-danger:#FFFFFF;
-  --color-on-mark:#1B2025; /* --color-text-primary と同じ */
-  --color-border:#DBDEE2; /* oklch(90% 0.006 250) */
-  --color-border-subtle:#E5E8EB; /* oklch(93% 0.005 250) */
-  --color-border-strong:#82878C; /* oklch(62% 0.01 250)：調整（見本 83%） */
-  --color-accent:#E9A679; /* oklch(78% 0.10 55)：主ボタンの面だけ */
-  --color-accent-soft:#FBEDE4; /* oklch(95.5% 0.02 55)：選択中の面 */
-  --color-accent-ink:#8A5435; /* oklch(50% 0.085 50)：選択中の文字・今日の印 */
-  --color-focus:#8A5435; /* --color-accent-ink と同じ */
-  --color-mark:#FBEDE4; /* --color-accent-soft と同じ */
-  --color-danger:#BA1E20; /* oklch(51% 0.19 27)：調整（見本 53%）。超過・同期と通知の失敗など（方針は冒頭） */
-  --color-warning:#53595F; --color-info:#53595F; --color-routine:#53595F; /* 1色1役割のため色を持たせない（--color-text-secondary と同じ） */
-  --color-status-overdue-text:#A21A1B; /* oklch(46% 0.17 27)：調整 */
-  --color-status-overdue-bg:#FFEDEB; /* oklch(96% 0.02 25) */
-  --color-status-today-text:#8A5435; --color-status-today-bg:#FBEDE4; /* 今日の印（--color-accent-ink・--color-accent-soft と同じ） */
-  --color-status-soon-text:#1B2025; --color-status-soon-bg:#ECEFF2; /* 3日以内（--color-text-primary・--color-background-muted と同じ） */
-  --color-status-later-text:#53595F; --color-status-later-bg:#ECEFF2; /* それより先（--color-text-secondary・--color-background-muted と同じ） */
+  --color-on-mark:#0B1622; /* --color-text-primary と同じ */
+  --color-border:#B9C3CD;
+  --color-border-subtle:#B9C3CD;
+  --color-border-strong:#66737F;
+  --color-accent:#005A60; /* 案6：深い青緑 */
+  --color-accent-soft:#DCEFF0; /* 案6：選択面 */
+  --color-accent-ink:#005A60; /* 案6：選択文字 */
+  --color-focus:#005A60; /* --color-accent-ink と同じ */
+  --color-mark:#DCEFF0; /* --color-accent-soft と同じ */
+  --color-danger:#B0101A; /* 案6の超過色 */
+  --color-warning:#3C4957; --color-info:#3C4957; --color-routine:#3C4957; /* 1色1役割のため色を持たせない（--color-text-secondary と同じ） */
+  --color-status-overdue-text:#B0101A;
+  --color-status-overdue-bg:#FCE1E1;
+  --color-status-today-text:#8A3A00; --color-status-today-bg:#FFE4CC;
+  --color-status-soon-text:#0B1622; --color-status-soon-bg:#EDF1F5;
+  --color-status-later-text:#3C4957; --color-status-later-bg:#EDF1F5;
   --color-heat-0:#ECEFF2; --color-heat-1:#A4D888; --color-heat-2:#7EC356; --color-heat-3:#4D9900; --color-heat-4:#346A00; --color-heat-edge:rgba(36,40,48,.08);
-  --color-band-bg:#FFFFFF; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#8A5435;
-  --color-band-focus:#8A5435; /* 帯の中のフォーカス枠（白い帯の上で 3 以上。--color-accent-ink と同じ） */
-  --color-band-danger:#A21A1B; /* 帯の中の赤（オフラインの星）。--color-status-overdue-text と同じ */
+  --color-band-bg:#FFFFFF; --color-band-text:#0B1622; --color-band-border:#B9C3CD; --color-band-sub:#3C4957; --color-band-mark:#005A60;
+  --color-band-focus:#005A60;
+  --color-band-danger:#B0101A; /* 帯の中の赤（オフラインの星）。--color-status-overdue-text と同じ */
   --shadow-rec:0 1px 1px rgba(120,80,50,.06);
   /* メモ用紙（見本の値を写したもの。配色の比は §5 のテストで見張る） */
-  --color-paper:#FFFDF9; /* 用紙の地（見本の --paper） */
+  --color-paper:#FFFFFF; /* 案6：白い券 */
   --color-tape:rgba(240,196,166,.40); /* 上のテープ（見本の --tape） */
   --color-tape-alt:rgba(238,218,176,.48); /* 隅のテープ（見本の --tape-2） */
   --color-stripe:rgba(242,205,180,.45); --color-stripe-2:rgba(245,227,201,.40); /* 下端のストライプ（2色の交互） */
-  --color-hole:#F3F0EA; /* パンチ穴：地（背景）と同じ色 */
+  --color-hole:#DCE3EA; /* パンチ穴：地（背景）と同じ色 */
   --color-hole-edge:rgba(150,110,80,.10); /* パンチ穴の縁（ごく淡く） */
   --color-deco:#F2CDB4; --color-deco-2:#F5E3C9; /* ✦（淡い柿）と点（淡いクリーム寄り） */
   --color-seal-bg:#EDB3A8; --color-seal-text:#8E3A2F; /* 丸シール（淡い朱）。判子ではなく飾り */
@@ -113,11 +113,12 @@
   --shadow-paper:0 1px 3px rgba(120,80,50,.05), 0 18px 40px -8px rgba(120,80,50,.11);
   --shadow-popover:0 2px 6px rgba(120,80,50,.06), 0 14px 32px -6px rgba(120,80,50,.16);
   /* 予定カード（付箋）：地は用紙より少し色のある淡い温かい色。影は背景から少し浮く程度 */
-  --color-sticky:#FFF4DE;
-  --color-sticky-done:#FAF7F1; /* 完了した付箋（色あせた地。透明にしない＝背景の装飾を透かさない） */
-  --img-washi:url("../assets/texture/washi-kaki.webp"); /* ページの地の和紙（継ぎ目なく並ぶタイル。平均の色が --color-background-body） */
-  --sticky-tint:14%; /* 付箋の地：予定の色をこの割合で紙の色に混ぜる */
-  --shadow-sticky:0 1px 1px rgba(120,80,50,.07), 0 9px 12px -8px rgba(120,80,50,.32);
+  --color-sticky:#FFFFFF;
+  --color-sticky-done:#EEF1F4;
+  --color-stub:#EDF1F5; --color-perf:#9AA6B2; --color-edge:#B9C3CD; --color-stag-line:#F2C4C4;
+  --img-washi:none; /* 案6の段階1では単色の地にする */
+  --sticky-tint:0%; /* 案6：券に予定色を混ぜない */
+  --shadow-sticky:0 1px 0 #B9C3CD;
   --shadow-sheet:0 1px 2px rgba(120,80,50,.06), 0 7px 14px -9px rgba(120,80,50,.24); /* 設定の紙（.sec）：付箋より低く、机に置いた紙ほど */
 }
 /* 墨（ダーク）：同じ役割の値を、見本のダークの値にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
@@ -170,6 +171,7 @@ html[data-theme="dark"]{
   /* 予定カード（付箋）：墨では面より少し明るい温かい色 */
   --color-sticky:#2E2820;
   --color-sticky-done:#211D18;
+  --color-stub:#292420; --color-perf:#6F757B; --color-edge:#37322D; --color-stag-line:#6B3A3A;
   --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨では、地の色のまま繊維がかすかに見える程度に暗く薄くしたもの */
   --sticky-tint:16%; /* 墨では暗い地に混ぜるので、少し強く */
   --shadow-sticky:0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75);
@@ -195,9 +197,7 @@ body{
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
   -webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1;
 }
-/* ページの地の和紙。画面に固定した、いちばん後ろの層（内容の後ろ・操作は通す）。
-   画像は継ぎ目なく並ぶタイルで、平均の色が --color-background-body（読み込む前・読めないときはその色だけになる）。
-   刊頭（header）も同じ画像を同じ大きさで敷く。刊頭は常に画面の左上（top:0）にあるので、模様がこの層とぴったり重なる */
+/* ページの地。柿は --img-washi:none として単色、墨は従来の和紙画像を敷く */
 html::before{
   content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
   background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat

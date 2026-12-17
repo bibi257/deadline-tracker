@@ -156,8 +156,7 @@ test('styles.css: どのテーマも、文字・状態色・バッジ・ボタ�
     const routineTile = mixSrgb(v['--color-routine'], surf, 0.12);
     assert.ok(ratio(v['--color-text-tertiary'], routineTile) >= 4.5, `${t}: 定期タイルの単位`);
     assert.ok(ratio(v['--color-routine'], routineTile) >= 4.5, `${t}: 定期タイルの定期色`);
-    const pulseMid = mixSrgb(v['--color-danger'], v['--color-status-overdue-bg'], 0.18);
-    assert.ok(ratio(v['--color-status-overdue-text'], pulseMid) >= 4.5, `${t}: 脈動中間色`);
+    check('--color-danger', '--color-status-overdue-bg', 4.5, '超過面の危険色');
     check('--color-text-secondary', '--color-background-muted', 4.5, 'メモ');
     for (const c of ['--color-text-tertiary', '--color-danger']) check(c, '--color-background-muted', 4.5, 'AI 情報');
     assert.ok(body && surf);
@@ -452,7 +451,12 @@ test('付箋の影は、畳む演出でも切れない（切る線は付箋の�
   assert.ok(ct >= 0, `上の空き ${ct}px が 0 以上（付箋は上へ出ない）`);
   // 下・左右：付箋の影（--shadow-sticky の2つ目：y オフセット＋ぼかし＋広がり）が届く範囲
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    const [, y, blur, spread] = /0 (\d+)px (\d+)px (-?\d+)px rgba\([^)]*\)\s*$/.exec(v['--shadow-sticky']).map(Number);
+    const m = /0 (\d+)px (\d+)px (-?\d+)px rgba\([^)]*\)\s*$/.exec(v['--shadow-sticky']);
+    if (!m) {
+      assert.match(v['--shadow-sticky'], /^0 1px 0 #[0-9A-Fa-f]{6}$/, `${t}: 柿の券はぼかしなしの1px線`);
+      continue;
+    }
+    const [, y, blur, spread] = m.map(Number);
     assert.ok(cb >= y + blur + spread, `${t}: 下の空き ${cb}px が影の届く ${y + blur + spread}px 以上`);
     assert.ok(Math.min(cl, cr) >= blur + spread, `${t}: 左右の空きが影の届く ${blur + spread}px 以上`);
   }
@@ -607,7 +611,7 @@ test('画像の素材: 部品は場所を直接書かず、先頭の --img-* の
   assert.doesNotMatch(components, /url\((?!["']?data:image\/svg\+xml)/);
   const urls = [...head.matchAll(/(--img-[a-z0-9-]+):url\("([^"]+)"\)/g)].map((m) => [m[1], m[2]]);
   // 紙の繊維・テープ・和紙（2つのテーマ）。折れ・背景の図形は外した
-  assert.ok(urls.length >= 4, '画像の変数がある');
+  assert.ok(urls.length >= 3, '残す画像の変数がある');
   const core = /const CORE_FILES = \[([\s\S]*?)\];/.exec(read('service-worker.js'))[1];
   const assetsDoc = read('docs/ASSETS.md');
   for (const [name, url] of urls) {
@@ -621,23 +625,23 @@ test('画像の素材: 部品は場所を直接書かず、先頭の --img-* の
   for (const [, url] of urls) assert.ok(readFileSync(new URL(`../../${url.slice(3)}`, import.meta.url)).length < 40000, `${url} は 40KB 未満`);
 });
 
-test('ページの地の和紙: いちばん後ろの固定の層（html::before）と刊頭に、同じ和紙の画像を同じ大きさ・同じ位置で敷く。テーマごとに別の画像', () => {
+test('ページの地: 柿は案6の単色、墨は従来の和紙画像を固定層と刊頭に敷く', () => {
   const layer = compBlock('html::before');
   assert.match(layer, /position:fixed/);
   assert.match(layer, /inset:0/);
   assert.match(layer, /z-index:-2/, '背景の図形（-1）より後ろ');
   assert.match(layer, /pointer-events:none/);
-  // 画像が読めないときも地の色になるよう、色を先に敷く。刊頭も同じ値（模様が層とぴったり重なる）
+  // 柿は画像を外し、色見本の地色を単色で使う。墨は従来どおり画像を重ねる。
   const bg = 'background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat';
-  assert.ok(layer.includes(bg), 'html::before の和紙');
   const header = compBlock('header');
-  assert.ok(header.includes(bg), '刊頭の和紙');
-  assert.match(header, /position:sticky;top:0/, '刊頭は常に画面の左上にある（だから模様の位置がそろう）');
-  assert.match(head, /--washi-size:\d+px \d+px;/);
-  assert.notEqual(THEME_BLOCKS.kaki['--img-washi'], THEME_BLOCKS.dark['--img-washi']);
+  assert.equal(THEME_BLOCKS.kaki['--img-washi'], 'none');
+  assert.ok(layer.includes(bg), '固定層はテーマの画像変数を使う');
+  assert.ok(header.includes(bg), '刊頭もテーマの画像変数を使う');
+  assert.match(header, /position:sticky;top:0/);
+  assert.ok(THEME_BLOCKS.dark['--img-washi'].startsWith('url('));
 });
 
-test('ページの地の和紙: パンチ穴の色と index.html の theme-color が、css の地の色（--color-background-body）と同じ値を使う', () => {
+test('ページの地: パンチ穴の色と index.html の theme-color が、css の地の色（--color-background-body）と同じ値を使う', () => {
   // パンチ穴は、地の色とそろっていないと、和紙の上で丸の色違いに見える
   // （和紙の画像を作る scripts/prep-washi.py は、地の色を css から読むので、ここでは見ない）
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
@@ -668,6 +672,12 @@ test('ページの地の和紙: 和紙のいちばん暗い点・いちばん明
   const doc = lines.slice(from, next ? next[0] : lines.length).join('\n');
   const names = { kaki: '柿', dark: '墨' };
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    if (t === 'kaki') {
+      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary', '--color-danger', '--color-accent-ink']) {
+        assert.ok(ratio(v[fg], v['--color-background-body']) >= 4.5, `kaki: ${fg} on 単色の地 = ${ratio(v[fg], v['--color-background-body']).toFixed(2)}`);
+      }
+      continue;
+    }
     const row = new RegExp(`^\\| ${names[t]} \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\| \`(#[0-9A-F]{6})\` \\|`, 'm').exec(doc);
     assert.ok(row, `docs/ASSETS.md に ${names[t]} の和紙の行がある`);
     assert.equal(row[1], v['--color-background-body'].toUpperCase(), `${t}: 表の地の色が css と同じ`);
