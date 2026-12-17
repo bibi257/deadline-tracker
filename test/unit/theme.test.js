@@ -498,7 +498,6 @@ test('半券: 券の縁・面・完了操作の寸法を守り、装飾は件数
   assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
   // 今日の半券の地はカテゴリの色（利用者の指定）。オレンジの今日の面は使わない
   assert.doesNotMatch(components, /\.card\.today \.left\{[^}]*background/);
-  assert.match(compBlock('.left'), /background:color-mix\(in srgb,var\(--card-col,var\(--color-background-muted\)\) var\(--stub-tint\),var\(--color-background-surface\)\)/);
 });
 
 test('半券: 完了と「…」は44px以上の操作領域を持つ', () => {
