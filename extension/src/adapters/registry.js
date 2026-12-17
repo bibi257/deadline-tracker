@@ -7,6 +7,9 @@
 //   parseCourseList(doc, { origin, baseUrl?, termLabel?, excludedCourseIds? }) -> [{ courseId, courseRaw, courseName, courseUrl, courseFetchUrl? }]
 //   parseCoursePage(doc, { origin, baseUrl?, courseId, courseName, courseRaw? }) -> { candidateCount, parsedCount, parseErrors, items } （各 item に detailFetchUrl? を付与可）
 //   parseDetailPage(doc, { origin, baseUrl? }) -> { bodyText, attachments: [{ name, url }] }
+//
+// 任意メソッド:
+//   extractClientRedirectUrl?(html, baseUrl, expectedOrigin) -> { url, authRedirect } | null（短い JS/meta リダイレクト HTML 追跡用）
 
 const REQUIRED_METHODS = [
   'detectLoginRequired',

@@ -8,6 +8,7 @@ const btnOpt = document.getElementById('btnOpt');
 
 const COURSE_STATUS_JA = { partial: '一部取得エラー', failed: '取得失敗' };
 const COURSE_REASON_JA = { parse_error: '形式解析エラー', partial_course: '一部詳細失敗', fetch_error: '通信エラー' };
+let pollTimer = null;
 
 function fmtTime(ms) {
   if (!ms) return '未実行';
@@ -29,12 +30,20 @@ function appendRunSummary(container, run, labelPrefix = '') {
     line.className = 'ok';
     const s = run.server?.summary || {};
     const skipNote = run.skippedUnchanged ? '（変更なしのため送信省略）' : '';
-    line.textContent = `${labelPrefix}${run.dry ? '[試し実行] ' : ''}成功（${fmtTime(run.at)}）：${run.itemCount}件確認（新規${s.added || 0}・更新${s.updated || 0}・追記${s.appended || 0}・完了${s.autoCompleted || 0}）${skipNote}`;
+    const countText = Array.isArray(run.courses) ? `${run.courses.length}科目・${run.itemCount}件確認` : `${run.itemCount}件確認`;
+    line.textContent = `${labelPrefix}${run.dry ? '[試し実行] ' : ''}成功（${fmtTime(run.at)}）：${countText}（新規${s.added || 0}・更新${s.updated || 0}・追記${s.appended || 0}・完了${s.autoCompleted || 0}）${skipNote}`;
   } else {
     line.className = 'err';
     line.textContent = `${labelPrefix}${run.dry ? '[試し実行] ' : ''}失敗（${fmtTime(run.at)}）：${run.error || run.reason}`;
   }
   container.appendChild(line);
+
+  if (run.ok && run.itemCount === 0 && Array.isArray(run.courses) && run.courses.length > 0) {
+    const warn = document.createElement('p');
+    warn.className = 'warn';
+    warn.textContent = '科目は確認できましたが教材が0件でした（ページ構造の違い、または未公開の可能性があります）。';
+    container.appendChild(warn);
+  }
 
   if (!run.ok && Array.isArray(run.problems) && run.problems.length) {
     const ul = document.createElement('ul');
@@ -71,6 +80,7 @@ function appendRunSummary(container, run, labelPrefix = '') {
 }
 
 function renderState(st, immediateResult = null) {
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
   statusBox.textContent = '';
   if (!st || !st.ok) {
     const p = document.createElement('p');
@@ -92,6 +102,14 @@ function renderState(st, immediateResult = null) {
   head.textContent = `対象学期：${st.term} ／ アダプター：${st.adapterId}`;
   statusBox.appendChild(head);
 
+  if (st.running) {
+    const runningNote = document.createElement('p');
+    runningNote.className = 'warn';
+    runningNote.textContent = '同期を実行中です…（完了後に最新結果が表示されます）';
+    statusBox.appendChild(runningNote);
+    pollTimer = setTimeout(() => { refresh().catch(() => {}); }, 3000);
+  }
+
   const latest = st.lastDryRun && (!st.lastRun || st.lastDryRun.at >= st.lastRun.at)
     ? st.lastDryRun
     : st.lastRun;
@@ -108,7 +126,7 @@ function renderState(st, immediateResult = null) {
 
   if (latest) {
     appendRunSummary(statusBox, latest);
-  } else if (!immediateResult) {
+  } else if (!immediateResult && !st.running) {
     const p = document.createElement('p');
     p.textContent = 'まだ同期を実行していません。';
     statusBox.appendChild(p);
@@ -121,6 +139,7 @@ async function refresh(immediateResult = null) {
 }
 
 async function trigger(opts) {
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
   setBusy(true);
   statusBox.textContent = opts.dry ? '試し実行しています…' : '同期しています…';
   const res = await chrome.runtime.sendMessage({ type: MSG.runSync, ...opts });

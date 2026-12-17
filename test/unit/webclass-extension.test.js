@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import worker from '../../worker/src/index.js';
 import { createAdapterRegistry } from '../../extension/src/adapters/registry.js';
-import { defaultWebclassAdapter, normalizeKind, normalizeSubmissionStatus, parsePeriodText, sanitizeUrl } from '../../extension/src/adapters/default-webclass.js';
+import { defaultWebclassAdapter, extractClientRedirectUrl, normalizeKind, normalizeSubmissionStatus, parsePeriodText, sanitizeUrl } from '../../extension/src/adapters/default-webclass.js';
 import { createModuleRegistry } from '../../extension/src/modules/registry.js';
 import { runDeadlineSync } from '../../extension/src/modules/deadline-sync.js';
 import { parseMiniHtml } from '../support/miniDom.js';
@@ -483,6 +483,243 @@ test('コース入室URL(/course.php/.../login?acs_=...)のトークン保持・
   });
   assert.equal(netOut.ok, false);
   assert.equal(netOut.reason, 'fetch_error');
+});
+
+test('JS/metaリダイレクト追跡・外部SSO遮断・4KB超ページ非誤爆・acsローテーション・着地失敗検知', async () => {
+  const baseCourseUrl = `${WC_ORIGIN}/webclass/course.php/c101/login?acs_=tok1`;
+  // 1. 短い JS / meta リダイレクト抽出・拒否条件の検証
+  assert.deepEqual(
+    extractClientRedirectUrl('<script>window.location.href="/webclass/course.php/c101/?acs_=tok2";</script>', baseCourseUrl, WC_ORIGIN),
+    { url: `${WC_ORIGIN}/webclass/course.php/c101/?acs_=tok2`, authRedirect: false },
+  );
+  assert.deepEqual(
+    extractClientRedirectUrl('<meta content="0; url=/webclass/course.php/c101/?acs_=meta1" http-equiv="refresh">', baseCourseUrl, WC_ORIGIN),
+    { url: `${WC_ORIGIN}/webclass/course.php/c101/?acs_=meta1`, authRedirect: false },
+  );
+  assert.deepEqual(
+    extractClientRedirectUrl('<script>location.replace("https://idp.example.invalid/sso");</script>', baseCourseUrl, WC_ORIGIN),
+    { url: 'https://idp.example.invalid/sso', authRedirect: true },
+  );
+  assert.deepEqual(
+    extractClientRedirectUrl('<script>location.assign("/webclass/login.php");</script>', baseCourseUrl, WC_ORIGIN),
+    { url: `${WC_ORIGIN}/webclass/login.php`, authRedirect: true },
+  );
+  assert.equal(
+    extractClientRedirectUrl('<script>location.href="javascript:alert(1)";</script>', baseCourseUrl, WC_ORIGIN),
+    null,
+  );
+  const largeWithLocation = `<!doctype html><html><body>${'a'.repeat(4200)}<script>location.href="/webclass/other";</script></body></html>`;
+  assert.equal(extractClientRedirectUrl(largeWithLocation, baseCourseUrl, WC_ORIGIN), null);
+
+  // 2. コース巡回時の JS リダイレクト追跡 + セッション共通 acs_ ローテーション追従 + 4KB超ページ誤爆防止
+  const topHtml = `<!doctype html><html><body>
+    <section data-term-label="2026年度 後期">
+      <a href="/webclass/course.php/c101/login?acs_=tok1" data-course-id="c101">科目1</a>
+      <a href="/webclass/course.php/c102/login?acs_=tok1" data-course-id="c102">科目2</a>
+    </section>
+  </body></html>`;
+  const courseBodyHtml = (cid, title) => `<!doctype html><html><body>
+    <script>/* ダミー制御スクリプト: 4KB超なのでリダイレクト扱いしない */ var dummy="x"; if(false){location.href="/webclass/ignored";}</script>
+    <div style="display:none">${'x'.repeat(4200)}</div>
+    <section class="list-group-item cl-contentsList_listGroupItem" data-contents-id="${cid}">
+      <h4 class="cm-contentsList_contentName"><a href="/webclass/do_contents.php?set_contents_id=${cid}&acs_=tok2">${title}</a></h4>
+      <div class="cl-contentsList_categoryLabel">レポート</div>
+    </section>
+  </body></html>`;
+
+  const requestedUrls = [];
+  let sentPayload = null;
+  const storage = memoryStorage();
+  const settings = { webclassOrigin: WC_ORIGIN, trackerOrigin: TR_ORIGIN, syncToken: WC_TOKEN, term: '2026-fall', termLabel: '2026年度 後期' };
+  const okOut = await runDeadlineSync(settings, {
+    fetchFn: async (url, init = {}) => {
+      if (url.startsWith(TR_ORIGIN)) {
+        if (url.includes('/api/webclass/sync')) sentPayload = JSON.parse(init.body);
+        return new Response(JSON.stringify({ ok: true, docsChanged: true, summary: { added: 2 } }), { status: 200 });
+      }
+      requestedUrls.push(url);
+      if (url === `${WC_ORIGIN}/webclass/`) return new Response(topHtml, { status: 200 });
+      if (url === `${WC_ORIGIN}/webclass/course.php/c101/login?acs_=tok1`) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => '<script>window.location.href="/webclass/course.php/c101/?acs_=tok2";</script>' };
+      }
+      if (url === `${WC_ORIGIN}/webclass/course.php/c101/?acs_=tok2`) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => courseBodyHtml('rep101', '課題101') };
+      }
+      if (url === `${WC_ORIGIN}/webclass/course.php/c102/login?acs_=tok2`) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => '<meta http-equiv="refresh" content="0;url=/webclass/course.php/c102/?acs_=tok2">' };
+      }
+      if (url === `${WC_ORIGIN}/webclass/course.php/c102/?acs_=tok2`) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => courseBodyHtml('rep102', '課題102') };
+      }
+      return new Response('unexpected: ' + url, { status: 404 });
+    },
+    parseHtml: async (html, url) => parseMiniHtml(html, url),
+    storage,
+    sleep: async () => {},
+  });
+  assert.equal(okOut.ok, true);
+  assert.equal(okOut.itemCount, 2);
+  assert.ok(requestedUrls.includes(`${WC_ORIGIN}/webclass/course.php/c102/login?acs_=tok2`), '2科目目でローテーション済み acs_ が使われる');
+  assert.ok(!JSON.stringify(sentPayload).includes('acs_'), '同期ペイロードに acs_ が残らない');
+  assert.ok(!JSON.stringify(storage.data.dtWcItemCache).includes('acs_'), 'キャッシュに acs_ が残らない');
+
+  // 3. JS リダイレクトで外部 SSO へ飛ぶ場合は即 auth_expired（外部 URL へ GET しない）
+  const ssoCalled = [];
+  const authOut = await runDeadlineSync(settings, {
+    fetchFn: async (url) => {
+      if (url.startsWith(TR_ORIGIN)) return new Response(JSON.stringify({ ok: true, count: 1 }), { status: 200 });
+      ssoCalled.push(url);
+      if (url === `${WC_ORIGIN}/webclass/`) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => topHtml };
+      }
+      if (url.includes('/course.php/c101/')) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => '<script>location.href="https://idp.example.invalid/sso";</script>' };
+      }
+      return new Response('unexpected', { status: 404 });
+    },
+    parseHtml: async (html, url) => parseMiniHtml(html, url),
+    storage: memoryStorage(),
+    sleep: async () => {},
+  });
+  assert.equal(authOut.ok, false);
+  assert.equal(authOut.reason, 'auth_expired');
+  assert.ok(!ssoCalled.some((u) => u.includes('idp.example.invalid')));
+
+  // 4. コース取得がトップ画面へ戻された場合は 0 件成功とせず failed 扱い
+  const oneCourseTop = '<!doctype html><html><body><section data-term-label="2026年度 後期"><a href="/webclass/course.php/c101/" data-course-id="c101">科目1</a></section></body></html>';
+  const bouncedOut = await runDeadlineSync(settings, {
+    fetchFn: async (url) => {
+      if (url.startsWith(TR_ORIGIN)) return new Response(JSON.stringify({ ok: true, docsChanged: false, summary: {} }), { status: 200 });
+      if (url === `${WC_ORIGIN}/webclass/`) return new Response(oneCourseTop, { status: 200 });
+      return { ok: true, status: 200, url: `${WC_ORIGIN}/webclass/`, headers: new Headers(), text: async () => oneCourseTop };
+    },
+    parseHtml: async (html, url) => parseMiniHtml(html, url),
+    storage: memoryStorage(),
+    sleep: async () => {},
+  });
+  assert.equal(bouncedOut.ok, true);
+  assert.equal(bouncedOut.courses[0].status, 'failed');
+  assert.equal(bouncedOut.courses[0].reason, 'fetch_error');
+});
+
+test('実WebClass互換DOM構造（種別ラベル・利用可能期間・開放期間・data-end-date・提出回数/再提出・set_contents_id）とWorker保存状態', async () => {
+  const openPeriod = parsePeriodText('2026/12/01 09:00:00 -');
+  assert.equal(openPeriod.dueAt, null);
+  assert.equal(openPeriod.publishedDate, '2026-12-01');
+  assert.equal(openPeriod.parseError, false);
+
+  const endUnix = String(Math.floor(Date.UTC(2026, 11, 29, 14, 59, 0) / 1000)); // 2026/12/29 23:59 JST
+  const topHtml = '<!doctype html><html><body><section data-term-label="2026年度 後期"><a href="/webclass/course.php/c201/">架空演習</a></section></body></html>';
+  const courseHtml = `<!doctype html><html><body>
+    <section class="list-group-item cl-contentsList_listGroupItem" data-contents-id="repA" data-contents-name="第1回 レポート" data-end-date="0" data-exec-count="0" data-resubmit-available="0">
+      <div class="cl-contentsList_content">
+        <div class="cl-contentsList_contentInfo">
+          <h4 class="cm-contentsList_contentName"><a href="/webclass/do_contents.php?reset_status&amp;set_contents_id=repA">第1回 レポート</a></h4>
+          <div class="cl-contentsList_categoryLabel">レポート</div>
+          <div class="cm-contentsList_contentDetailListItem">
+            <div class="cm-contentsList_contentDetailListItemLabel">利用可能期間</div>
+            <div class="cm-contentsList_contentDetailListItemData">2026/12/01 09:00 - 2026/12/28 23:59:59</div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="list-group-item cl-contentsList_listGroupItem" data-contents-id="repB" data-contents-name="再提出レポート" data-end-date="${endUnix}" data-exec-count="1" data-resubmit-available="1">
+      <div class="cl-contentsList_content">
+        <div class="cl-contentsList_contentInfo">
+          <h4 class="cm-contentsList_contentName"><a href="/webclass/do_contents.php?reset_status&amp;set_contents_id=repB">再提出レポート</a></h4>
+          <div class="cl-contentsList_categoryLabel">課題</div>
+        </div>
+        <div class="cl-contentsList_contentDetail">
+          <div class="cl-contentsList_contentDetailList">
+            <div class="cl-contentsList_contentDetailListItem"><div class="cl-contentsList_contentDetailListItemData">再提出可（提出済み1回）</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="list-group-item cl-contentsList_listGroupItem" data-contents-id="repC" data-contents-name="完了レポート" data-exec-count="1" data-resubmit-available="0">
+      <div class="cl-contentsList_content">
+        <div class="cl-contentsList_contentInfo">
+          <h4 class="cm-contentsList_contentName"><a href="/webclass/do_contents.php?set_contents_id=repC">完了レポート</a></h4>
+          <div class="cl-contentsList_categoryLabel">課題</div>
+          <div class="cm-contentsList_contentDetailListItem">
+            <div class="cm-contentsList_contentDetailListItemLabel">利用可能期間</div>
+            <div class="cm-contentsList_contentDetailListItemData">2026/12/01 09:00 - 2026/12/27 23:59</div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="list-group-item cl-contentsList_listGroupItem" data-contents-id="matD" data-contents-name="開放資料" data-end-date="0" data-exec-count="1" data-resubmit-available="0">
+      <div class="cl-contentsList_content">
+        <div class="cl-contentsList_contentInfo">
+          <h4 class="cm-contentsList_contentName"><a href="/webclass/do_contents.php?set_contents_id=matD">開放資料</a></h4>
+          <div class="cl-contentsList_categoryLabel">資料</div>
+          <div class="cm-contentsList_contentDetailListItem">
+            <div class="cm-contentsList_contentDetailListItemLabel">利用可能期間</div>
+            <div class="cm-contentsList_contentDetailListItemData">2026/12/01 09:00 -</div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="list-group-item cl-contentsList_listGroupItem" data-contents-id="matE" data-contents-name="未読資料" data-end-date="0" data-exec-count="0" data-resubmit-available="0">
+      <div class="cl-contentsList_content">
+        <div class="cl-contentsList_contentInfo">
+          <h4 class="cm-contentsList_contentName"><a href="/webclass/do_contents.php?set_contents_id=matE">未読資料</a></h4>
+          <div class="cl-contentsList_categoryLabel">資料</div>
+        </div>
+      </div>
+    </section>
+  </body></html>`;
+
+  const env = { DB: createD1(), APP_KEY, WEBCLASS_SYNC_TOKEN: WC_TOKEN, NOW: () => 1_797_496_200 };
+  await worker.fetch(new Request('https://x.test/api/health'), env);
+  await worker.fetch(new Request('https://x.test/api/data', {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${APP_KEY}`, 'If-Match': '0', 'CF-Connecting-IP': '1.1.1.1' },
+    body: JSON.stringify({ items: [], categories: ['課題', '提出物', 'その他'], completions: [], updatedAt: '2026-12-16T00:00:00.000Z' }),
+  }), env);
+
+  const out = await runDeadlineSync(
+    { webclassOrigin: WC_ORIGIN, trackerOrigin: TR_ORIGIN, syncToken: WC_TOKEN, term: '2026-fall', termLabel: '2026年度 後期' },
+    {
+      fetchFn: async (url, init = {}) => {
+        if (url.startsWith(TR_ORIGIN)) {
+          const path = new URL(url).pathname + new URL(url).search;
+          return worker.fetch(new Request(`https://x.test${path}`, {
+            method: init.method || 'GET',
+            headers: { 'CF-Connecting-IP': '1.1.1.1', ...(init.headers || {}) },
+            body: init.body,
+          }), env);
+        }
+        if (url === `${WC_ORIGIN}/webclass/`) return new Response(topHtml, { status: 200 });
+        if (url === `${WC_ORIGIN}/webclass/course.php/c201/`) return new Response(courseHtml, { status: 200 });
+        return new Response('not found', { status: 404 });
+      },
+      parseHtml: async (html, url) => parseMiniHtml(html, url),
+      storage: memoryStorage(),
+      sleep: async () => {},
+    },
+  );
+  assert.equal(out.ok, true);
+  assert.equal(out.itemCount, 5);
+
+  const dataRes = await worker.fetch(new Request('https://x.test/api/data', {
+    headers: { Authorization: `Bearer ${APP_KEY}`, 'CF-Connecting-IP': '1.1.1.1' },
+  }), env);
+  const saved = await dataRes.json();
+  const byTitle = Object.fromEntries(saved.data.items.map((it) => [it.title, it]));
+  assert.equal(byTitle['第1回 レポート'].done, false);
+  assert.equal(byTitle['第1回 レポート'].cat, '課題');
+  assert.ok(byTitle['第1回 レポート'].due.startsWith('2026-12-28'));
+  assert.ok(byTitle['第1回 レポート'].wcKey.endsWith(':c201:repA'));
+
+  assert.equal(byTitle['再提出レポート'].done, false, '再提出可の課題は提出回数1でも自動完了しない');
+  assert.ok(byTitle['再提出レポート'].due.startsWith('2026-12-29'));
+
+  assert.equal(byTitle['完了レポート'].done, true);
+  assert.equal(byTitle['開放資料'].done, true, '開始日のみの開放期間資料は締切超過扱いにならない');
+  assert.equal(byTitle['開放資料'].allDay, true);
+  assert.equal(byTitle['開放資料'].due.slice(0, 10), '2026-12-01');
+  assert.equal(byTitle['未読資料'].done, true);
 });
 
 test('公開リポジトリ保護: extension/ と docs/WEBCLASS-IMPORT.md に固有大学ドメイン・実在学籍番号・秘密トークンが含まれない', () => {

@@ -2,12 +2,34 @@
 // 読み取り専用 GET のみ・直列実行・ランダム間隔待機・詳細ホワイトリスト・差分スキップ・件数急減検知を実装する。
 import { DEFAULT_SETTINGS, RATE_LIMIT, SCHEMA_VERSION, SOURCE_ID, STORAGE_KEYS } from '../constants.js';
 import { adapterRegistry } from '../adapters/registry.js';
+import { extractClientRedirectUrl } from '../adapters/default-webclass.js';
 import { moduleRegistry } from './registry.js';
 
 // 429 / 503 は過負荷・レート制限の合図なので再試行せず即停止する
 const RETRY_STATUS = new Set([408, 500, 502, 504]);
 const MAX_BATCH_ITEMS = 900;
 const MAX_BATCH_BYTES = 900_000;
+const MAX_CLIENT_REDIRECT_HOPS = 3;
+
+function getAcsParam(url) {
+  try {
+    return new URL(url).searchParams.get('acs_') || '';
+  } catch {
+    return '';
+  }
+}
+
+function withAcsParam(url, acs) {
+  if (!acs) return url;
+  try {
+    const u = new URL(url);
+    if (!u.searchParams.has('acs_')) return url;
+    u.searchParams.set('acs_', acs);
+    return u.href;
+  } catch {
+    return url;
+  }
+}
 
 function jitter(minMs, maxMs, rand = Math.random) {
   return Math.floor(minMs + rand() * Math.max(0, maxMs - minMs));
@@ -82,6 +104,35 @@ async function safeGet(fetchFn, url, _expectedOrigin, { sleep, retryDelaysMs, ti
     }
   }
   throw lastError || new Error('通信に失敗しました');
+}
+
+/**
+ * 読み取り専用 GET 後に短いクライアント側 JS / meta refresh リダイレクト HTML を最大 3 ホップまで追跡する。
+ * 外部オリジンや認証用ログイン画面への遷移を検出した場合は auth_expired 相当の擬似 opaqueredirect を返す。
+ */
+async function fetchWithClientRedirects(fetchFn, initialUrl, expectedOrigin, getOpts, extractFn, canSpend) {
+  let curUrl = initialUrl;
+  const visited = new Set([curUrl]);
+  for (let hop = 0; hop <= MAX_CLIENT_REDIRECT_HOPS; hop++) {
+    const res = await safeGet(fetchFn, curUrl, expectedOrigin, getOpts);
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400) || res.status === 429 || res.status === 503 || !res.ok) {
+      return { res, html: '' };
+    }
+    const html = await res.text();
+    const landedUrl = res.url || curUrl;
+    const redir = extractFn ? extractFn(html, landedUrl, expectedOrigin) : null;
+    if (!redir || !redir.url) return { res, html };
+    if (redir.authRedirect) {
+      return { res: { ok: false, status: 302, type: 'opaqueredirect', url: redir.url }, html: '' };
+    }
+    if (visited.has(redir.url) || hop >= MAX_CLIENT_REDIRECT_HOPS || (canSpend && !canSpend())) {
+      return { res, html };
+    }
+    visited.add(landedUrl);
+    visited.add(redir.url);
+    curUrl = redir.url;
+  }
+  return { res: { ok: false, status: 0, url: curUrl }, html: '' };
 }
 
 async function postTracker(fetchFn, settings, path, body, { dry = false, timeoutMs = RATE_LIMIT.requestTimeoutMs } = {}) {
@@ -202,10 +253,17 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     onAttempt: () => { requests += 1; },
   };
 
+  const extractRedirect = typeof adapter.extractClientRedirectUrl === 'function'
+    ? adapter.extractClientRedirectUrl.bind(adapter)
+    : extractClientRedirectUrl;
+
   // 1. トップ画面取得＋ログイン確認
   let topRes;
+  let topHtml = '';
   try {
-    topRes = await safeGet(fetchFn, topUrl, settings.webclassOrigin, getOpts);
+    ({ res: topRes, html: topHtml } = await fetchWithClientRedirects(
+      fetchFn, topUrl, settings.webclassOrigin, getOpts, extractRedirect, budgetOk,
+    ));
   } catch (e) {
     await reportFail('fetch_error');
     const out = { ok: false, reason: 'fetch_error', error: e.message || 'WebClass へ接続できませんでした' };
@@ -220,7 +278,6 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     return out;
   }
 
-  const topHtml = topRes.ok ? await topRes.text() : '';
   const topParsed = await inspectAndParse(
     topHtml,
     { ok: topRes.ok, status: topRes.status, type: topRes.type, url: topRes.url || topUrl },
@@ -262,15 +319,24 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
   let abortedAuth = false;
   let abortedRateLimit = null;
   let budgetExceeded = false;
+  const acsValues = courses.map((c) => getAcsParam(c.courseFetchUrl || c.courseUrl)).filter(Boolean);
+  const initialSharedAcs = acsValues.length >= 2 && new Set(acsValues).size === 1 ? acsValues[0] : '';
+  let latestAcs = initialSharedAcs;
 
   for (let i = 0; i < courses.length; i++) {
     if (!budgetOk()) { budgetExceeded = true; break; }
     if (i > 0) await sleep(jitter(limits.courseDelayMinMs, limits.courseDelayMaxMs, rand));
     const c = courses[i];
-    const courseTarget = c.courseFetchUrl || c.courseUrl;
+    let courseTarget = c.courseFetchUrl || c.courseUrl;
+    if (initialSharedAcs && latestAcs && getAcsParam(courseTarget) === initialSharedAcs && latestAcs !== initialSharedAcs) {
+      courseTarget = withAcsParam(courseTarget, latestAcs);
+    }
     let cRes;
+    let cHtml = '';
     try {
-      cRes = await safeGet(fetchFn, courseTarget, settings.webclassOrigin, getOpts);
+      ({ res: cRes, html: cHtml } = await fetchWithClientRedirects(
+        fetchFn, courseTarget, settings.webclassOrigin, getOpts, extractRedirect, budgetOk,
+      ));
     } catch {
       courseResults.push({ courseId: c.courseId, courseName: c.courseName, status: 'failed', reason: 'fetch_error' });
       continue;
@@ -281,12 +347,12 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
       break;
     }
 
-    const cHtml = cRes.ok ? await cRes.text() : '';
+    const cLandedUrl = cRes.url || courseTarget;
     const cParsed = await inspectAndParse(
       cHtml,
-      { ok: cRes.ok, status: cRes.status, type: cRes.type, url: cRes.url || c.courseUrl },
+      { ok: cRes.ok, status: cRes.status, type: cRes.type, url: cLandedUrl },
       'parseCoursePage',
-      { origin: settings.webclassOrigin, baseUrl: cRes.url || c.courseUrl, courseId: c.courseId, courseName: c.courseName, courseRaw: c.courseRaw },
+      { origin: settings.webclassOrigin, baseUrl: cLandedUrl, courseId: c.courseId, courseName: c.courseName, courseRaw: c.courseRaw },
     );
     if (cParsed.loginRequired) {
       abortedAuth = true;
@@ -295,6 +361,14 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     if (!cRes.ok || !cParsed.data) {
       courseResults.push({ courseId: c.courseId, courseName: c.courseName, status: 'failed', reason: 'fetch_error' });
       continue;
+    }
+    if (/\/course\.php\//i.test(c.courseUrl || '') && !/\/course\.php\//i.test(cLandedUrl)) {
+      courseResults.push({ courseId: c.courseId, courseName: c.courseName, status: 'failed', reason: 'fetch_error' });
+      continue;
+    }
+    if (initialSharedAcs) {
+      const nextAcs = getAcsParam(cRes.url);
+      if (nextAcs && nextAcs !== latestAcs) latestAcs = nextAcs;
     }
 
     rawCourseItems.push({ course: c, parsed: cParsed.data, items: cParsed.data.items });
@@ -346,17 +420,19 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     detailFetches += 1;
     try {
       const detailTarget = item.detailFetchUrl || item.detailUrl;
-      const dRes = await safeGet(fetchFn, detailTarget, settings.webclassOrigin, getOpts);
+      const { res: dRes, html: dHtml } = await fetchWithClientRedirects(
+        fetchFn, detailTarget, settings.webclassOrigin, getOpts, extractRedirect, budgetOk,
+      );
       if (dRes.status === 429 || dRes.status === 503) {
         abortedRateLimit = dRes.status;
         break;
       }
-      const dHtml = dRes.ok ? await dRes.text() : '';
+      const dLandedUrl = dRes.url || detailTarget;
       const dParsed = await inspectAndParse(
         dHtml,
-        { ok: dRes.ok, status: dRes.status, type: dRes.type, url: dRes.url || item.detailUrl },
+        { ok: dRes.ok, status: dRes.status, type: dRes.type, url: dLandedUrl },
         'parseDetailPage',
-        { origin: settings.webclassOrigin, baseUrl: dRes.url || item.detailUrl },
+        { origin: settings.webclassOrigin, baseUrl: dLandedUrl },
       );
       if (dParsed.loginRequired) {
         abortedAuth = true;
@@ -460,6 +536,9 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   const batches = splitPayloads(payload);
   let lastSyncJson = null;
+  const mergedSummary = { added: 0, updated: 0, appended: 0, autoCompleted: 0, missing: 0, unchanged: 0 };
+  let anyDocsChanged = false;
+  let anyNearLimit = false;
   for (const batch of batches) {
     let syncRes;
     try {
@@ -480,7 +559,16 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
       return out;
     }
     lastSyncJson = syncRes.json;
+    if (lastSyncJson?.docsChanged) anyDocsChanged = true;
+    if (lastSyncJson?.nearLimit) anyNearLimit = true;
+    const s = lastSyncJson?.summary || {};
+    for (const k of Object.keys(mergedSummary)) {
+      if (typeof s[k] === 'number') mergedSummary[k] += s[k];
+    }
   }
+  const mergedServer = lastSyncJson
+    ? { ...lastSyncJson, docsChanged: anyDocsChanged, nearLimit: anyNearLimit, summary: { ...(lastSyncJson.summary || {}), ...mergedSummary } }
+    : null;
 
   if (!dry && storage && typeof storage.set === 'function') {
     const cacheEntries = Object.entries(itemCache).slice(-1000);
@@ -499,7 +587,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     itemCount: extractedItems.length,
     requests,
     budgetExceeded,
-    server: lastSyncJson,
+    server: mergedServer,
   };
   await saveRunSummary(out);
   return out;
