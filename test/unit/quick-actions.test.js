@@ -299,13 +299,13 @@ test('quickRun: 設定の画面にいるまま終わったら、結果を残し�
   assert.equal(ctx.renders, 1, '欄を描き直して結果を出す');
 });
 
-// ---- 付箋の完了の丸ボタン：未完了・未確認でない予定の、付箋の右の列に付く。「…」の中には入れず、押すと complete(it, el) を呼ぶ ----
-test('カードの完了: 完了の丸ボタン（.done-btn）は付箋の右の列に付き、「…」の中の操作にも入らない。押すと complete(it, el)', () => {
+// ---- 半券の完了ボタン：未完了・未確認でない予定の、右の列に付き、「…」より前のキーボード順になる ----
+test('カードの完了: 完了ボタン（.done-btn）は右列に付き、ほかの操作より先にフォーカスし、押すと complete(it, el)', () => {
   const src = appSourceAll();
   // 丸ボタンを出す条件（未確認でない・未完了・複製でない）と、付箋の右の列への追加
   assert.match(src, /var roundDone=!aiPending && !it\.done && !isCopy;/);
   assert.match(src, /<button type="button" class="done-btn" data-sfx="own" aria-label="完了にする" title="完了にする">✓<\/button>/);
-  assert.match(src, /doneBtn\.onclick=function\(\)\{ complete\(it, el\); \};\s*el\.appendChild\(doneBtn\);/);
+  assert.match(src, /doneBtn\.onclick=function\(\)\{ complete\(it, el\); \};\s*el\.insertBefore\(doneBtn,el\.querySelector\("\.body"\)\);/);
   // 丸ボタンを出すカードは「…」を出して、ほかの操作をそこに畳む（完了は畳まない）
   assert.match(src, /if\(mainAct \|\| roundDone\)\{/);
   assert.doesNotMatch(src, /add\("完了にする",aiPending\?"":"main"/);

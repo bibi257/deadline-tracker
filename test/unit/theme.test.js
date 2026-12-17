@@ -202,36 +202,24 @@ const tapeTiltShift = (tapeWidth, ...rules) => {
   return (tapeWidth / 2) * Math.sin((Math.max(...degs) * Math.PI) / 180);
 };
 
-test('styles.css: 日数タイルは、カードの左端いっぱいの列（幅は変数）。枠・印紙風の装飾・--tile-ink を持たない', () => {
+test('styles.css: 予定カードは日付半券・ミシン目・本文・完了操作の4列', () => {
   const card = compBlock('.card');
-  assert.match(card, /grid-template-columns:\s*var\(--tile-w\) 1fr/);
-  assert.match(card, /--tile-w:64px/);
-  assert.match(card, /padding:0/);
-  // 予定カードは付箋：付箋の地に、予定につけた色（--card-col）を薄く混ぜた地と、柔らかい影（--shadow-sticky）。今日の一手の影（--shadow-rec）は使わない
-  assert.match(card, /background:color-mix\(in srgb,var\(--card-col,var\(--color-sticky\)\) var\(--sticky-tint\),var\(--color-paper\)\)/);
-  assert.match(card, /box-shadow:var\(--shadow-sticky\)/);
+  assert.match(card, /grid-template-columns:60px 12px minmax\(0,1fr\) 48px/);
+  assert.match(card, /--tile-w:60px/);
+  assert.match(card, /min-height:80px/);
   const tile = compBlock('.left');
   assert.match(tile, /width:var\(--tile-w\)/);
-  assert.match(tile, /align-self:stretch/);
-  // 日数の列は地を持たない。境目は予定の色の点線1本（35%）
-  assert.match(tile, /background:none/);
-  assert.match(tile, /border-right:1px dotted color-mix\(in srgb,var\(--card-col,var\(--color-sticky\)\) 35%,transparent\)/);
-  assert.doesNotMatch(tile, /outline|inset/);
-  assert.doesNotMatch(components, /--tile-w:(?:60|70)px|--tile-ink/);
-  assert.doesNotMatch(card + tile, /outline:1px dashed/);
+  assert.match(tile, /background:var\(--color-background-muted\)/);
+  assert.match(components, /\.perforation\{[^}]*radial-gradient/);
   assert.match(components, /\.left \.u\{[^}]*line-height:1\.4/);
 });
 
-test('styles.css: 日数タイルの色は超過だけ。今日・3日以内・7日以内・定期は地と数字を変えない', () => {
-  // 超過は地を持たない（付箋の地のまま）。赤は日数・「超過」・日時の文字だけ
-  assert.doesNotMatch(components, /\.card\.over \.left\{[^}]*background/);
-  assert.match(components, /\.card\.over \.left \.n\{[^}]*color:var\(--color-status-overdue-text\)/);
-  assert.match(components, /\.card\.over \.meta-when \.num\{[^}]*color:var\(--color-status-overdue-text\)/);
-  assert.match(components, /\.card\.over \.left \.u\{[^}]*color:var\(--color-status-overdue-text\)/, '「超過」の語も赤');
-  assert.match(compBlock('.card.over'), /background:var\(--color-sticky\)/, '超過の地は色を混ぜず元の付箋色のまま');
-  assert.doesNotMatch(components, /\.card\.today \.left[^{]*\{[^}]*overdue/);
-  assert.doesNotMatch(components, /\.card\.soon \.left[^{]*\{/);
-  assert.doesNotMatch(components, /\.card\.near \.left[^{]*\{/);
+test('styles.css: 状態面は超過と今日だけ。操作ボタンは44pxを保つ', () => {
+  assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
+  assert.match(components, /\.card\.today \.left\{background:var\(--color-status-today-bg\)/);
+  assert.doesNotMatch(components, /\.card\.(?:soon|near|far) \.left\{/);
+  assert.match(compBlock('.card .done-btn'), /width:var\(--target-min\);height:var\(--target-min\)/);
+  assert.match(components, /\.acts \.more-btn\{[^}]*min-width:44px;min-height:44px/);
 });
 
 test('styles.css: 影（--shadow-rec）は今日の一手の主役の欄（.picks.has-rec）だけに付く', () => {
@@ -397,11 +385,8 @@ test('影: --shadow-paper は dialog の規則だけ（用紙の影）', () => {
   assert.deepEqual(blocks, ['dialog']);
 });
 
-test('影: --shadow-sticky は予定カード（.card）だけ。完了済みの .card.done は影を消す', () => {
-  const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
-    .filter((m) => m[2].includes('var(--shadow-sticky)'))
-    .map((m) => m[1].trim());
-  assert.deepEqual(blocks, ['.card']);
+test('影: 半券カードはぼかしのない1pxの縁で区切り、完了券は影を消す', () => {
+  assert.match(compBlock('.card'), /box-shadow:0 1px 0 var\(--color-edge,var\(--color-border-subtle\)\)/);
   assert.match(compBlock('.card.done'), /box-shadow:none/);
 });
 
@@ -504,23 +489,27 @@ test('刊頭: 左の列（題字と1行の日付）は、右の歯車2つ分（1
   assert.match(components, /\.head-in>div:first-child\{padding-right:104px\}/);
 });
 
-test('付箋: 予定カードは角の小さい四角・枠なし・地色だけ。紙の繊維・折れの画像・傾き（rotate）は持たない', () => {
+test('半券: 券の縁・面・完了操作の寸法を守り、装飾は件数に比例させない', () => {
   const card = compBlock('.card');
   assert.match(card, /border-radius:var\(--radius-sticky\)/);
-  assert.match(card, /border:1px solid transparent/);
-  assert.doesNotMatch(card, /background-image/);
-  assert.doesNotMatch(card, /rotate/);
+  assert.match(card, /border:1px solid var\(--color-border-subtle\)/);
+  assert.match(card, /background:var\(--color-background-surface\)/);
+  assert.doesNotMatch(card, /background-image|rotate/);
   assert.doesNotMatch(components, /\.card:not\(\.done\):nth-child/);
   assert.doesNotMatch(head, /--img-fold/);
+  assert.match(components, /\.perforation\{[^}]*radial-gradient/);
+  assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
+  assert.match(components, /\.card\.today \.left\{background:var\(--color-status-today-bg\)/);
 });
 
-test('付箋: 完了の丸ボタンは押せる大きさ（44px）で、予定の色の細い丸に ✓ を置く（完了の付箋には付けない）', () => {
+test('半券: 完了と「…」は44px以上の操作領域を持つ', () => {
   const btn = compBlock('.card .done-btn');
   assert.match(btn, /width:var\(--target-min\)/);
   assert.match(btn, /height:var\(--target-min\)/);
   assert.match(btn, /border-radius:var\(--radius-full\)/);
   assert.match(btn, /--card-col/);
-  assert.match(components, /\.card\{[^}]*grid-template-columns:var\(--tile-w\) 1fr auto/);
+  assert.match(components, /\.card\{[^}]*grid-template-columns:60px 12px minmax\(0,1fr\) 48px/);
+  assert.match(components, /\.acts \.more-btn\{[^}]*min-width:44px;min-height:44px/);
 });
 
 test('設定の紙（.sec。設定の節と書き出しの案内）: 用紙の地に紙の繊維の画像・角の小さい四角・枠なし・低い影。画像のテープは上端をまたぐ。紙は傾けない', () => {

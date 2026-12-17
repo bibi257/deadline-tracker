@@ -9,6 +9,18 @@ import vm from 'node:vm';
 import { APP_SCRIPTS } from '../../scripts/build.mjs';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+
+test('一覧券: 同日省略・読み上げ名・題名編集・メモ印・完了の折り畳みを描画する', () => {
+  const view = read('js/app-view.js');
+  const list = read('js/app-list.js');
+  assert.match(view, /opts\.sameDate[\s\S]*?同じ日/);
+  assert.match(view, /var accessible=dateLabel\+"、"\+statusLabel\+"、"\+it\.title/);
+  assert.match(view, /class="title-open" aria-label="'\+escHtml\("編集: "\+it\.title\)/);
+  assert.match(view, /class="memo-mark" aria-label="メモあり/);
+  assert.match(view, /class="done-summary" aria-expanded="false"/);
+  assert.match(view, /el\.classList\.toggle\("expanded"\)/);
+  assert.match(list, /cardOf\(i,\{sameDate:day===previousDate\}\)/);
+});
 // 分けたファイル：app-*.js のうち app-calc.js（即時関数で DTCalc だけを出す）を除き、app.js を含める
 const SPLIT = APP_SCRIPTS.filter((f) => (f.startsWith('js/app-') && f !== 'js/app-calc.js') || f === 'js/app.js');
 
