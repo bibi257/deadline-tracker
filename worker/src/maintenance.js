@@ -2,6 +2,7 @@
 // 間引きの規則は deadline-data の prune_backups.py と同じ（直近14日は全部、〜90日は週1つ、それ以前は月1つ）。
 import { jstParts } from './time.js';
 import { pruneNotifyLog } from './notify.js';
+import { pruneWebclassFailures } from './webclass-sync.js';
 
 const DAY_S = 86400;
 const BATCH = 50;
@@ -54,5 +55,6 @@ export async function runMaintenance(env, nowSec) {
   const notifyLog = await pruneNotifyLog(env, nowSec);
   const notesWeekly = await env.DB.prepare('DELETE FROM notes_weekly WHERE at < ?').bind(nowSec - 90 * DAY_S).run();
   const notesWeeklyFail = await env.DB.prepare('DELETE FROM notes_weekly_fail WHERE at < ?').bind(nowSec - 90 * DAY_S).run();
+  await pruneWebclassFailures(env, nowSec);
   return { snapshots: drop.length, kept: results.length - drop.length, limits: limits.meta.changes, notifyLog };
 }

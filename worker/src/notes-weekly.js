@@ -1,6 +1,7 @@
 import { HttpError } from './http.js';
 import { postDiscord } from './digest.js';
 import { splitLines, withRecordRetry } from './discord-import.js';
+import { SECRET_TEXT } from './itemrules.js';
 import { dateStr, jstParts } from './time.js';
 
 // notes_weekly.ok は送信の状態（NOTE_* の定数）。at は、印を取った時刻（送信中）・送信できた時刻（送信済み）
@@ -14,7 +15,6 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SUMMARY_KEYS = ['kind', 'week', 'start', 'end', 'log_count', 'projects', 'highlights', 'decided_count', 'open_count', 'backfilled', 'late_logs'];
 const FAILURE_KEYS = ['kind', 'week', 'stage'];
 const STAGES = { generate: '生成', auth: '認証', limit: '利用上限', push: '保存', validate: '検査' };
-const SECRET_TEXT = /https?:\/\/|\bghp_|\bgithub_pat_|\bsk-|discord\.com\/api\/webhooks|[A-Za-z0-9!#$%&'()*+,\-.\/:;<=>?@[\\\]^_`{|}~]{32,}/i;
 const NOTE_OPEN = 0; // notes_weekly.ok: 未送信
 const NOTE_SENT = 1; // 送信済み
 const NOTE_SENDING = 2; // 送信中（送る前に印を取る）

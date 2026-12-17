@@ -8,6 +8,7 @@ import { runMaintenance } from './maintenance.js';
 import { failureNote, recentFailures, withNotifyLog } from './notify.js';
 import { lastImportAt } from './discord-import.js';
 import { notesWeeklySent, previousIsoWeek } from './notes-weekly.js';
+import { unresolvedMailFailures } from './webclass-sync.js';
 
 export const CRON_DIGEST = '47 21 * * *'; // 毎朝 6:47（JST）。Cron は UTC で書く
 // 無料プランの Cron Triggers はアカウント全体で5本まで。時刻を3本にまとめ、1本で複数の仕事をする
@@ -133,7 +134,13 @@ export async function previewMail(env, nowMs, mode = 'auto', loaded) {
   const subject = subjectFor(target);
   if (!data) return { target, subject, body: null, warnings: [] };
   const { feed, warnings } = buildFeed(data, { now: nowMs });
-  return { target, subject, body: buildMailBody(feed, target), warnings };
+  let webclassFailures = [];
+  try {
+    webclassFailures = await unresolvedMailFailures(env);
+  } catch (e) {
+    console.error('WebClass 取り込みの失敗記録を読めませんでした', e.message); // メール本体は止めない
+  }
+  return { target, subject, body: buildMailBody(feed, target, { webclassFailures }), warnings };
 }
 
 /** メールを1通送る。Google の認証情報が未設定、またはデータが無いときは何もしない（null） */

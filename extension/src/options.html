@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>期日帳 WebClass 連携 — 設定</title>
+  <style>
+    body { font: 14px/1.6 system-ui, sans-serif; max-width: 680px; margin: 24px auto; padding: 0 16px; color: #1f2937; background: #fafaf9; }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    .sub { color: #6b7280; margin-top: 0; font-size: 13px; }
+    form { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px; display: grid; gap: 14px; }
+    label.field { display: grid; gap: 4px; }
+    label.field span { font-weight: 600; font-size: 13px; }
+    input[type="text"], input[type="url"], input[type="password"], input[type="number"], select, textarea {
+      padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit;
+    }
+    .checks { display: flex; flex-wrap: wrap; gap: 12px; }
+    .hint { color: #6b7280; font-size: 12px; }
+    .acts { display: flex; gap: 10px; align-items: center; }
+    button { padding: 9px 16px; border-radius: 6px; border: 1px solid #1f2937; background: #1f2937; color: #fff; cursor: pointer; font-weight: 600; }
+    #msg { font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>期日帳 WebClass 連携 — 設定</h1>
+  <p class="sub">大学の認証情報（ID・パスワード）は保存しません。ログイン済みの WebClass と期日帳 Worker の 2 オリジンのみに権限を許可します。</p>
+  <form id="optForm">
+    <label class="field">
+      <span>WebClass の URL（オリジン）</span>
+      <input type="url" id="webclassOrigin" placeholder="https://webclass.example.ac.jp" required>
+      <small class="hint">ログイン済みの WebClass のスキーム＋ホスト名（https://...）を入力します。</small>
+    </label>
+    <label class="field">
+      <span>WebClass トップ画面パス</span>
+      <input type="text" id="webclassTopPath" placeholder="/webclass/">
+    </label>
+    <label class="field">
+      <span>期日帳の URL（オリジン）</span>
+      <input type="url" id="trackerOrigin" placeholder="https://deadline-tracker.example.workers.dev" required>
+    </label>
+    <label class="field">
+      <span>WebClass 同期トークン（WEBCLASS_SYNC_TOKEN）</span>
+      <input type="password" id="syncToken" autocomplete="off" placeholder="24文字以上の専用トークン" required>
+      <small class="hint">この端末の chrome.storage.local にのみ保存されます（クラウド同期しません）。APP_KEY とは別の専用トークンを使います。</small>
+    </label>
+    <label class="field">
+      <span>対象学期 ID（例：2026-fall）</span>
+      <input type="text" id="term" placeholder="2026-fall" required>
+      <small class="hint">WebClass 同期管理用の任意の識別子です（期日帳の時間割の学期名とは独立しています）。学期が変わったときに変更すると過去期の項目はそのまま保護されます。</small>
+    </label>
+    <label class="field">
+      <span>トップ画面の学期フィルタ文字（任意）</span>
+      <input type="text" id="termLabel" placeholder="例：2026年度 後期（空欄なら表示中すべて）">
+      <small class="hint">画面に学期区分がある場合は入力文字または「通年」を含む区分のみ対象にします（一致する区分が 0 件なら誤取り込み防止のため 0 科目になります）。</small>
+    </label>
+    <label class="field">
+      <span>サイトアダプター（拡張ポイント）</span>
+      <select id="adapterId"></select>
+      <small class="hint">通常利用は既定の「標準 WebClass アダプター」のままで問題ありません。</small>
+    </label>
+    <div class="field">
+      <span>詳細ページから本文・添付 URL を取得する種類（安全ホワイトリスト）</span>
+      <div class="checks" id="detailKinds">
+        <label><input type="checkbox" value="課題"> 課題</label>
+        <label><input type="checkbox" value="教材資料"> 教材資料</label>
+        <label><input type="checkbox" value="アンケート"> アンケート（安全性確認後のみ推奨）</label>
+        <label><input type="checkbox" value="小テスト"> 小テスト（制限時間開始しない確認後のみ推奨）</label>
+      </div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="dailyEnabled"> 毎日自動実行（PC 起動中のみ）</label>
+      <label>開始時刻（JST）<input type="number" id="dailyHourJst" min="0" max="23" style="width:72px"> 時以降</label>
+      <label><input type="checkbox" id="pageTriggerEnabled"> WebClass を開いたときに実行</label>
+    </div>
+    <label class="field">
+      <span>除外するコース ID（任意・1行1件）</span>
+      <textarea id="excludedCourseIds" rows="3" placeholder="取り込み不要なコースIDがあれば1行ずつ記入"></textarea>
+      <small class="hint">科目ページ URL（<code>/course.php/&lt;コースID&gt;/</code>）に含まれる ID を指定します（タイトル末尾の括弧内の番号とは異なる場合があります）。</small>
+    </label>
+    <div class="acts">
+      <button type="submit">保存して接続先権限を許可</button>
+      <span id="msg" role="status"></span>
+    </div>
+  </form>
+  <script type="module" src="./options.js"></script>
+</body>
+</html>
