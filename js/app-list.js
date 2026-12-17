@@ -423,7 +423,12 @@ function renderListBody(){
     } else {
       body.appendChild(h('<div class="group-label">'+escHtml(title)+'</div>'));
     }
-    arr.forEach(function(i){ body.appendChild(cardOf(i)); });
+    var previousDate="";
+    arr.forEach(function(i){
+      var day=toLocalISO(parseItemDate(i));
+      body.appendChild(cardOf(i,{sameDate:day===previousDate}));
+      previousDate=day;
+    });
   });
   appendHiddenNotes(body, notes, now);
   var all=h('<div class="list-foot"><button class="act primary">表示中の予定をまとめてカレンダーへ書き出す</button><button type="button" class="act">定期予定の一覧 ›</button></div>');

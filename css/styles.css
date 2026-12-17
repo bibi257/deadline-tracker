@@ -90,7 +90,7 @@
   --color-warning:#3C4957; --color-info:#3C4957; --color-routine:#3C4957; /* 1色1役割のため色を持たせない（--color-text-secondary と同じ） */
   --color-status-overdue-text:#B0101A;
   --color-status-overdue-bg:#FCE1E1;
-  --color-status-today-text:#005A60; --color-status-today-bg:#DCEFF0;
+  --color-status-today-text:#8A3A00; --color-status-today-bg:#FFE4CC;
   --color-status-soon-text:#0B1622; --color-status-soon-bg:#EDF1F5;
   --color-status-later-text:#3C4957; --color-status-later-bg:#EDF1F5;
   --color-heat-0:#ECEFF2; --color-heat-1:#A4D888; --color-heat-2:#7EC356; --color-heat-3:#4D9900; --color-heat-4:#346A00; --color-heat-edge:rgba(36,40,48,.08);
@@ -269,29 +269,36 @@ header{
 .group-label::after{content:"";flex:1;height:0;border-top:1.5px dotted var(--color-rule-dotted)}
 .group-label.is-late{color:var(--color-danger)}
 
-/* ---- 台帳の一枚（カード）：予定カードは付箋。淡い地と浅い影だけ。テープ・傾き・折れ・紙の繊維は付けない。
-   地は予定の色を --sticky-tint の割合で紙の色に混ぜたもの（超過は混ぜず、元の付箋色のまま）。日数の列は地を持たず、境目は予定の色の点線1本 ---- */
+/* ---- 台帳の一枚（カード）：半券と本文をミシン目で分け、状態は半券の色で示す。 ---- */
 .card{
-  position:relative;display:grid;grid-template-columns:var(--tile-w) 1fr auto;gap:0;
-  --tile-w:64px;--tile-h:72px;--card-col:var(--color-sticky);
-  background:color-mix(in srgb,var(--card-col,var(--color-sticky)) var(--sticky-tint),var(--color-paper));border:1px solid transparent;box-shadow:var(--shadow-sticky);
-  border-radius:var(--radius-sticky);padding:0;margin-bottom:var(--spacing-3)
+  position:relative;display:grid;grid-template-columns:60px 12px minmax(0,1fr) 48px;gap:0;
+  --tile-w:60px;--tile-h:80px;--card-col:var(--color-sticky);
+  background:var(--color-background-surface);border:1px solid var(--color-border-subtle);box-shadow:0 1px 0 var(--color-edge,var(--color-border-subtle));
+  border-radius:var(--radius-sticky);padding:0;margin-bottom:var(--spacing-3);min-height:80px
 }
-.card .body{padding:17px var(--spacing-3) var(--spacing-3) 14px;min-width:0}
+.card .body{padding:8px 0 8px 10px;min-width:0;grid-column:3;grid-row:1}
+html[data-theme="dark"] .card{background:color-mix(in srgb,var(--card-col,var(--color-sticky)) var(--sticky-tint),var(--color-paper));box-shadow:var(--shadow-sticky)}
+html[data-theme="dark"] .card.over{background:var(--color-sticky);border-color:transparent}
 /* 完了：色あせた付箋。地は不透明（透明にすると固定の背景の装飾が透けて、カードの上に出て見える） */
-.card.done{border:1px dashed var(--color-border);background:var(--color-sticky-done);box-shadow:none}
+.card.done{border:1px dashed var(--color-border);background:var(--color-sticky-done);box-shadow:none;min-height:44px}
 /* 超過は枠を付けない。地は色を混ぜず元の付箋色のまま。赤は日数の列の数字・「超過」・日時の文字だけ */
-.card.over{border-color:transparent;background:var(--color-sticky)}
+.card.over{border-color:var(--color-border-subtle)}
 .left{
   width:var(--tile-w);min-height:var(--tile-h);align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   text-align:center;padding:10px var(--spacing-1);
-  border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);background:none;
-  border-right:1px dotted color-mix(in srgb,var(--card-col,var(--color-sticky)) 35%,transparent)
+  grid-column:1;grid-row:1;border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);background:var(--color-background-muted)
 }
-.card.done .left{border-right:1px dotted var(--color-border)}
-.card.over .left .n{color:var(--color-status-overdue-text)}
-.card.over .left .u{color:var(--color-status-overdue-text)}
+.perforation{grid-column:2;grid-row:1;background:radial-gradient(circle,var(--color-perf,var(--color-border-strong)) 1px,transparent 1.2px) center top/4px 6px repeat-y}
+.card.today .left{background:var(--color-status-today-bg);color:var(--color-status-today-text)}
+.card.today .left .n,.card.today .left .u{color:var(--color-status-today-text);font-weight:var(--font-weight-bold)}
+.card.over .left{background:var(--color-status-overdue-bg)}
+.card.over .left .n,.card.over .left .u{color:var(--color-status-overdue-text)}
+.card.over .left .stub-month{color:var(--color-status-overdue-text)}
+.card.stale .left{background-image:repeating-linear-gradient(135deg,transparent 0 5px,var(--color-stag-line) 5px 6px)}
+.card.done .left,.card.done .perforation{display:none}.card.done .body{grid-column:1/5;padding:0 6px}
+.stub-month{font-size:var(--font-size-xs);line-height:1.1;color:var(--color-text-secondary)}
+.same-day-mark{font-size:var(--font-size-xl);line-height:1.1}
 .card.over .meta-when .num{color:var(--color-status-overdue-text)}
 .left .n{font-family:var(--font-family-num);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1;display:block}
 .left .n.word{font-family:var(--font-family-body);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1.2}
@@ -299,13 +306,19 @@ header{
 .card.done .left .n{color:var(--color-text-tertiary)}
 /* 完了の丸ボタン（付箋の右の列）：予定の色の細い丸に ✓。押せる大きさは 44px（--target-min）。「…」は本文の中に残す */
 .card .done-btn{
-  align-self:start;flex:none;width:var(--target-min);height:var(--target-min);margin:var(--spacing-1) var(--spacing-2) 0 0;padding:0;
+  position:absolute;right:2px;top:50%;transform:translateY(-50%);flex:none;width:var(--target-min);height:var(--target-min);margin:0;padding:0;
   display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-full);
   border:1.5px solid color-mix(in srgb,var(--card-col,var(--color-sticky)) 40%,var(--color-text-primary));
   background:transparent;color:var(--color-text-primary);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1
 }
 .card .done-btn:hover{background:var(--color-background-surface)}
 .title{font-family:var(--font-family-hand);font-size:var(--font-size-xl);font-weight:var(--font-weight-hand);margin:0 0 var(--spacing-1);line-height:1.45;word-break:break-word}
+.title-open{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-align:left;border:0;padding:0;background:none;color:inherit;font:inherit;line-height:inherit;word-break:inherit;cursor:pointer}
+.card.done:not(.expanded) .title,.card.done:not(.expanded) .meta,.card.done:not(.expanded) .rail,.card.done:not(.expanded) .acts,.card.done:not(.expanded) .done-btn,.card.done:not(.expanded) .memo-mark,.card.done:not(.expanded) .memo,.card.done:not(.expanded) .chk-prog{display:none}
+.card.done:not(.expanded) .done-summary{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.done.expanded .done-summary{display:block}
+.done-summary{display:none;border:0;background:none;color:var(--color-text-secondary);font:inherit;text-align:left;width:100%;min-height:44px;padding:8px}
+.memo-mark{display:inline-block;margin-top:2px;padding:0;border:0;background:none;color:var(--color-text-secondary);font-size:var(--font-size-s);cursor:pointer}
 .card.done .title{text-decoration:line-through;text-decoration-color:var(--color-text-tertiary);color:var(--color-text-secondary)}
 .meta{font-size:var(--font-size-m);color:var(--color-text-secondary);display:flex;flex-wrap:wrap;gap:2px var(--spacing-3);align-items:center}
 .cat{font-size:var(--font-size-m);color:var(--color-text-primary);font-weight:var(--font-weight-regular);letter-spacing:.04em}
@@ -502,7 +515,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
   background:var(--color-background-body);border:1px solid var(--color-text-tertiary);color:var(--color-text-primary)
 }
 .dv-ev.over,.dv-ev.today{border-color:var(--color-status-overdue-text);background:var(--color-status-overdue-bg)}
-.dv-ev.soon{border-color:var(--color-status-today-text);background:var(--color-status-today-bg)}
+.dv-ev.soon{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .dv-ev.near{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .dv-ev.routine{border-color:var(--color-routine);background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
 .dv-ev b{font-weight:var(--font-weight-bold);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -992,7 +1005,7 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 .nav.back{width:auto;padding:0 10px;font-size:var(--font-size-m)}
 
 /* ---- カードの操作：「完了にする」と「…」。…でほかの操作を開く ---- */
-.acts .more-btn{margin-left:auto;font-weight:var(--font-weight-bold);letter-spacing:.12em;padding:3px 10px}
+.acts .more-btn{margin-left:auto;font-weight:var(--font-weight-bold);letter-spacing:.12em;padding:3px 10px;min-width:44px;min-height:44px;justify-content:center}
 .acts .more-btn:hover{text-decoration:none;background:var(--color-border-subtle)}
 .acts .more-btn[aria-expanded="true"]{background:var(--color-border-subtle);color:var(--color-text-primary)}
 .more{display:flex;flex-wrap:wrap;gap:var(--spacing-1);margin:var(--spacing-2) 0 0 -6px;padding-top:var(--spacing-2);border-top:1px dashed var(--color-border)}
