@@ -446,6 +446,12 @@ html[data-theme="dark"] .sum{border-color:var(--color-border-subtle);background:
 .dot.done{background:var(--color-border)}
 .dot.span{opacity:.4}
 .dot.routine{background:var(--color-routine)}
+.cal-spans{--span-color:var(--color-background-body);display:grid;grid-template-rows:repeat(3,6px) auto;gap:1px;width:100%;min-height:0}
+.cal-span{grid-row:1;background:color-mix(in srgb,var(--span-color) 52%,var(--color-background-surface));border-radius:0;min-width:0}
+.cal-span.lane-1{grid-row:2}.cal-span.lane-2{grid-row:3}
+.cal-span.start{border-radius:999px 0 0 999px;margin-left:2px}
+.cal-span.end{border-radius:0 999px 999px 0;margin-right:2px}
+.cal-span-more{grid-row:4;justify-self:end;font-size:var(--font-size-xs);line-height:1;color:var(--color-text-primary);background:var(--color-background-body);padding:0 1px}
 .cal-opt{display:flex;align-items:center;gap:6px;font-size:var(--font-size-m);color:var(--color-text-secondary);margin:-4px 0 10px;cursor:pointer}
 .cal-opt input{width:auto;margin:0;accent-color:var(--color-text-primary)}
 .list-opt{margin:var(--spacing-3) 0 0;width:max-content}
