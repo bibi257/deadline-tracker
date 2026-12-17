@@ -177,18 +177,30 @@ function calendarSpanLayout(items, keys, enabled){
   keys.forEach(function(key){ cells[key]={segments:[], overflow:0}; });
   if(!enabled) return cells;
   var spans=items.filter(function(i){ return !i.done && !i.calHide && i.start && toLocalISO(new Date(i.start))<toLocalISO(parseItemDate(i)); })
-    .map(function(i){ return {it:i, start:toLocalISO(new Date(i.start)), end:toLocalISO(parseItemDate(i)), lane:-1}; })
+    .map(function(i, index){ return {it:i, start:toLocalISO(new Date(i.start)), end:toLocalISO(parseItemDate(i)), index:index, lane:-1}; })
     .sort(function(a,b){ return a.start.localeCompare(b.start)||a.end.localeCompare(b.end); });
-  var laneEnd=[null,null,null];
-  spans.forEach(function(s){
-    for(var lane=0;lane<3;lane++) if(!laneEnd[lane]||laneEnd[lane]<s.start){ s.lane=lane; laneEnd[lane]=s.end; break; }
-  });
+  // 段は週ごとに割り当て直す。週内は同じ予定の段を保ち、週をまたぐと空きを再利用する。
+  var weekLanes=Object.create(null);
   keys.forEach(function(key){
+    var week=Math.floor(keys.indexOf(key)/7);
+    if(!weekLanes[week]){
+      var weekStart=keys[week*7], weekEnd=keys[Math.min(week*7+6,keys.length-1)], laneEnd=[null,null,null];
+      weekLanes[week]=Object.create(null);
+      spans.filter(function(s){ return s.start<=weekEnd && s.end>=weekStart; })
+        .sort(function(a,b){ return b.end.localeCompare(a.end)||a.start.localeCompare(b.start); }).forEach(function(s){
+        for(var lane=0;lane<3;lane++) if(!laneEnd[lane]||laneEnd[lane]<s.start){ weekLanes[week][s.index]=lane; laneEnd[lane]=s.end; break; }
+      });
+    }
     var active=spans.filter(function(s){ return s.start<=key && key<=s.end; });
+    var used=[false,false,false], lanes=weekLanes[week];
+    active.forEach(function(s){ var lane=lanes[s.index]; if(lane!==undefined) used[lane]=true; });
     active.forEach(function(s){
-      if(s.lane<0){ cells[key].overflow++; return; }
+      var lane=lanes[s.index];
+      // 週の競合で割り当てられなかった予定も、実際に空きがある日は表示する。
+      if(lane===undefined){ for(var free=0;free<3;free++) if(!used[free]){ lane=free; used[free]=true; break; } }
+      if(lane===undefined){ cells[key].overflow++; return; }
       var pos=s.start===key?"start":s.end===key?"end":"middle";
-      cells[key].segments.push({item:s.it, pos:pos, lane:s.lane});
+      cells[key].segments.push({item:s.it, pos:pos, lane:lane});
     });
   });
   return cells;
@@ -440,7 +452,9 @@ function renderCal(){
   var todayKey=toLocalISO(new Date());
   var spanKeys=[];
   for(var si=0;si<42;si++) spanKeys.push(toLocalISO(new Date(start.getFullYear(),start.getMonth(),start.getDate()+si)));
-  var spanLayout=calendarSpanLayout(items, spanKeys, showSpan);
+  var darkTheme=document.documentElement.getAttribute("data-theme")==="dark";
+  var renderSpans=showSpan&&!darkTheme;
+  var spanLayout=calendarSpanLayout(items, spanKeys, renderSpans);
   // 広い画面（960px 以上）だけ、右の選んだ日の予定を左の日のマスへドラッグできる（スマホのマスは小さく、点を指でつかめないため）
   var wideCal=!!(window.matchMedia && window.matchMedia("(min-width: 960px)").matches);
 
@@ -479,15 +493,18 @@ function renderCal(){
     // 点の入れ物は、点が無い日も作る（マスの高さをそろえるため）
     var dots=h('<span class="dots" aria-hidden="true"></span>');
     day.appendChild(dots);
+    if(renderSpans){
     var spanBox=h('<span class="cal-spans" aria-hidden="true"></span>');
     (spanLayout[key].segments||[]).forEach(function(seg){
-      var color=mode==="cat"?itemColor(seg.item):"";
+      var color=mode==="cat"?itemColor(seg.item):"#438f87";
       var style=color?' data-st="--span-color:'+color+'"':'';
       spanBox.appendChild(h('<span class="cal-span lane-'+seg.lane+' '+seg.pos+'"'+style+'></span>'));
     });
     if(spanLayout[key].overflow) spanBox.appendChild(h('<span class="cal-span-more">+'+spanLayout[key].overflow+'</span>'));
     day.appendChild(spanBox);
+    }
     hit.slice(0,3).forEach(function(i){
+      if(renderSpans&&!isRepeating(i)&&i.start&&toLocalISO(new Date(i.start))<key&&key<toLocalISO(parseItemDate(i))) return;
       var isDue=(toLocalISO(new Date(i.due))===key);
       // 定期予定は緑、それ以外は緊急度の色。期間の途中は薄い帯にする
       var cls=i.done?"done":(isRepeating(i)?"routine":statusOf(i));

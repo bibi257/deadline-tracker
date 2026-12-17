@@ -25,6 +25,38 @@ test('重なりは3段まで。4件目以降を +N にまとめ、calHide は帯
   assert.equal(ctx.calendarSpanLayout([spans[0]], keys, false)[day(3)].segments.length, 0);
 });
 
+test('週の途中で段が空けば後続予定を入れ、週内の段は維持する', () => {
+  const spans = [
+    item('C', day(1), day(3)), item('A', day(1), day(10)),
+    item('B', day(1), day(10)), item('D', day(2), day(5))
+  ];
+  const layout = ctx.calendarSpanLayout(spans, keys, true);
+  assert.equal(layout[day(1)].segments.length, 3);
+  assert.equal(layout[day(1)].overflow, 0);
+  assert.equal(layout[day(2)].overflow, 1);
+  const fourth = layout[day(4)];
+  assert.equal(fourth.segments.length, 3);
+  assert.equal(fourth.overflow, 0);
+  assert.deepEqual(Array.from(fourth.segments, (s) => s.lane).sort(), [0, 1, 2]);
+  for (const id of ['A', 'B', 'D']) {
+    const lanes = [day(2), day(3), day(4), day(5)].flatMap((key) => layout[key].segments)
+      .filter((s) => s.item.id === id).map((s) => s.lane);
+    assert.equal(new Set(lanes).size, 1, `${id} は週内で同じ段`);
+  }
+});
+
+test('開始日なし・表より前の開始・時刻だけ違う同日予定を正しく扱う', () => {
+  const noStart = { id: 'none', due: `${day(3)}T03:00:00.000Z` };
+  const before = { id: 'before', start: '2026-10-30T12:00:00.000Z', due: `${day(2)}T12:00:00.000Z` };
+  const sameDay = { id: 'same', start: `${day(3)}T03:00:00.000Z`, due: `${day(3)}T12:00:00.000Z` };
+  const beforeLayout = ctx.calendarSpanLayout([before], [day(1), day(2)], true);
+  assert.equal(beforeLayout[day(1)].segments.length, 1);
+  assert.equal(beforeLayout[day(1)].segments[0].pos, 'middle');
+  assert.equal(beforeLayout[day(2)].segments[0].pos, 'end');
+  assert.equal(ctx.calendarSpanLayout([noStart], [day(3)], true)[day(3)].segments.length, 0);
+  assert.equal(ctx.calendarSpanLayout([sameDay], [day(3)], true)[day(3)].segments.length, 0);
+});
+
 test('定期予定の calHide も帯と共用し、完了済みは出さない', () => {
   const recurring = item('r', day(2), day(4), { rep: 'weekly', calHide: true });
   const done = item('d', day(2), day(4), { done: true });
