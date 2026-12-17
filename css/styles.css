@@ -260,6 +260,7 @@ header{
 .filters .chip{border-color:transparent;background:none;min-height:40px}
 /* 選んだチップ：形は選んでいないものと同じで、薄い青緑の面と濃い青緑の文字で示す（1色1役割） */
 .chip[aria-pressed="true"]{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-on-accent)}
+html[data-theme="dark"] .chip[aria-pressed="true"]{background:transparent;border-color:var(--color-accent-ink);color:var(--color-accent-ink)}
 
 /* ---- 一覧の見出し（見本の .sec-head：文字の後ろに線）。期限切れの見出しは赤 ---- */
 .group-label{
@@ -390,6 +391,7 @@ html[data-theme="dark"] .card.over{background:var(--color-sticky);border-color:t
 
 /* ---- 今日のサマリー（台帳の集計行） ---- */
 .sum{margin:14px 0 0;border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-surface);padding:0 10px 8px}
+html[data-theme="dark"] .sum{border-color:var(--color-border-subtle);background:transparent}
 .sum-head{display:flex;align-items:baseline;justify-content:space-between;width:100%;border:0;background:none;padding:var(--spacing-2) 0;text-align:left}
 .sum-head b{font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-l);letter-spacing:.06em;color:var(--color-text-primary)}
 .sum-head span{font-size:var(--font-size-s);color:var(--color-text-tertiary)}
@@ -768,12 +770,13 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 .mdate-actions{justify-content:flex-end;margin:var(--spacing-1) 0}
 .mdate-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
 .mdate-weekday{padding:var(--spacing-1) 0;color:var(--color-text-secondary);font-size:var(--font-size-s)}
-.mdate-day{min-width:0;min-height:36px;border:1px solid transparent;border-radius:var(--radius-element);background:transparent;color:var(--color-text-primary);font:inherit;cursor:pointer}
+.mdate-day{min-width:0;min-height:44px;border:1px solid transparent;border-radius:var(--radius-element);background:transparent;color:var(--color-text-primary);font:inherit;cursor:pointer}
 .mdate-day.outside{color:var(--color-text-tertiary)}
 .mdate-day.today{box-shadow:inset 0 0 0 1.5px var(--color-status-today-text);color:var(--color-status-today-text);font-weight:var(--font-weight-bold)}
 .mdate-day.selected{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .mdate-day:focus-visible,.mdate-day.keyboard-active{outline:2px solid var(--color-focus);outline-offset:-2px}
 .move-row .mdate{width:auto;flex:1}
+.two>.mdate{grid-column:1/-1}
 .move-row .mdate-btn{min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-surface)}
 .move-date-label{font-size:var(--font-size-s);color:var(--color-text-secondary)}
 /* WebClass の並び順の見出し */
@@ -951,6 +954,7 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
     display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--spacing-1);padding:6px;
     background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-large)
   }
+  html[data-theme="dark"] .tabs{border-color:var(--color-border-subtle);background:var(--color-background-body)}
   .tab:nth-child(4){grid-column:5}
   .tab:nth-child(5){grid-column:6}
   /* 設定の画面では登録ボタンが消えるので、バーの穴を詰める */
@@ -1260,6 +1264,10 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .rec-left small{display:block;font-size:var(--font-size-xs);color:var(--color-text-secondary);margin-bottom:var(--spacing-1)}
 .rec-left .num{font-size:var(--font-size-display)}
 .rec-left .unit{font-size:var(--font-size-2xl)}
+.rec-left:not(.late){background:var(--color-status-today-bg)}
+.rec-left.late{background:var(--color-status-overdue-bg)}
+.rec-left.late small{color:var(--color-status-overdue-text)}
+.rec-left:not(.late) small{color:var(--color-status-today-text)}
 .rec-left.late .num{color:var(--color-status-overdue-text)}
 .rec-check{margin-top:var(--spacing-3);font-size:var(--font-size-s);color:var(--color-text-secondary)}
 .rec-check ul{list-style:none;margin:var(--spacing-1) 0 0;padding:0}
@@ -1272,6 +1280,12 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
   background:var(--color-accent);color:var(--color-on-accent);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);letter-spacing:.06em}
 .rec-do::before{content:"✓";margin-right:var(--spacing-2)}
 .rec-do:active{translate:0 1px}
+html[data-theme="dark"] .picks.has-rec{border-color:var(--color-border-subtle);background:var(--color-background-surface);box-shadow:none}
+html[data-theme="dark"] .picks.has-rec::before,html[data-theme="dark"] .picks.has-rec::after{background:var(--color-background-body)}
+html[data-theme="dark"] .rec-do{background:var(--color-background-muted);color:var(--color-text-primary);border:1px solid var(--color-border-subtle)}
+html[data-theme="dark"] .rec-left{background:var(--color-background-muted)}
+html[data-theme="dark"] .rec-left::before,html[data-theme="dark"] .rec-left::after{background:var(--color-background-surface)}
+html[data-theme="dark"] .rec-left.late{background:var(--color-status-overdue-bg)}
 .rec-sub{display:flex;justify-content:center;gap:var(--spacing-5);margin-top:10px}
 .rec-text{border:0;background:none;color:var(--color-text-secondary);font-size:var(--font-size-m);padding:var(--spacing-2) 6px;border-radius:var(--radius-element);min-height:var(--target-min)}
 .picks.has-rec .pk-list{margin-top:var(--spacing-3);border-top:1.5px dotted var(--color-rule-dotted)}

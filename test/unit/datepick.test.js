@@ -17,6 +17,11 @@ test('enhanceDate: DOM が無い環境では何もしない',()=>assert.doesNotT
 test('登録ダイアログと回移動の日付欄を自作ピッカーに渡す',()=>{
   const d=read('js/app-dialog.js'),v=read('js/app-view.js');
   assert.match(d,/\[\["fStart","startDateLabel"\],\["fDate","dueLabel"\]\][\s\S]*?enhanceDate/);
-  assert.match(v,/enhanceDate\(inp0,\{labelledby:"moveDateLabel"\}\)/);
+  assert.match(v,/enhanceDate\(inp0,\{labelledby:labelId\}\)/);
+  assert.match(v,/inp\.openDatePicker\(\)/);
+  assert.match(read('js/app-sync.js'),/\.mdate-btn\[aria-expanded="true"\]/);
+  assert.match(read('js/app-datepick.js'),/aria-current","date"/);
+  assert.match(read('js/app-datepick.js'),/PageUp/);
+  assert.match(read('css/styles.css'),/\.two>\.mdate\{grid-column:1\/-1\}/);
   assert.match(read('index.html'),/<script src="js\/app-datepick\.js\?v=dev"><\/script>/);
 });

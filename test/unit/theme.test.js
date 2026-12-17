@@ -254,7 +254,7 @@ test('styles.css: 通知の帯（.toast）は画面の上に出る。top を持�
 
 test('styles.css: 主ボタンの面（--color-accent）は、主ボタン・登録・今日の一手の完了ボタンだけに使う', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
-    .filter((m) => /var\(--color-accent\)/.test(m[2]))
+    .filter((m) => /var\(--color-accent\)(?![\w-])/.test(m[2]))
     .map((m) => m[1].trim());
   assert.ok(blocks.length > 0);
   for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do|\.chip\[aria-pressed="true"\])/, sel);
@@ -272,6 +272,9 @@ test('styles.css: 選んだチップは青緑の面と白い文字で選択を�
   const chip = compBlock('.chip[aria-pressed="true"]');
   assert.match(chip, /background:var\(--color-accent\)/);
   assert.match(chip, /color:var\(--color-on-accent\)/);
+  assert.match(components,/html\[data-theme="dark"\] \.chip\[aria-pressed="true"\]\{background:transparent/);
+  assert.match(components,/html\[data-theme="dark"\] \.picks\.has-rec\{/);
+  assert.match(components,/html\[data-theme="dark"\] \.tabs\{/);
   assert.match(components, /\.filters \.chip,\.rem-row \.chip\{min-height:var\(--target-min\)\}/);
   assert.match(components, /\.sum-cells\{grid-column:1\/-1;display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(read('js/app-list.js'), /cell\(t\.due\.length[\s\S]*?cell\(t\.over\.length/);

@@ -29,7 +29,8 @@ function applyTemplate(id){
   if(dateEl.value){
     toast("「"+t.name+"」を読み込みました");
   } else {
-    dateEl.focus();
+    var dateButton=document.querySelector('#fDate-mdate');
+    if(dateButton) dateButton.focus();
     toast("「"+t.name+"」を読み込みました。日付を入力してください");
   }
 }
