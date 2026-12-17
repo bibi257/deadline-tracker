@@ -11,17 +11,16 @@ import { loadAppFunctions } from '../support/appFns.js';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
-test('一覧券: 同日省略・読み上げ名・題名編集・メモ印・完了の折り畳みを描画する', () => {
+test('一覧券: 残りだけの半券・読み上げ名・題名編集・メモ印・完了の折り畳みを描画する', () => {
   const view = read('js/app-view.js');
   const list = read('js/app-list.js');
-  assert.match(view, /opts\.sameDate[\s\S]*?同じ日/);
+  assert.doesNotMatch(view, /同じ日/); // 半券は残りだけ（利用者の指定）
   assert.match(view, /var accessible=dateLabel\+"、"\+statusLabel\+"、"\+it\.title/);
   assert.match(view, /class="title-open" aria-label="'\+escHtml\("編集: "\+it\.title\)/);
   assert.match(view, /class="memo-mark" aria-label="メモあり/);
   assert.match(view, /class="done-summary" aria-expanded="false"/);
   assert.match(view, /el\.classList\.toggle\("expanded"\)/);
-  assert.match(list, /var day=toLocalISO\(parseItemDate\(i\)\)/);
-  assert.match(view, /state-word/);
+  assert.match(view, /stub-pre/);
   assert.match(view, /memoChecklistHtml\(it\.memo/);
   assert.match(view, /\.title"\)\.appendChild\(doneBtn\)/);
 });
@@ -49,11 +48,10 @@ test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券�
     db:{completions:[],items:[]}, save(){}, render(){}, scheduleAutoSync(){}, unnotePickDone(){},
   });
   const due='2026-12-19T12:00:00';
-  ctx.cardOf({id:'a',title:'予定A',due,cat:'仕事'}, {sameDate:true});
+  ctx.cardOf({id:'a',title:'予定A',due,cat:'仕事'});
   assert.match(article.html,/aria-label="12\/19、近い、予定A"/);
-  assert.match(article.html,/〃<\/span><span class="u">同じ日<\/span><span class="u state-word">近い<\/span><span class="u stub-remain">2日/);
-  ctx.cardOf({id:'c',title:'5日後の予定',due:'2026-12-22T12:00:00',cat:'仕事'});
-  assert.match(article.html,/<span class="u state-word">あと<\/span><span class="u stub-remain">5日<\/span>/,'状態語の後に残り日数を表示する');
+  assert.match(article.html,/<div class="left" aria-hidden="true"><span class="u stub-pre">あと<\/span><b class="n num">3<\/b><span class="u">日<\/span><\/div>/,'半券は「あと N日」だけ');
+  assert.doesNotMatch(article.html,/12月|曜|同じ日/,'半券に日付・曜日を出さない');
   ctx.cardOf({id:'b',title:'完了予定',due,cat:'仕事',done:true});
   assert.ok(summary, '完了券に開閉ボタンを描画する');
   assert.equal(summary.attrs['aria-expanded'],'false');
