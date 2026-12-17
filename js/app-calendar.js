@@ -171,6 +171,29 @@ function timeRangeOf(it){
 }
 function rangesOverlap(a,b){ return a.start<b.end && b.start<a.end; }
 
+/* 月カレンダーの複数日帯を日付ごとに割り当てる。表示用の装飾データだけを返す。 */
+function calendarSpanLayout(items, keys, enabled){
+  var cells=Object.create(null);
+  keys.forEach(function(key){ cells[key]={segments:[], overflow:0}; });
+  if(!enabled) return cells;
+  var spans=items.filter(function(i){ return !i.done && !i.calHide && i.start && toLocalISO(new Date(i.start))<toLocalISO(parseItemDate(i)); })
+    .map(function(i){ return {it:i, start:toLocalISO(new Date(i.start)), end:toLocalISO(parseItemDate(i)), lane:-1}; })
+    .sort(function(a,b){ return a.start.localeCompare(b.start)||a.end.localeCompare(b.end); });
+  var laneEnd=[null,null,null];
+  spans.forEach(function(s){
+    for(var lane=0;lane<3;lane++) if(!laneEnd[lane]||laneEnd[lane]<s.start){ s.lane=lane; laneEnd[lane]=s.end; break; }
+  });
+  keys.forEach(function(key){
+    var active=spans.filter(function(s){ return s.start<=key && key<=s.end; });
+    active.forEach(function(s){
+      if(s.lane<0){ cells[key].overflow++; return; }
+      var pos=s.start===key?"start":s.end===key?"end":"middle";
+      cells[key].segments.push({item:s.it, pos:pos, lane:s.lane});
+    });
+  });
+  return cells;
+}
+
 /* 指定日の予定（繰り返しはその日の回だけ展開する）。完了済みは除く */
 function itemsOnDay(key, opt){
   opt=opt||{};
@@ -403,6 +426,7 @@ function renderCal(){
   cm.appendChild(head);
 
   var showRoutine=store.get("cal-show-routine")!=="0"; // 定期予定の帯を出すか（この端末だけの表示設定）
+  var showSpan=store.get("cal-show-span")!=="0"; // 複数日の帯（この端末だけの表示設定）
   var mode=calColorMode(); // 帯の色分け：カテゴリ / 締切の近さ（この端末だけの表示設定）
   var grid=h('<div class="grid"></div>');
   DOW.forEach(function(d,i){ grid.appendChild(h('<div class="dow'+(i===0?" sun":i===6?" sat":"")+'">'+d+'</div>')); });
@@ -414,6 +438,9 @@ function renderCal(){
   db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i))); })
     .forEach(function(i){ items=items.concat(expandOccurrences(i, start, gridEnd)); });
   var todayKey=toLocalISO(new Date());
+  var spanKeys=[];
+  for(var si=0;si<42;si++) spanKeys.push(toLocalISO(new Date(start.getFullYear(),start.getMonth(),start.getDate()+si)));
+  var spanLayout=calendarSpanLayout(items, spanKeys, showSpan);
   // 広い画面（960px 以上）だけ、右の選んだ日の予定を左の日のマスへドラッグできる（スマホのマスは小さく、点を指でつかめないため）
   var wideCal=!!(window.matchMedia && window.matchMedia("(min-width: 960px)").matches);
 
@@ -452,6 +479,14 @@ function renderCal(){
     // 点の入れ物は、点が無い日も作る（マスの高さをそろえるため）
     var dots=h('<span class="dots" aria-hidden="true"></span>');
     day.appendChild(dots);
+    var spanBox=h('<span class="cal-spans" aria-hidden="true"></span>');
+    (spanLayout[key].segments||[]).forEach(function(seg){
+      var color=mode==="cat"?itemColor(seg.item):"";
+      var style=color?' data-st="--span-color:'+color+'"':'';
+      spanBox.appendChild(h('<span class="cal-span lane-'+seg.lane+' '+seg.pos+'"'+style+'></span>'));
+    });
+    if(spanLayout[key].overflow) spanBox.appendChild(h('<span class="cal-span-more">+'+spanLayout[key].overflow+'</span>'));
+    day.appendChild(spanBox);
     hit.slice(0,3).forEach(function(i){
       var isDue=(toLocalISO(new Date(i.due))===key);
       // 定期予定は緑、それ以外は緊急度の色。期間の途中は薄い帯にする
@@ -471,6 +506,8 @@ function renderCal(){
   // 定期予定の帯をまとめて出し入れする（この端末だけの表示設定）
   var rtToggle=h('<label class="cal-opt"><input type="checkbox"'+(showRoutine?" checked":"")+'>定期予定の帯を表示</label>');
   rtToggle.querySelector("input").onchange=function(){ store.set("cal-show-routine", this.checked?"1":"0"); render(); };
+  var spanToggle=h('<label class="cal-opt"><input type="checkbox"'+(showSpan?" checked":"")+'>複数日の予定の帯を表示</label>');
+  spanToggle.querySelector("input").onchange=function(){ store.set("cal-show-span", this.checked?"1":"0"); render(); };
   // 帯の色分け：カテゴリの色 / 締切の近さ（状態）の色（この端末だけの表示設定）
   var modeRow=h('<div class="cal-opt cal-mode">帯の色：</div>');
   [["cat","カテゴリ"],["status","締切の近さ"]].forEach(function(p){
@@ -480,7 +517,7 @@ function renderCal(){
     modeRow.appendChild(b);
   });
 
-  foot.appendChild(rtToggle); foot.appendChild(modeRow);
+  foot.appendChild(rtToggle); foot.appendChild(spanToggle); foot.appendChild(modeRow);
   cm.appendChild(foot);
 
   if(selDay){
