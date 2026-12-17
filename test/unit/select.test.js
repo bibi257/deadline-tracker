@@ -90,6 +90,7 @@ test('置き換え漏れの見張り: js/ で select を作るファイルは、
 
 test('js/app-sync.js: 自作のプルダウンを開いている間は、画面の描き直しを待つ（editingBusy）', () => {
   assert.match(syncJs, /\.msel-btn\[aria-expanded="true"\]/);
+  assert.match(syncJs, /\.mdate-btn\[aria-expanded="true"\]/);
 });
 
 test('js/app-select.js: 名前は3つだけ（enhanceSelect・mselMove・mselTypeahead）。先頭で document に触れない', () => {

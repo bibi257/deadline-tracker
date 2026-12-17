@@ -515,15 +515,17 @@ function aiInfoHtml(it){
 function openMoveRow(el, it){
   var acts=el.querySelector(".acts"), row=el.querySelector(".move-row");
   if(!row){
-    row=h('<label class="move-row">移す日 <input type="date" class="move-date"></label>');
+    openMoveRow.seq=(openMoveRow.seq||0)+1;
+    var labelId="moveDateLabel-"+openMoveRow.seq;
+    row=h('<div class="move-row"><span class="move-date-label" id="'+labelId+'">移す日</span><input type="date" class="move-date"></div>');
     var inp0=row.querySelector("input");
     inp0.value=toLocalISO(parseItemDate(it));
+    enhanceDate(inp0,{labelledby:labelId});
     inp0.onchange=function(){ moveToDay(it.id, inp0.value); };
     acts.parentNode.insertBefore(row, acts);
   }
   var inp=row.querySelector("input");
-  inp.focus();
-  if(inp.showPicker){ try{ inp.showPicker(); }catch(e){ /* 開けない端末では、入力欄をそのまま使う */ } }
+  if(inp.openDatePicker) inp.openDatePicker();
 }
 function cardOf(it, opts){
   opts=opts||{};

@@ -677,7 +677,7 @@ var _refreshing=null, _srvState="fresh", _deferRefresh=false, _lastRefreshAt=0;
 var SRV_WAIT_MS=4000;
 function editingBusy(){
   var a=document.activeElement;
-  return !!(document.querySelector("dialog[open]")) || !!(a && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || !!document.querySelector('.msel-btn[aria-expanded="true"]');
+  return !!(document.querySelector("dialog[open]")) || !!(a && main.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || !!document.querySelector('.msel-btn[aria-expanded="true"]') || !!document.querySelector('.mdate-btn[aria-expanded="true"]');
 }
 function srvBarText(state){
   if(state==="loading") return "保存先の最新の内容を読み込んでいます…";

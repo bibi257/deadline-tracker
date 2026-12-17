@@ -264,7 +264,7 @@ function picksSection(){
   var first=list[0];
   var el=h('<div class="pk-wrap"><h2 class="group-label pk-title-row"><span class="star pk-star" aria-hidden="true"></span>今日の一手<small class="num pk-n">'+n+'/'+PICK_MAX+'</small>'+(slim?'<small class="pk-hint pk-hint-inline">カードの「…」から選ぶ</small>':'')+'</h2></div>');
   if(slim) return el;
-  var sec=h('<section class="picks'+(first?" has-rec paper-tape":"")+'" aria-label="今日の一手"></section>');
+  var sec=h('<section class="picks'+(first?" has-rec":"")+'" aria-label="今日の一手"></section>');
   el.appendChild(sec);
   if(first){
     // 主役：先頭の一手を大きく出す（おすすめ・締切・残り日数・チェックの中身・完了の大きいボタン）
