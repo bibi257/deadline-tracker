@@ -1,6 +1,8 @@
 // WebClass 自動取り込み Worker API・同期マージ・失敗記録・締切メール連携の単体テスト（ダミーデータのみ）。
+import { readFileSync } from 'node:fs';
 import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import worker from '../../worker/src/index.js';
 import { previewMail } from '../../worker/src/jobs.js';
 import { runMaintenance } from '../../worker/src/maintenance.js';
@@ -554,3 +556,123 @@ test('コース失敗の自動解消（理由変化・履修外コース消滅�
   assert.equal(stateWriteBatches, 0, '無変化の再同期では webclass_item_state への D1 書き込みをスキップする');
 });
 
+test('旧CSVの除外リスト(wcExcluded)引き継ぎ: 未登録項目を締切一致時のみスキップし、既存項目と空化後・締切変更時は取り込める', async () => {
+  const ctx = vm.createContext({ TextDecoder, Date, Math, Intl });
+  vm.runInContext(readFileSync(new URL('../../js/webclass-import.js', import.meta.url), 'utf8'), ctx);
+  const W = ctx.DTWebClass;
+
+  let excluded = [];
+  // 1. courseRaw（ID付き）＋ wcDue 指定で除外された項目
+  excluded = W.wcExcludeForDelete(excluded, {
+    id: 'leg1',
+    due: '2026-12-20T14:59:00.000Z',
+    wc: W.wcKey('架空情報システム概論(202600000000000001)', '第5回 設計レポート'),
+    wcDue: '2026-12-20 23:59',
+  }, '2026-12-16').excluded;
+  // 2. courseName（IDなし）＋ due ISO のみから JST 生成して除外された項目
+  excluded = W.wcExcludeForDelete(excluded, {
+    id: 'leg2',
+    due: '2026-12-22T14:59:00.000Z',
+    wc: W.wcKey('架空情報システム概論', '演習課題B'),
+  }, '2026-12-16').excluded;
+  // 3. 締切なし（due: ''）で除外された項目
+  excluded.push({
+    k: W.wcHash(W.wcKey('架空情報システム概論(202600000000000001)', '締切なし資料X')),
+    due: '',
+    at: '2026-12-16',
+  });
+  // 4. すでに期日帳に同期済みの項目（wcKey あり）と同じハッシュが wcExcluded に残っているケース
+  const existingItem = {
+    id: 'wc_existing_1',
+    title: '既存同期済み課題',
+    due: '2026-12-23T14:59:00.000Z',
+    cat: '課題',
+    rep: 'none',
+    repCount: 0,
+    memo: '手動メモ',
+    done: false,
+    wcKey: 'v2:webclass.example.invalid:c1:m_exist',
+  };
+  excluded.push({
+    k: W.wcHash(W.wcKey('架空情報システム概論(202600000000000001)', '既存同期済み課題')),
+    due: '2026-12-23 23:59',
+    at: '2026-12-16',
+  });
+
+  const { call, getDoc, putDoc } = await setup({
+    items: [existingItem],
+    categories: ['課題', '提出物', 'その他'],
+    completions: [],
+    wcExcluded: excluded,
+    updatedAt: '2026-12-16T00:00:00.000Z',
+  });
+
+  const batch = makeBatch({
+    items: [
+      makeBatch().items[0], // 第5回 設計レポート（courseRaw 一致・締切一致 → スキップ）
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_b',
+        title: '演習課題B',
+        dueAt: '2026-12-22T14:59:00.000Z', // courseName 一致・締切一致 → スキップ
+      },
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_nodue',
+        title: '締切なし資料X',
+        kind: '教材資料',
+        dueAt: null, // due: '' 一致 → スキップ
+      },
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_exist',
+        title: '既存同期済み課題',
+        dueAt: '2026-12-23T14:59:00.000Z',
+        bodyText: '既存項目は wcExcluded と同じハッシュでも通常通り同期される',
+      },
+    ],
+  });
+
+  // 1〜4 の確認
+  const r1 = await call('POST', '/api/webclass/sync', { body: batch });
+  assert.equal(r1.status, 200);
+  assert.equal(r1.body.summary.skippedExcluded, 3, '未登録かつ締切一致の3件がスキップされる');
+  assert.equal(r1.body.summary.added, 0);
+  assert.equal(r1.body.summary.appended, 1, '既存同期済み項目は通常通り同期・追記される');
+  let doc = await getDoc();
+  assert.equal(doc.data.items.length, 1, '既存1件のみ残る');
+
+  // 3. 除外項目でも WebClass 側で締切が変わった場合はスキップされず取り込まれる
+  const changedDueBatch = makeBatch({
+    items: [
+      {
+        ...makeBatch().items[0],
+        dueAt: '2026-12-21T14:59:00.000Z',
+      },
+    ],
+  });
+  const r2 = await call('POST', '/api/webclass/sync', { body: changedDueBatch });
+  assert.equal(r2.status, 200);
+  assert.equal(r2.body.summary.skippedExcluded, 0);
+  assert.equal(r2.body.summary.added, 1, '締切変更時は再度取り込まれる');
+  doc = await getDoc();
+  assert.ok(doc.data.items.some((x) => x.title === '第5回 設計レポート'));
+
+  // 5. wcExcluded を空にした後は残りの項目も取り込める
+  doc.data.wcExcluded = [];
+  const putRes = await putDoc(doc.data, doc.rev);
+  assert.equal(putRes.status, 200);
+  const afterClearBatch = makeBatch({
+    items: [
+      {
+        ...makeBatch().items[0],
+        wcKey: 'v2:webclass.example.invalid:c1:m_b',
+        title: '演習課題B',
+        dueAt: '2026-12-22T14:59:00.000Z',
+      },
+    ],
+  });
+  const r3 = await call('POST', '/api/webclass/sync', { body: afterClearBatch });
+  assert.equal(r3.status, 200);
+  assert.equal(r3.body.summary.added, 1, 'wcExcluded を空にした後は再度取り込める');
+});

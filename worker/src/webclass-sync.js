@@ -113,6 +113,28 @@ function legacyWcKey(course, title) {
   return `${wcNorm(course)}\n${wcNorm(title)}`;
 }
 
+function legacyDueText(iso) {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return '';
+  const p = jstParts(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}`;
+}
+
+function isLegacyExcluded(excludedByHash, inc) {
+  if (!excludedByHash.size) return false;
+  const dueText = legacyDueText(inc.dueAt);
+  const keys = [];
+  if (inc.courseRaw) keys.push(legacyWcKey(inc.courseRaw, inc.title));
+  keys.push(legacyWcKey(inc.courseName, inc.title));
+  for (const key of keys) {
+    const entry = excludedByHash.get(fnv64Hex(key));
+    if (entry && entry.due === dueText) return true;
+  }
+  return false;
+}
+
 /** JST の「YYYY/MM/DD HH:MM」表記 */
 export function fmtJstDateTime(ms) {
   const p = jstParts(ms);
@@ -715,6 +737,12 @@ function planMerge(data, existingStates, payload, nowSec) {
   const syncAtText = fmtJstDateTime(nowSec * 1000);
   const items = Array.isArray(data.items) ? data.items : [];
   const categories = Array.isArray(data.categories) ? data.categories : [];
+  const excludedByHash = new Map();
+  if (Array.isArray(data.wcExcluded)) {
+    for (const x of data.wcExcluded) {
+      if (isObj(x) && isStr(x.k) && isStr(x.due)) excludedByHash.set(x.k, x);
+    }
+  }
   const stateByKey = new Map(existingStates.map((s) => [s.wc_key, { ...s }]));
   const itemByWcKey = new Map();
   const itemById = new Map();
@@ -730,7 +758,7 @@ function planMerge(data, existingStates, payload, nowSec) {
   const nextStates = [];
   const summary = {
     added: 0, updated: 0, appended: 0, autoCompleted: 0,
-    unchanged: 0, missingMarked: 0, skippedDeleted: 0, linkedLegacy: 0,
+    unchanged: 0, missingMarked: 0, skippedDeleted: 0, skippedExcluded: 0, linkedLegacy: 0,
   };
   let docsChanged = false;
 
@@ -752,6 +780,10 @@ function planMerge(data, existingStates, payload, nowSec) {
       if (linked) {
         docsChanged = true;
         nextStates.push(linked);
+        continue;
+      }
+      if (isLegacyExcluded(excludedByHash, inc)) {
+        summary.skippedExcluded += 1;
         continue;
       }
     }
