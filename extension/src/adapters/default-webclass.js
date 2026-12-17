@@ -5,10 +5,10 @@ import { adapterRegistry } from './registry.js';
 
 const COURSE_ID_SUFFIX_RE = /\s*[(（][0-9A-Za-z]{12,}[)）]\s*$/;
 const COURSE_URL_RE = /\/course\.php\/([A-Za-z0-9_-]{2,100})(?:\/|$|\?)/;
-const CONTENTS_ID_QUERY_RE = /[?&](?:contents_id|contents|id)=([A-Za-z0-9_-]{1,100})/;
+const CONTENTS_ID_QUERY_RE = /[?&](?:set_contents_id|contents_id|contents|id)=([A-Za-z0-9_-]{1,100})/;
 const STRIP_QUERY_KEYS = new Set(['phpsessid', 'sid', 'token', 'acs_', 'session_id', 'jsessionid', 'nonce']);
 const ATTACHMENT_EXT_RE = /\.(?:pdf|docx?|pptx?|xlsx?|csv|txt|md|zip|png|jpe?g|gif|webp)(?:$|\?)/i;
-const DATETIME_RE = /(\d{4})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})/g;
+const DATETIME_RE = /(\d{4})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::\d{2})?/g;
 const CTRL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const SAFE_ID_RE = /^[A-Za-z0-9._:@/-]{1,160}$/;
 const MAX_BODY_LEN = 800;
@@ -139,6 +139,10 @@ export function parsePeriodText(text) {
   if (parsed.length >= 2) {
     return { dueAt: parsed[parsed.length - 1].iso, publishedDate: parsed[0].date, parseError: false };
   }
+  // 「2026/12/01 09:00 -」のように開始日時のみで終了側が空の開放期間は締切なしとして扱う
+  if (/(?:\d{1,2}:\d{2}(?::\d{2})?)\s*[-ー―~〜～から以降]+\s*$/.test(s)) {
+    return { dueAt: null, publishedDate: parsed[0].date, parseError: false };
+  }
   return { dueAt: parsed[0].iso, publishedDate: null, parseError: false };
 }
 
@@ -217,6 +221,52 @@ function isAuthLoginPath(pathname) {
   const path = String(pathname || '');
   if (/\/course\.php\//i.test(path)) return false;
   return /(?:^|\/)login(?:\.php|\/|$)/i.test(path);
+}
+
+/** 短いリダイレクト専用 HTML（JS の location 遷移や meta refresh）から次 URL を安全に抽出する */
+export function extractClientRedirectUrl(html, baseUrl, expectedOrigin) {
+  if (typeof html !== 'string' || !html || html.length > 4096 || !expectedOrigin) return null;
+  if (/cl-contentsList_listGroupItem|data-contents-id|courses_list_left|type\s*=\s*["']?password/i.test(html)) {
+    return null;
+  }
+  let rawTarget = '';
+  const metaRe = /<meta\b([^>]*)>/gi;
+  let mm;
+  while ((mm = metaRe.exec(html))) {
+    const attrs = mm[1] || '';
+    if (!/\bhttp-equiv\s*=\s*["']?refresh["']?/i.test(attrs)) continue;
+    const cm = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
+    const content = cm ? (cm[1] ?? cm[2] ?? cm[3] ?? '') : '';
+    const um = /(?:^|[;\s,])url\s*=\s*['"]?([^'"\s;>]+)/i.exec(content);
+    if (um) { rawTarget = um[1]; break; }
+  }
+  if (!rawTarget) {
+    const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+    let sm;
+    while ((sm = scriptRe.exec(html))) {
+      if (/\bsrc\s*=/i.test(sm[1] || '')) continue;
+      const code = sm[2] || '';
+      const assignM = /(?:window\.|self\.|top\.|document\.)?location(?:\.href)?\s*=\s*(['"`])([^'"`\r\n]+)\1/i.exec(code);
+      if (assignM) { rawTarget = assignM[2]; break; }
+      const callM = /(?:window\.|self\.|top\.|document\.)?location\.(?:replace|assign)\(\s*(['"`])([^'"`\r\n]+)\1\s*\)/i.exec(code);
+      if (callM) { rawTarget = callM[2]; break; }
+    }
+  }
+  if (!rawTarget) return null;
+  const decoded = stripCtrl(rawTarget).trim().replace(/\\\//g, '/').replace(/&amp;/gi, '&');
+  if (!decoded) return null;
+  try {
+    const resolved = new URL(decoded, baseUrl);
+    if (resolved.protocol !== 'https:') return null;
+    const expected = new URL(expectedOrigin);
+    if (resolved.origin !== expected.origin || isAuthLoginPath(resolved.pathname)) {
+      return { url: resolved.href, authRedirect: true };
+    }
+    const safe = sanitizeFetchUrl(resolved.href, baseUrl, expectedOrigin);
+    return safe ? { url: safe, authRedirect: false } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** ログイン切れ・SSO リダイレクト判定 */
@@ -331,17 +381,71 @@ export function parseCoursePage(doc, { origin, baseUrl, courseId, courseName, co
     );
     const kindRaw = clean(
       node.getAttribute('data-contents-kind')
-      || node.querySelector('.cm-contentsList_contentType, .content-kind, [data-kind]')?.textContent,
+      || node.querySelector('.cl-contentsList_categoryLabel, .cm-contentsList_contentType, .content-kind, [data-kind]')?.textContent,
     );
+    const kind = normalizeKind(kindRaw);
+
+    const detailRows = [...node.querySelectorAll('.cm-contentsList_contentDetailListItem, .cl-contentsList_contentDetailListItem')];
     const periodEl = node.querySelector('.cm-contentsList_period, [data-due], [data-period], .content-period');
-    const dueRaw = clean(node.getAttribute('data-due') || periodEl?.textContent).slice(0, 120);
-    const period = parsePeriodText(dueRaw);
+    let dueRaw = clean(node.getAttribute('data-due') || periodEl?.textContent).slice(0, 120);
+    if (!dueRaw) {
+      for (const row of detailRows) {
+        const label = clean(row.querySelector('.cm-contentsList_contentDetailListItemLabel, .cl-contentsList_contentDetailListItemLabel')?.textContent);
+        if (/利用可能期間|締切|期限|提出期間|実施期間|回答期間/.test(label)) {
+          const dataText = clean(row.querySelector('.cm-contentsList_contentDetailListItemData, .cl-contentsList_contentDetailListItemData')?.textContent);
+          if (dataText) { dueRaw = dataText.slice(0, 120); break; }
+        }
+      }
+    }
+    let period = parsePeriodText(dueRaw);
+    if (period.dueAt === null && !period.parseError) {
+      const endAttr = clean(node.getAttribute('data-end-date')).slice(0, 120);
+      if (endAttr && endAttr !== '0' && !/^null$/i.test(endAttr)) {
+        if (/^\d{10}$/.test(endAttr)) {
+          const sec = Number(endAttr);
+          if (sec >= 946684800) period = { ...period, dueAt: new Date(sec * 1000).toISOString(), parseError: false };
+        } else if (/^\d{13}$/.test(endAttr)) {
+          const ms = Number(endAttr);
+          if (ms >= 946684800000) period = { ...period, dueAt: new Date(ms).toISOString(), parseError: false };
+        } else {
+          const endParsed = parsePeriodText(endAttr);
+          if (endParsed.dueAt) {
+            period = { dueAt: endParsed.dueAt, publishedDate: period.publishedDate || endParsed.publishedDate, parseError: false };
+            if (!dueRaw) dueRaw = endAttr;
+          }
+        }
+      }
+    }
     if (period.parseError) parseErrors += 1;
 
-    const statusRaw = clean(
+    let statusRaw = clean(
       node.getAttribute('data-status')
       || node.querySelector('.cm-contentsList_status, .submission-status, [data-submission-status]')?.textContent,
     );
+    if (!statusRaw) {
+      for (const row of detailRows) {
+        const label = clean(row.querySelector('.cm-contentsList_contentDetailListItemLabel, .cl-contentsList_contentDetailListItemLabel')?.textContent);
+        if (/利用可能期間|締切|期限|提出期間|実施期間|回答期間/.test(label)) continue;
+        const txt = clean(row.textContent);
+        if (/再提出|未提出|未回答|未実施|未受験|提出済|回答済|実施済|受験済|閲覧済/.test(txt)) {
+          statusRaw = txt.slice(0, 80);
+          break;
+        }
+      }
+    }
+    let submissionStatus = /再提出/.test(statusRaw) ? 'unsubmitted' : normalizeSubmissionStatus(statusRaw);
+    if (submissionStatus === 'unknown') {
+      const resubmit = /^(?:1|true)$/i.test(clean(node.getAttribute('data-resubmit-available')));
+      const execRaw = clean(node.getAttribute('data-exec-count'));
+      if (/^\d+$/.test(execRaw)) {
+        const execCount = Number(execRaw);
+        if (resubmit) submissionStatus = 'unsubmitted';
+        else if (execCount === 0) submissionStatus = ['課題', '小テスト', 'アンケート'].includes(kind) ? 'unsubmitted' : 'unknown';
+        else if (execCount >= 1) submissionStatus = ['課題', '小テスト', 'アンケート'].includes(kind) ? 'submitted' : 'viewed';
+      } else if (resubmit) {
+        submissionStatus = 'unsubmitted';
+      }
+    }
     const inlineBodyEl = node.querySelector('.cm-contentsList_description, .content-description, [data-body]');
     const inlineBody = formatBodyText(inlineBodyEl?.textContent || '');
     const attachments = extractAttachmentsFrom(node, resolveBase);
@@ -354,12 +458,12 @@ export function parseCoursePage(doc, { origin, baseUrl, courseId, courseName, co
       courseRaw: safeCourseRaw,
       contentsId,
       title,
-      kind: normalizeKind(kindRaw),
+      kind,
       dueAt: period.dueAt,
       dueParseError: !!period.parseError,
       dueRaw,
       publishedDate: period.publishedDate,
-      submissionStatus: normalizeSubmissionStatus(statusRaw),
+      submissionStatus,
       statusRaw,
       bodyText: inlineBody,
       attachments,
@@ -407,6 +511,7 @@ export const defaultWebclassAdapter = {
   name: '標準 WebClass アダプター',
   description: '一般的な WebClass のコース一覧・教材一覧・詳細案内ページの読み取りに対応します。',
   sanitizeUrl,
+  extractClientRedirectUrl,
   detectLoginRequired,
   parseCourseList,
   parseCoursePage,
