@@ -206,7 +206,7 @@ test('エンドツーエンド同期: ダミー HTML 抽出 → ホワイトリ�
     [`${WC_ORIGIN}/webclass/`, TOP_HTML],
     [`${WC_ORIGIN}/webclass/course.php/c101/`, COURSE_C101_HTML],
     [`${WC_ORIGIN}/webclass/course.php/c102/`, COURSE_C102_HTML],
-    [`${WC_ORIGIN}/webclass/show_info.php?course=c101&contents_id=rep01`, DETAIL_REP01_HTML],
+    [`${WC_ORIGIN}/webclass/show_info.php?course=c101&contents_id=rep01&acs_key=tmp`, DETAIL_REP01_HTML],
     [`${WC_ORIGIN}/webclass/show_info.php?course=c101&contents_id=mat01`, DETAIL_MAT01_HTML],
   ]);
 
@@ -259,7 +259,7 @@ test('エンドツーエンド同期: ダミー HTML 抽出 → ホワイトリ�
   assert.equal(saved.data.items.length, 6);
   const rep1 = saved.data.items.find((x) => x.title === '第1回 レポート');
   assert.ok(rep1.memo.includes('課題仕様書.pdf: https://webclass.example.invalid/webclass/file_down.php?file_name=spec.pdf&id=99'));
-  assert.ok(!rep1.memo.includes('token=dropme'), 'URL のトークン系クエリは除去される');
+  assert.ok(!rep1.memo.includes('token=dropme') && !rep1.memo.includes('acs_key=tmp'), 'URL のトークン系クエリは除去される');
   assert.ok(!rep1.memo.includes('alert("xss")'), 'script タグは本文に入らない');
 
   // 2回目同期：差分なしなので詳細ページ（show_info.php）は再取得しない
@@ -370,6 +370,119 @@ test('ログイン切れ(画面・opaqueredirect)・件数急減・429停止・�
   assert.equal(detailCalls, 2, 'キャッシュ済み詳細は再取得しない');
   assert.equal(cachedOut.courses[0].status, 'ok');
   assert.equal(lastSyncedPayload.items[0].bodyText, '詳細ページの本文です。');
+});
+
+test('コース入室URL(/course.php/.../login?acs_=...)のトークン保持・誤判定防止と CORS越境SSOプローブ', async () => {
+  // 1. detectLoginRequired: コース入室 URL / フォームはログイン切れにせず、本来の login.php 等のみ検知する
+  const courseLoginDoc = parseMiniHtml(
+    '<!doctype html><html><body><form action="/webclass/course.php/c101/login" method="post"></form></body></html>',
+    `${WC_ORIGIN}/webclass/course.php/c101/login?acs_=tok123`,
+  );
+  assert.equal(defaultWebclassAdapter.detectLoginRequired({
+    doc: courseLoginDoc,
+    responseUrl: `${WC_ORIGIN}/webclass/course.php/c101/login?acs_=tok123`,
+    expectedOrigin: WC_ORIGIN,
+    status: 200,
+  }), false);
+
+  const realLoginDoc = parseMiniHtml(
+    '<!doctype html><html><body><form action="/webclass/login.php" method="post"></form></body></html>',
+    `${WC_ORIGIN}/webclass/login.php`,
+  );
+  assert.equal(defaultWebclassAdapter.detectLoginRequired({
+    doc: realLoginDoc,
+    responseUrl: `${WC_ORIGIN}/webclass/course.php/c101/`,
+    expectedOrigin: WC_ORIGIN,
+    status: 200,
+  }), true);
+  assert.equal(defaultWebclassAdapter.detectLoginRequired({
+    doc: parseMiniHtml('<html></html>', `${WC_ORIGIN}/webclass/login.php`),
+    responseUrl: `${WC_ORIGIN}/webclass/login.php`,
+    expectedOrigin: WC_ORIGIN,
+    status: 200,
+  }), true);
+
+  // 2. courseFetchUrl / detailFetchUrl は acs_ を保持して redirect:'follow' で GET し、送信データとキャッシュには acs_ や FetchUrl を残さない
+  const storage = memoryStorage();
+  const calls = [];
+  let sentSyncPayload = null;
+  const topWithAcs = `<!doctype html><html><body>
+    <section data-term-label="2026年度 後期">
+      <a href="/webclass/course.php/c101/login?acs_=tok123" data-course-id="c101">架空科目A</a>
+    </section>
+  </body></html>`;
+  const courseWithAcsDetail = `<!doctype html><html><body>
+    <form action="/webclass/course.php/c101/login" method="get"></form>
+    <section data-contents-id="rep01" data-contents-name="レポート1" data-contents-kind="課題" data-due="2026/12/24 23:59" data-status="未提出">
+      <a href="/webclass/do_contents.php?course=c101&contents_id=rep01&acs_=itok">レポート1</a>
+      <a class="detail" href="/webclass/show_info.php?course=c101&contents_id=rep01&acs_=dtok">詳細</a>
+    </section>
+  </body></html>`;
+
+  const followDeps = {
+    fetchFn: async (url, init = {}) => {
+      if (url.startsWith(TR_ORIGIN)) {
+        if (url.includes('/api/webclass/sync')) sentSyncPayload = JSON.parse(init.body);
+        return new Response(JSON.stringify({ ok: true, docsChanged: true, summary: {} }), { status: 200 });
+      }
+      calls.push({ url, redirect: init.redirect });
+      if (url.endsWith('/webclass/')) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => topWithAcs };
+      }
+      if (url === `${WC_ORIGIN}/webclass/course.php/c101/login?acs_=tok123`) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => courseWithAcsDetail };
+      }
+      if (url === `${WC_ORIGIN}/webclass/show_info.php?course=c101&contents_id=rep01&acs_=dtok`) {
+        return { ok: true, status: 200, url, headers: new Headers(), text: async () => DETAIL_MAT01_HTML };
+      }
+      return new Response('unexpected url: ' + url, { status: 404 });
+    },
+    parseHtml: async (html, url) => parseMiniHtml(html, url),
+    storage,
+    sleep: async () => {},
+  };
+  const settings = { webclassOrigin: WC_ORIGIN, trackerOrigin: TR_ORIGIN, syncToken: WC_TOKEN, term: '2026-fall', termLabel: '2026年度 後期' };
+  const okOut = await runDeadlineSync(settings, followDeps);
+  assert.equal(okOut.ok, true);
+  assert.ok(calls.length === 3 && calls.every((c) => c.redirect === 'follow'));
+  assert.ok(calls.some((c) => c.url.includes('acs_=tok123')));
+  assert.ok(calls.some((c) => c.url.includes('acs_=dtok')));
+
+  const rawPayloadStr = JSON.stringify(sentSyncPayload);
+  const rawCacheStr = JSON.stringify(storage.data.dtWcItemCache);
+  assert.ok(!rawPayloadStr.includes('acs_'), '同期ペイロードに acs_ クエリを含めない');
+  assert.ok(!rawPayloadStr.includes('detailFetchUrl') && !rawPayloadStr.includes('courseFetchUrl'));
+  assert.ok(!rawCacheStr.includes('acs_') && !rawCacheStr.includes('detailFetchUrl'));
+
+  // 3. redirect:'follow' が CORS 例外 (TypeError) を投げた後、redirect:'manual' プローブが opaqueredirect なら即座に auth_expired
+  const ssoCalls = [];
+  const ssoOut = await runDeadlineSync(settings, {
+    fetchFn: async (url, init = {}) => {
+      if (url.startsWith(TR_ORIGIN)) return new Response(JSON.stringify({ ok: true, count: 1 }), { status: 200 });
+      ssoCalls.push(init.redirect);
+      if (init.redirect === 'follow') throw new TypeError('Failed to fetch');
+      return { type: 'opaqueredirect', ok: false, status: 0, headers: new Headers() };
+    },
+    parseHtml: async (html, url) => parseMiniHtml(html, url),
+    storage: memoryStorage(),
+    sleep: async () => {},
+  });
+  assert.equal(ssoOut.ok, false);
+  assert.equal(ssoOut.reason, 'auth_expired');
+  assert.deepEqual(ssoCalls, ['follow', 'manual'], 'SSO 越境リダイレクト時はリトライせず 1 回のプローブで終了');
+
+  // 4. follow と manual の両方が TypeError を投げる純粋な通信断では fetch_error にフォールバックする
+  const netOut = await runDeadlineSync(settings, {
+    fetchFn: async (url) => {
+      if (url.startsWith(TR_ORIGIN)) return new Response(JSON.stringify({ ok: true, count: 1 }), { status: 200 });
+      throw new TypeError('Failed to fetch');
+    },
+    parseHtml: async (html, url) => parseMiniHtml(html, url),
+    storage: memoryStorage(),
+    sleep: async () => {},
+  });
+  assert.equal(netOut.ok, false);
+  assert.equal(netOut.reason, 'fetch_error');
 });
 
 test('公開リポジトリ保護: extension/ と docs/WEBCLASS-IMPORT.md に固有大学ドメイン・実在学籍番号・秘密トークンが含まれない', () => {

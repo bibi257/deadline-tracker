@@ -92,17 +92,22 @@ function renderState(st, immediateResult = null) {
   head.textContent = `対象学期：${st.term} ／ アダプター：${st.adapterId}`;
   statusBox.appendChild(head);
 
+  const latest = st.lastDryRun && (!st.lastRun || st.lastDryRun.at >= st.lastRun.at)
+    ? st.lastDryRun
+    : st.lastRun;
+
   if (immediateResult && !immediateResult.ok) {
-    const err = document.createElement('p');
-    err.className = 'err';
-    err.textContent = immediateResult.error || immediateResult.reason || '同期を開始できませんでした';
-    statusBox.appendChild(err);
+    const immMsg = immediateResult.error || immediateResult.reason || '同期を開始できませんでした';
+    if (!latest || latest.ok || (latest.error || latest.reason) !== immMsg) {
+      const err = document.createElement('p');
+      err.className = 'err';
+      err.textContent = immMsg;
+      statusBox.appendChild(err);
+    }
   }
 
-  if (st.lastDryRun && (!st.lastRun || st.lastDryRun.at >= st.lastRun.at)) {
-    appendRunSummary(statusBox, st.lastDryRun);
-  } else if (st.lastRun) {
-    appendRunSummary(statusBox, st.lastRun);
+  if (latest) {
+    appendRunSummary(statusBox, latest);
   } else if (!immediateResult) {
     const p = document.createElement('p');
     p.textContent = 'まだ同期を実行していません。';

@@ -52,44 +52,33 @@ function abortableFetch(fetchFn, url, init, timeoutMs) {
 }
 
 /**
- * 読み取り専用 GET（redirect: 'manual' で同一オリジン遷移のみ追跡し、外部 SSO 遷移時は即座にログイン切れとして返す）。
- * 実リクエスト試行ごとに countRequest() を呼び、429 / 503 は再試行せずそのまま返す。
+ * 読み取り専用 GET（redirect: 'follow' で同一サイト内遷移を追跡しつつ、別オリジン SSO への遷移で CORS 例外が出た場合だけ manual で1回判定する）。
+ * 実リクエスト試行ごとに onAttempt() を呼び、3xx / opaqueredirect / 401 / 403 / 429 / 503 は再試行せずそのまま返す。
  */
-async function safeGet(fetchFn, url, expectedOrigin, { sleep, retryDelaysMs, timeoutMs, canSpend, onAttempt }) {
+async function safeGet(fetchFn, url, _expectedOrigin, { sleep, retryDelaysMs, timeoutMs, canSpend, onAttempt }) {
   let lastError = null;
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
     if (attempt > 0) {
       if (canSpend && !canSpend()) break;
       await sleep(retryDelaysMs[attempt - 1]);
     }
-    let curUrl = url;
     try {
-      for (let hop = 0; hop < 4; hop++) {
-        if (onAttempt) onAttempt();
-        const res = await abortableFetch(fetchFn, curUrl, { method: 'GET', credentials: 'include', redirect: 'manual' }, timeoutMs);
-        if (res.type === 'opaqueredirect') return res;
-        if (res.status >= 300 && res.status < 400) {
-          const loc = res.headers?.get?.('location') || '';
-          if (!loc) return res;
-          try {
-            const next = new URL(loc, curUrl);
-            if (next.origin !== new URL(expectedOrigin).origin || /\/login(?:\.php|\/|$)/i.test(next.pathname)) {
-              return { ok: false, status: res.status, url: next.href, type: 'opaqueredirect', text: async () => '' };
-            }
-            curUrl = next.href;
-            continue;
-          } catch {
-            return res;
-          }
-        }
-        if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 503) return res;
-        if (!RETRY_STATUS.has(res.status)) return res;
-        lastError = new Error(`HTTP ${res.status}`);
-        lastError.status = res.status;
-        break;
-      }
+      if (onAttempt) onAttempt();
+      const res = await abortableFetch(fetchFn, url, { method: 'GET', credentials: 'include', redirect: 'follow' }, timeoutMs);
+      if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) return res;
+      if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 503) return res;
+      if (!RETRY_STATUS.has(res.status)) return res;
+      lastError = new Error(`HTTP ${res.status}`);
+      lastError.status = res.status;
     } catch (e) {
       lastError = e;
+      if (e?.name !== 'AbortError' && (!canSpend || canSpend())) {
+        try {
+          if (onAttempt) onAttempt();
+          const probe = await abortableFetch(fetchFn, url, { method: 'GET', credentials: 'include', redirect: 'manual' }, timeoutMs);
+          if (probe.type === 'opaqueredirect' || (probe.status >= 300 && probe.status < 400)) return probe;
+        } catch { /* プローブも失敗した場合は通信エラーとして通常のリトライ経路へ渡す */ }
+      }
     }
   }
   throw lastError || new Error('通信に失敗しました');
@@ -278,9 +267,10 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     if (!budgetOk()) { budgetExceeded = true; break; }
     if (i > 0) await sleep(jitter(limits.courseDelayMinMs, limits.courseDelayMaxMs, rand));
     const c = courses[i];
+    const courseTarget = c.courseFetchUrl || c.courseUrl;
     let cRes;
     try {
-      cRes = await safeGet(fetchFn, c.courseUrl, settings.webclassOrigin, getOpts);
+      cRes = await safeGet(fetchFn, courseTarget, settings.webclassOrigin, getOpts);
     } catch {
       courseResults.push({ courseId: c.courseId, courseName: c.courseName, status: 'failed', reason: 'fetch_error' });
       continue;
@@ -329,7 +319,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     for (const item of entry.items) {
       const fp = itemFingerprint(item);
       const cached = itemCache[item.wcKey];
-      const wantsDetail = detailKindSet.has(item.kind) && !!item.detailUrl;
+      const wantsDetail = detailKindSet.has(item.kind) && !!(item.detailFetchUrl || item.detailUrl);
       const cacheHit = !forceDetail && cached && cached.fp === fp;
       item._fp = fp;
       item._wantsDetail = wantsDetail;
@@ -355,7 +345,8 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     await sleep(jitter(limits.detailDelayMinMs, limits.detailDelayMaxMs, rand));
     detailFetches += 1;
     try {
-      const dRes = await safeGet(fetchFn, item.detailUrl, settings.webclassOrigin, getOpts);
+      const detailTarget = item.detailFetchUrl || item.detailUrl;
+      const dRes = await safeGet(fetchFn, detailTarget, settings.webclassOrigin, getOpts);
       if (dRes.status === 429 || dRes.status === 503) {
         abortedRateLimit = dRes.status;
         break;
