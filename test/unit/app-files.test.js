@@ -40,7 +40,7 @@ test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券�
     return out;
   }
   const ctx=loadAppFunctions(['cardOf'], {
-    h, DOW:['日','月','火','水','木','金','土'], cardStateOf:(it)=>({cls:it.done?'done':'soon',badge:null}), remainText:()=>({n:3,u:'日後',w:'水曜'}),
+    h, DOW:['日','月','火','水','木','金','土'], cardStateOf:(it)=>({cls:it.done?'done':(Math.round((new Date(it.due).setHours(0,0,0,0)-new Date(2026,11,17))/86400000)<=3?'soon':'near'),badge:null}), remainText:()=>({n:3,u:'日後',w:'水曜'}), daysBetween:(a,b)=>Math.round((new Date(b.getFullYear(),b.getMonth(),b.getDate())-new Date(2026,11,17))/86400000),
     tileNumClass:()=>'', progressOf:()=>20, isRepeating:()=>false, isStale:()=>false, parseItemDate:(it)=>new Date(it.due),
     escHtml:(x)=>String(x), fmtDay:(d)=>`${d.getMonth()+1}/${d.getDate()}`, isTimeBlock:()=>false, fmtTime:()=>'', fmtDue:()=> '締切',
     aiTagHtml:()=>'', itemColor:()=> '#123456', swatch:()=>'', catIcon:()=>'', classTagHtml:()=>'', wireChecklist(){}, techoStyle:()=>false,
@@ -51,7 +51,9 @@ test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券�
   const due='2026-12-19T12:00:00';
   ctx.cardOf({id:'a',title:'予定A',due,cat:'仕事'}, {sameDate:true});
   assert.match(article.html,/aria-label="12\/19、近い、予定A"/);
-  assert.match(article.html,/〃<\/span><span class="u">同じ日<\/span><span class="u state-word">近い/);
+  assert.match(article.html,/〃<\/span><span class="u">同じ日<\/span><span class="u state-word">近い<\/span><span class="u stub-remain">2日/);
+  ctx.cardOf({id:'c',title:'5日後の予定',due:'2026-12-22T12:00:00',cat:'仕事'});
+  assert.match(article.html,/<span class="u state-word">あと<\/span><span class="u stub-remain">5日<\/span>/,'状態語の後に残り日数を表示する');
   ctx.cardOf({id:'b',title:'完了予定',due,cat:'仕事',done:true});
   assert.ok(summary, '完了券に開閉ボタンを描画する');
   assert.equal(summary.attrs['aria-expanded'],'false');

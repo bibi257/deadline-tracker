@@ -10,6 +10,14 @@ test('ddateCells: 月曜始まりではなく日曜始まりの42マス。月初
   assert.equal(c.length,42); assert.equal(c[0].key,'2026-11-29'); assert.equal(c[2].key,'2026-12-01'); assert.equal(c[33].key,'2027-01-01');
   assert.equal(c.filter(x=>x.current).length,31);
 });
+test('ddateCells: 2026年12月1日は火曜列（週が行、曜日が列）に配置される',()=>{
+  const cells=Array.from(ddateCells(2026,11)), first=cells.findIndex(x=>x.key==='2026-12-01');
+  assert.equal(first%7,2,'日曜始まりの火曜列');
+  const src=read('js/app-datepick.js');
+  const css=read('css/styles.css');
+  assert.match(src,/weeks\.appendChild\(row\)[\s\S]*?weeks\.lastChild\.appendChild\(b\)/,'日付ボタンは週の行に追加する');
+  assert.match(css,/\.mdate-weekdays,\.mdate-week\{display:grid;grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/,'見出しと各週を7列で描画する');
+});
 test('ddateCells: うるう年の2月を正しく計算する',()=>{
   const c=Array.from(ddateCells(2024,1)); assert.equal(c.filter(x=>x.current).length,29); assert.ok(c.some(x=>x.key==='2024-02-29'));
 });

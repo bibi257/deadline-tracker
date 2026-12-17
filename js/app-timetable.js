@@ -5,7 +5,7 @@
 "use strict";
 
 var ttDlg=document.getElementById("ttDlg"), ttForm=document.getElementById("ttForm");
-ttDlg.className="tt-dlg paper paper-tape"; // 用紙の飾りは上のテープだけ（パンチ穴・ストライプ・丸シールは登録画面だけ）
+ttDlg.className="tt-dlg paper";
 var ttSave=null; // 開いているシートの「保存」の処理（Enter で送信されたときにも呼ぶ）。保存の無いシートでは null
 ttDlg.addEventListener("close",function(){
   ttSave=null;

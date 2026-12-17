@@ -20,19 +20,21 @@ function enhanceDate(inp,opts){
   var pop=document.createElement("div"); pop.className="mdate-pop"; pop.id=id+"-calendar"; pop.setAttribute("role","dialog"); if(label) pop.setAttribute("aria-label", "日付を選択"); pop.hidden=true;
   var head=document.createElement("div"); head.className="mdate-head";
   function headBtn(c,aria,cls){var b=document.createElement("button");b.type="button";b.className=cls||"mdate-nav";b.textContent=c;b.setAttribute("aria-label",aria);return b;}
-  var prev=headBtn("‹","前の月"), title=document.createElement("strong"), next=headBtn("›","次の月"); head.append(prev,title,next);
-  var actions=document.createElement("div"); actions.className="mdate-actions"; var todayBtn=headBtn("今日","今日へ移動","mdate-today"); actions.appendChild(todayBtn);
+  var prev=headBtn("‹","前の月"), title=document.createElement("strong"), next=headBtn("›","次の月"); var todayBtn=headBtn("今日","今日へ移動","mdate-today"); head.append(prev,title,todayBtn,next);
+  var actions=document.createElement("div"); actions.className="mdate-actions";
   var grid=document.createElement("div"); grid.className="mdate-grid"; grid.setAttribute("role","grid");
-  ["日","月","火","水","木","金","土"].forEach(function(x){var w=document.createElement("span");w.className="mdate-weekday";w.setAttribute("role","columnheader");w.textContent=x;grid.appendChild(w);});
-  var clear=headBtn("日付を消す","日付を消す","mdate-clear"); actions.appendChild(clear); pop.append(head,actions,grid);
+  var weekdays=document.createElement("div"); weekdays.className="mdate-weekdays"; weekdays.setAttribute("role","row");
+  ["日","月","火","水","木","金","土"].forEach(function(x){var w=document.createElement("span");w.className="mdate-weekday";w.setAttribute("role","columnheader");w.textContent=x;weekdays.appendChild(w);});
+  var weeks=document.createElement("div"); weeks.className="mdate-weeks";
+  var clear=headBtn("日付を消す","日付を消す","mdate-clear"); actions.appendChild(clear); grid.append(weekdays,weeks); pop.append(head,actions,grid);
   var parent=inp.parentNode; parent.insertBefore(wrap,inp); wrap.append(btn,pop,inp); inp.hidden=true;
   var open=false, view=new Date(), focusKey="";
   function value(){return desc.get.call(inp)||"";}
   function sync(){var v=value();txt.textContent=v||"日付を選択"; btn.classList.toggle("is-empty",!v); btn.disabled=!!inp.disabled; clear.hidden=!!inp.required; if(open){if(v){var p=v.split("-").map(Number);view=new Date(p[0],p[1]-1,1);}render();}}
   function put(v){var old=value();desc.set.call(inp,v);sync();if(old!==value()){inp.dispatchEvent(new Event("input",{bubbles:true}));inp.dispatchEvent(new Event("change",{bubbles:true}));}}
-  function render(){title.textContent=view.getFullYear()+"年"+(view.getMonth()+1)+"月"; var cells=ddateCells(view.getFullYear(),view.getMonth()); while(grid.children.length>7)grid.removeChild(grid.lastChild);
+  function render(){title.textContent=view.getFullYear()+"年"+(view.getMonth()+1)+"月"; var cells=ddateCells(view.getFullYear(),view.getMonth()); while(weeks.firstChild)weeks.removeChild(weeks.firstChild);
     var selected=value(), now=new Date(), today=ddateKey(now.getFullYear(),now.getMonth(),now.getDate());
-    cells.forEach(function(c,i){if(i%7===0){var row=document.createElement("div");row.setAttribute("role","row");grid.appendChild(row);}var b=document.createElement("button");b.type="button";b.className="mdate-day";b.textContent=String(c.day);b.setAttribute("data-date",c.key);var date=new Date(c.year,c.month,c.day);b.setAttribute("aria-label",(c.month+1)+"月"+c.day+"日 "+["日曜日","月曜日","火曜日","水曜日","木曜日","金曜日","土曜日"][date.getDay()]);b.setAttribute("role","gridcell");b.tabIndex=c.key===focusKey?0:-1;b.setAttribute("aria-pressed",c.key===selected?"true":"false");if(!c.current)b.classList.add("outside");if(c.key===selected)b.classList.add("selected");if(c.key===today)b.setAttribute("aria-current","date");if(c.key===focusKey)b.classList.add("keyboard-active");grid.lastChild.appendChild(b);});
+    cells.forEach(function(c,i){if(i%7===0){var row=document.createElement("div");row.className="mdate-week";row.setAttribute("role","row");weeks.appendChild(row);}var b=document.createElement("button");b.type="button";b.className="mdate-day";b.textContent=String(c.day);b.setAttribute("data-date",c.key);var date=new Date(c.year,c.month,c.day);b.setAttribute("aria-label",(c.month+1)+"月"+c.day+"日 "+["日曜日","月曜日","火曜日","水曜日","木曜日","金曜日","土曜日"][date.getDay()]);b.setAttribute("role","gridcell");b.tabIndex=c.key===focusKey?0:-1;b.setAttribute("aria-pressed",c.key===selected?"true":"false");if(!c.current)b.classList.add("outside");if(c.key===selected)b.classList.add("selected");if(c.key===today){b.classList.add("today");b.setAttribute("aria-current","date");}if(c.key===focusKey)b.classList.add("keyboard-active");weeks.lastChild.appendChild(b);});
   }
   function show(){if(open||inp.disabled)return;open=true;var v=value(),n=new Date(),p=v?v.split("-").map(Number):null;view=p?new Date(p[0],p[1]-1,1):new Date(n.getFullYear(),n.getMonth(),1);focusKey=v||ddateKey(n.getFullYear(),n.getMonth(),n.getDate());render();pop.hidden=false;btn.setAttribute("aria-expanded","true");(grid.querySelector('[data-date="'+focusKey+'"]')||grid.querySelector(".mdate-day:not(.outside)")).focus();document.addEventListener("pointerdown",outside,true);}
   function close(back){if(!open)return;open=false;pop.hidden=true;btn.setAttribute("aria-expanded","false");document.removeEventListener("pointerdown",outside,true);if(back)btn.focus();}

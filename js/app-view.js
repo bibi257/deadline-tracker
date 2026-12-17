@@ -542,8 +542,10 @@ function cardOf(it, opts){
   var dateLabel=fmtDay(d), statusLabel=it.done?"完了":(st==="over"?"超過":st==="today"?"今日":st==="soon"?"近い":"あと");
   var same=!!opts.sameDate&&!it.done;
   var statusWord=st==="over"?"超過":st==="today"?"今日":st==="soon"?"近い":"あと";
-  var stub=same?'<span class="same-day-mark" aria-hidden="true">〃</span><span class="u">同じ日</span><span class="u state-word">'+statusWord+'</span>':
-    '<span class="stub-month">'+(d.getMonth()+1)+'月</span><b class="n num'+(numClass?" "+numClass:"")+'">'+d.getDate()+'</b><span class="u">'+DOW[d.getDay()]+'曜</span><span class="u state-word">'+statusWord+'</span>';
+  var remainLabel=st==="over"?r.n+(r.u||""):st==="today"?"":daysBetween(new Date(),d)+"日";
+  var remainHtml=!it.done&&remainLabel?'<span class="u stub-remain">'+escHtml(remainLabel)+'</span>':"";
+  var stub=same?'<span class="same-day-mark" aria-hidden="true">〃</span><span class="u">同じ日</span><span class="u state-word">'+statusWord+'</span>'+remainHtml:
+    '<span class="stub-month">'+(d.getMonth()+1)+'月</span><b class="n num'+(numClass?" "+numClass:"")+'">'+d.getDate()+'</b><span class="u">'+DOW[d.getDay()]+'曜</span><span class="u state-word">'+statusWord+'</span>'+remainHtml;
   var accessible=dateLabel+"、"+statusLabel+"、"+it.title;
   var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+'" data-id="'+escHtml(it.id)+'" aria-label="'+escHtml(accessible)+'">'+
     '<div class="left" aria-hidden="true">'+stub+'</div><div class="perforation" aria-hidden="true"></div>'+

@@ -375,30 +375,18 @@ test('用紙の位置: dialog.paper は fixed（計算後の position）。.pape
 });
 
 /* ---- メモ用紙（memo-style）：飾りの配分 ---- */
-test('飾りの配分: 用紙の飾り（テープ・隅のテープ・ストライプ・パンチ穴・丸シール）は決めた場所だけに付く', () => {
+test('ダイアログ: 登録・時間割・WebClass は紙の穴・テープ・ストライプ・シールを持たない', () => {
   const html = read('index.html');
   const dlgStart = html.indexOf('<dialog id="dlg"');
   const dlgEnd = html.indexOf('</dialog>', dlgStart);
   assert.ok(dlgStart >= 0 && dlgEnd > dlgStart, '#dlg がある');
-  // index.html：パンチ穴・ストライプ・丸シール・隅のテープは #dlg の中だけ。上のテープも #dlg（ほかは js で付ける）
-  for (const cls of ['paper-tape', 'paper-corner', 'paper-stripe', 'paper-holes', 'paper-seal']) {
-    const at = [...html.matchAll(new RegExp(`${cls}\\b`, 'g'))].map((m) => m.index);
-    assert.ok(at.length > 0, `${cls} が #dlg にある`);
-    for (const i of at) assert.ok(i > dlgStart && i < dlgEnd, `${cls} は #dlg の中だけ`);
-  }
-  // js：用紙の飾り（paper-）を付けてよい場所。上のテープは、ここに書いた場所だけ（1画面に1枚まで）。それ以外の js では使わない
-  // （付箋 .card と設定の紙 .sec の画像のテープは、この部品とは別。CSS の ::before で持ち、枚数の制限の対象外）
-  const PAPER_JS = { 'js/app-webclass.js': ['wc-dlg'], 'js/app-list.js': ['has-rec paper-tape'], 'js/app-calendar.js': ['cal-main', 'paper-deco'], 'js/app-sync.js': ['ov-dlg'], 'js/app-timetable.js': ['tt-dlg paper paper-tape'] };
-  for (const f of ['app-calc.js', 'webclass-import.js', 'app-store.js', 'app-ics.js', 'app-view.js', 'app-items.js', 'app-list.js', 'app-calendar.js', 'app-timetable.js', 'app-sync.js', 'app-settings.js', 'app-webclass.js', 'app-dialog.js', 'app-fx.js', 'app-select.js', 'app-timepick.js', 'app.js']) {
-    const path = `js/${f}`;
-    let src = '';
-    try { src = read(path); } catch { continue; }
-    if (!src.includes('paper-')) continue;
-    assert.ok(path in PAPER_JS, `${path} に paper- の飾りを足すなら、ここで場所を決める`);
-    for (const place of PAPER_JS[path]) assert.ok(src.includes(place), `${path} は ${place} に付ける`);
-  }
-  // 規則：カード（.card）には用紙の飾りを付けない
-  assert.doesNotMatch(compBlock('.card'), /paper-|\.paper/, '用紙の飾りのクラス（paper-・.paper）を持たない（地の色の --color-paper は使ってよい）');
+  for (const cls of ['paper-tape', 'paper-corner', 'paper-stripe', 'paper-holes', 'paper-seal', 'paper-deco', 'paper-dot'])
+    assert.doesNotMatch(html.slice(dlgStart, dlgEnd), new RegExp(`\\b${cls}\\b`), `${cls} を登録ダイアログに残さない`);
+  assert.doesNotMatch(read('js/app-timetable.js'), /tt-dlg[^\n]*paper-tape/);
+  assert.doesNotMatch(read('js/app-webclass.js'), /wc-dlg[^\n]*paper-tape|<h2><span class="star paper-deco"/);
+  for (const f of ['js/app-timetable.js', 'js/app-webclass.js'])
+    assert.doesNotMatch(read(f), /paper-(?:tape|corner|stripe|holes|seal|dot)/, `${f} に紙の装飾クラスを残さない`);
+  assert.doesNotMatch(compBlock('.card'), /paper-|\.paper/, '一覧券に用紙の飾りを付けない');
 });
 
 test('影: --shadow-paper は dialog の規則だけ（用紙の影）', () => {
@@ -419,26 +407,19 @@ test('付箋: 予定カードはテープを持たない（.card::before なし�
   assert.doesNotMatch(compBlock('.card'), /overflow:hidden/);
 });
 
-test('用紙のテープは用紙の上端をまたぎ、今日の一手は半券の切り欠きで示す', () => {
-  const tape = compBlock('.paper-tape::before');
-  const top = Number(/top:(-?\d+)px/.exec(tape)[1]);
-  const height = Number(/height:(\d+)px/.exec(tape)[1]);
-  assert.ok(top < 0 && top + height > 0, 'テープが用紙の上端をまたぐ');
-  // 今日の一手は上のテープを外し、締切半券と切り欠きで案6の券にする
+test('ダイアログ: 飾りを外した白い用紙で保存操作を下端に固定し、今日の一手は半券で示す', () => {
   assert.doesNotMatch(read('js/app-list.js'), /has-rec paper-tape/);
   assert.match(compBlock('.picks.has-rec'), /padding:var\(--spacing-4\)/);
   assert.match(components, /\.picks\.has-rec::before,[^{}]*\.picks\.has-rec::after\{[^}]*border-radius:50%/);
   assert.match(components, /\.rec-left::before,[^{}]*\.rec-left::after\{[^}]*border-radius:50%/);
-  // カレンダーには用紙テープを付けない（js/app-calendar.js）
   assert.doesNotMatch(read('js/app-calendar.js'), /paper-tape/);
-  // モーダルの既定（overflow:auto）だとテープが切れるので、テープのあるダイアログは中身を縦に送る。
-  // 高さの上限はダイアログ自身のまま（中身は flex で縮める。中身に別の上限を書かない）
-  assert.match(compBlock('dialog.paper-tape'), /overflow:visible/);
-  assert.match(compBlock('dialog.paper-tape[open]'), /display:flex/);
-  const inner = compBlock('dialog.paper-tape>.dlg-in');
+  assert.match(compBlock('dialog.paper[open]'), /display:flex/);
+  const inner = compBlock('dialog.paper>.dlg-in');
   assert.match(inner, /overflow-y:auto/);
   assert.match(inner, /min-height:0/);
   assert.doesNotMatch(inner, /max-height/);
+  assert.match(compBlock('dialog.paper .dlg-acts'), /position:sticky/);
+  assert.match(compBlock('.paper-form'), /padding:var\(--spacing-4\) var\(--spacing-5\) var\(--spacing-4\)/);
 });
 
 test('付箋の影は、畳む演出でも切れない（切る線は付箋の外）', () => {

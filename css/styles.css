@@ -10,7 +10,7 @@
      赤は超過と、同期・通知の失敗、手帳風の朱印、取り返しのつかない操作だけ。選んだものは色だけで示し、形は変えない
    ・予定カード（付箋）は、テーマごとの --sticky-tint で予定色を混ぜた地と浅い影だけ。テープ・傾き・折れ・紙の繊維は付けない。
      日数の列は地を持たず、境目は予定の色の点線1本。超過は赤い文字（日数・「超過」・日時）だけ
-   ・用紙の飾り（テープ・パンチ穴・ストライプ・丸シール）は、決めた面だけに付ける（一覧の今日の一手の1枚、登録・編集・WebClass の取り込みのダイアログ）。カードには付けない
+   ・登録・編集、時間割、WebClass 取り込みのダイアログは、白い用紙面に紙の穴・テープ・ストライプ・丸シールを付けない。今日の一手は半券の切り欠きで示す
    ・設定の紙（.sec）は、紙の繊維と画像のテープを .sec と .sec::before で持つ（用紙の飾りの枚数の制限の対象外）
    ・画像の素材（紙の繊維・テープ・和紙・設定の紙）は assets/texture/ の WebP。場所は先頭の --img-* の変数だけに書く。
      色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる。
@@ -642,10 +642,7 @@ dialog::backdrop{background:var(--color-overlay)}
 .ov-list{margin:0 0 var(--spacing-2);padding-left:var(--spacing-5);font-size:var(--font-size-m)}
 .ov-more{list-style:none;color:var(--color-text-tertiary)}
 .dlg-acts{display:flex;flex-wrap:wrap;gap:var(--spacing-2);justify-content:flex-end;margin-top:6px}
-dialog.paper-tape .dlg-acts{position:sticky;bottom:0;z-index:2;background:var(--color-paper);border-top:1px solid var(--color-border-strong);margin-top:var(--spacing-3);padding-top:var(--spacing-3);padding-bottom:var(--spacing-4)}
-#dlg.paper-tape .dlg-acts{margin-left:calc(-1 * var(--spacing-8));margin-right:calc(-1 * var(--spacing-5));margin-bottom:calc(-1 * var(--spacing-8));padding-left:var(--spacing-8);padding-right:var(--spacing-5)}
-#ttDlg.paper-tape .dlg-acts{margin-left:calc(-1 * var(--spacing-5));margin-right:calc(-1 * var(--spacing-5));margin-bottom:calc(-1 * var(--spacing-8));padding-left:var(--spacing-5);padding-right:var(--spacing-5)}
-.wc-dlg.paper-tape .dlg-acts{margin-left:-18px;margin-right:-18px;margin-bottom:calc(-1 * var(--spacing-4));padding-left:18px;padding-right:18px}
+dialog.paper .dlg-acts{position:sticky;bottom:0;z-index:2;background:var(--color-paper);border-top:1px solid var(--color-border-strong);margin-top:var(--spacing-3);padding-top:var(--spacing-3);padding-bottom:var(--spacing-2)}
 .btn{border:1px solid var(--color-border);background:transparent;border-radius:var(--radius-element);padding:var(--spacing-2) var(--spacing-4);font-size:var(--font-size-l)}
 .btn{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
 .btn:active{scale:.97}
@@ -655,9 +652,8 @@ dialog.paper-tape .dlg-acts{position:sticky;bottom:0;z-index:2;background:var(--
   dialog{margin:auto 0 0;width:100%;max-width:100%;max-height:92vh;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
 
-/* ---- メモ用紙（見本の .sheet）。飾りのすべて（テープ・パンチ穴・ストライプ・丸シール）を持つのは登録・編集ダイアログ（#dlg）だけ。
-   上のテープだけは、ほかの面（下の .paper-tape::before のコメント）にも付ける ----
-   色と影は変数（テーマで変わる）。用紙の地は、パンチ穴・ストライプ・地の色の3つの層を1つの background にまとめる
+/* ---- 白い用紙面（登録・編集、時間割、WebClass）。装飾を使わず地と影で示す ----
+   色と影は変数（テーマで変わる）。
    （層は部品ごとの変数で持つので、どの組み合わせでも同じ形で載る） */
 .paper{
   border-radius:var(--radius-paper);
@@ -667,17 +663,12 @@ dialog.paper-tape .dlg-acts{position:sticky;bottom:0;z-index:2;background:var(--
    relative にすると、ページの先頭を基準に置かれ、下へスクロールしたあとに画面の外へ出る */
 .paper:not(dialog){position:relative}
 dialog.paper{position:fixed}
-/* テープを用紙の外へ出すため、テープのあるダイアログ（登録・編集、WebClass の取り込み）は自分では切り取らず、
-   中身（.dlg-in）を縦に送る（モーダルの既定は overflow:auto で、外へ出したテープが切れる）。
+/* 紙の装飾を外したダイアログは中身（.dlg-in）を縦に送り、保存操作を下端に固定する。
    高さの上限はダイアログ自身の max-height（ブラウザの既定・狭い画面の 92vh・.wc-dlg の値）のまま。
    開いている間だけ縦の flex にして、中身をその上限の中に縮める（閉じた dialog は display:none のまま） */
-dialog.paper-tape{overflow:visible}
-dialog.paper-tape[open]{display:flex;flex-direction:column}
-dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-/* 上の中央のテープ。本物のテープのように、用紙の上端をまたいで背景（ダイアログは暗い幕）に留める（top は負）。
-   使う面：今日の一手（.picks.has-rec）・登録・編集（#dlg）・WebClass の取り込み（.wc-dlg）。
-   用紙の中の部品（月送りのボタンなど）に掛けないよう、各面の上の余白は、テープの下端（top＋height に傾きの分を足す）より広くする。
-   上へ出る分（-top に傾きの分を足す）は、各面の上に、同じ量以上の空きを取る（.picks.has-rec。ダイアログは暗い幕の上） */
+dialog.paper[open]{display:flex;flex-direction:column;overflow:hidden}
+dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+/* 旧デザインの紙飾り。白いダイアログと半券には付けない。 */
 .paper-tape::before{
   content:"";position:absolute;top:-10px;left:50%;width:72px;height:18px;
   transform:translateX(-50%) rotate(-2deg);background:var(--color-tape);pointer-events:none;
@@ -705,8 +696,7 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 .dlg-head{display:flex;align-items:center;gap:var(--spacing-2);margin:0 0 var(--spacing-4)}
 .dlg-head h2{margin:0;padding:0;border:0;letter-spacing:.06em}
 /* 用紙の中の余白（上はテープの分、下は隅のテープの分。パンチ穴があるときは左を広げる） */
-.paper-form{padding:var(--spacing-6) var(--spacing-5) var(--spacing-8)}
-.paper-holes .paper-form{padding-left:var(--spacing-8)}
+.paper-form{padding:var(--spacing-4) var(--spacing-5) var(--spacing-4)}
 /* 項目：入力欄の枠をなくし、下にだけ点線。選んでいる間は実線で示す（色だけに頼らない） */
 .paper-form .field{border-bottom:1.5px dotted var(--color-rule-dotted);padding-bottom:var(--spacing-1);margin-bottom:var(--spacing-4)}
 .paper-form .field:focus-within{border-bottom-style:solid;border-bottom-color:var(--color-focus)}
@@ -785,14 +775,17 @@ dialog.paper-tape>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-
 .mdate-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:1px}
 .mdate-btn.is-empty span:first-child{color:var(--color-text-tertiary)}
 .mdate-pop{margin-top:var(--spacing-2);padding:var(--spacing-2);border:1px solid var(--color-border);border-radius:var(--radius-popover);background:var(--color-background-surface);color:var(--color-text-primary);box-shadow:var(--shadow-popover);max-width:100%;box-sizing:border-box}
-.mdate-head,.mdate-actions{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-1)}
+.mdate-head{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-1)}
+.mdate-head strong{flex:1;text-align:center}
 .mdate-head strong{font-size:var(--font-size-l)}
 .mdate-nav,.mdate-today,.mdate-clear{min-width:var(--target-min);min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-surface);color:var(--color-text-primary);font:inherit;cursor:pointer}
 .mdate-nav{font-size:var(--font-size-2xl)}
-.mdate-actions{justify-content:flex-end;margin:var(--spacing-1) 0}
-.mdate-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.mdate-actions{display:flex;justify-content:flex-end;margin:var(--spacing-1) 0}
+.mdate-grid{display:block;text-align:center}
+.mdate-weekdays,.mdate-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 .mdate-weekday{padding:var(--spacing-1) 0;color:var(--color-text-secondary);font-size:var(--font-size-s)}
 .mdate-day{min-width:0;min-height:44px;border:1px solid transparent;border-radius:var(--radius-element);background:transparent;color:var(--color-text-primary);font:inherit;cursor:pointer}
+.mdate-weeks{display:grid;gap:2px}
 .mdate-day.outside{color:var(--color-text-tertiary)}
 .mdate-day.today{box-shadow:inset 0 0 0 1.5px var(--color-status-today-text);color:var(--color-status-today-text);font-weight:var(--font-weight-bold)}
 .mdate-day.selected{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
