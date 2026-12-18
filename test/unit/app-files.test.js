@@ -245,3 +245,37 @@ test('DTCalc の名前: 画面のファイルが使う名前は、すべて app-
     }
   }
 });
+
+test('cleanWcConfig と syncPayload: WebClass 取り込み設定の正規化と同期ペイロードへの含有', () => {
+  const ctx = makeSandbox();
+  for (const f of ['js/theme-boot.js', ...APP_SCRIPTS]) {
+    new vm.Script(read(f), { filename: f }).runInContext(ctx);
+  }
+  const def = ctx.defaultWcConfig();
+  assert.equal(def.kinds['課題'], true);
+  assert.equal(def.cats['教材資料'], '資料');
+  assert.equal(def.noDue, 'done');
+
+  const cleaned = ctx.cleanWcConfig({
+    kinds: { '小テスト': false, '不明': false },
+    cats: { '課題': '  レポート  ', '不明': 'X' },
+    noDue: 'skip',
+    importSubmitted: false,
+    autoComplete: false,
+    skipSelfStudy: true,
+    skipOptional: 'invalid',
+  });
+  assert.equal(cleaned.kinds['小テスト'], false);
+  assert.equal(cleaned.kinds['課題'], true);
+  assert.equal('不明' in cleaned.kinds, false);
+  assert.equal(cleaned.cats['課題'], 'レポート');
+  assert.equal(cleaned.noDue, 'skip');
+  assert.equal(cleaned.importSubmitted, false);
+  assert.equal(cleaned.autoComplete, false);
+  assert.equal(cleaned.skipSelfStudy, true);
+  assert.equal(cleaned.skipOptional, false);
+
+  ctx.db.wcConfig = cleaned;
+  const payload = JSON.parse(JSON.stringify(ctx.syncPayload()));
+  assert.deepEqual(payload.wcConfig, JSON.parse(JSON.stringify(cleaned)));
+});

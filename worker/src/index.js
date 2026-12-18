@@ -161,7 +161,7 @@ async function authorize(env, request, secretName = 'APP_KEY') {
 // ---- データの検証 ----
 
 const ARRAY_KEYS = ['items', 'templates', 'trash', 'categories', 'completions', 'wcExcluded', 'dcDropped'];
-const OBJECT_KEYS = ['catReminders', 'catColors', 'catIcons', 'timetable'];
+const OBJECT_KEYS = ['catReminders', 'catColors', 'catIcons', 'timetable', 'wcConfig'];
 // カテゴリーのアイコン（アプリが端末内で 64px に縮小した PNG・WebP の data URL）。上限と形は app-calc.js の isIconData と同じ
 const ICON_MAX_CHARS = 11000;
 const ICON_RE = /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+=*$/;
@@ -173,7 +173,7 @@ const WC_HASH = /^[0-9a-f]{16}$/;
 const DC_DROPPED_MAX = 1000;
 const DMID = /^\d{1,25}$/;
 // 古い版のアプリが送らない入れ物。送られてこなかったときは、保存してある分を引き継ぐ（putData）
-const KEEP_WHEN_OMITTED = ['catIcons', 'wcExcluded', 'dcDropped', 'timetable'];
+const KEEP_WHEN_OMITTED = ['catIcons', 'wcExcluded', 'dcDropped', 'timetable', 'wcConfig'];
 // 時間割（授業とコマ）。形と上限は js/timetable-calc.js の clean と同じ
 const TT_PERIODS_MAX = 10;
 const TT_CLASSES_MAX = 80;
@@ -222,6 +222,36 @@ function checkTerm(tt) {
   }
 }
 
+const WC_CONFIG_KINDS = new Set(['課題', '小テスト', 'アンケート', '教材資料', 'その他']);
+const WC_CONFIG_KEYS = new Set(['kinds', 'cats', 'noDue', 'importSubmitted', 'autoComplete', 'skipSelfStudy', 'skipOptional']);
+const WC_CTRL_RE = /[\u0000-\u001f\u007f]/;
+
+/** WebClass 自動取り込み設定（wcConfig）の形を確かめる */
+function checkWcConfig(cfg) {
+  const bad = new HttpError(400, 'WebClass取り込み設定の形が正しくありません');
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!isObj(cfg)) throw bad;
+  for (const k of Object.keys(cfg)) {
+    if (!WC_CONFIG_KEYS.has(k)) throw bad;
+  }
+  if (cfg.kinds !== undefined) {
+    if (!isObj(cfg.kinds)) throw bad;
+    for (const [k, v] of Object.entries(cfg.kinds)) {
+      if (!WC_CONFIG_KINDS.has(k) || typeof v !== 'boolean') throw bad;
+    }
+  }
+  if (cfg.cats !== undefined) {
+    if (!isObj(cfg.cats)) throw bad;
+    for (const [k, v] of Object.entries(cfg.cats)) {
+      if (!WC_CONFIG_KINDS.has(k) || typeof v !== 'string' || v.length > 20 || WC_CTRL_RE.test(v)) throw bad;
+    }
+  }
+  if (cfg.noDue !== undefined && cfg.noDue !== 'done' && cfg.noDue !== 'skip') throw bad;
+  for (const bk of ['importSubmitted', 'autoComplete', 'skipSelfStudy', 'skipOptional']) {
+    if (cfg[bk] !== undefined && typeof cfg[bk] !== 'boolean') throw bad;
+  }
+}
+
 /** 保存するデータの形を確かめる。値の細かい検査はアプリ側（読み込み時）に任せ、ここでは壊れた形だけを弾く */
 export function checkData(data) {
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -253,6 +283,7 @@ export function checkData(data) {
     if (data.dcDropped.some((x) => typeof x !== 'string' || !DMID.test(x))) throw new HttpError(400, '削除した取り込みの記録の形が正しくありません');
   }
   if (data.timetable !== undefined) checkTimetable(data.timetable);
+  if (data.wcConfig !== undefined) checkWcConfig(data.wcConfig);
   if (data.updatedAt !== undefined && typeof data.updatedAt !== 'string') throw new HttpError(400, 'updatedAt は文字列にしてください');
   const ids = new Set();
   for (const it of data.items) {

@@ -1390,6 +1390,8 @@ main[inert],.fab[inert]{opacity:.55}
 .wc-bulk{align-items:center}
 .wc-bulk .act{border:1px solid var(--color-border)}
 .wc-ex{display:inline-flex;align-items:center;gap:var(--spacing-1);font-size:var(--font-size-m);color:var(--color-text-secondary);margin-left:auto}
+.wc-cfg-kind{display:flex;align-items:center;gap:var(--spacing-2);flex:1;min-width:0;font-size:var(--font-size-m)}
+.wc-cfg-sub{margin:var(--spacing-3) 0 var(--spacing-2);font-size:var(--font-size-m);font-weight:600}
 .wc-list{overflow:auto;min-height:120px;flex:1;border-top:1px solid var(--color-border);border-bottom:1px solid var(--color-border);padding:var(--spacing-1) 0}
 .wc-group{margin:var(--spacing-2) 0}
 .wc-ghead{display:flex;align-items:center;gap:var(--spacing-2);position:sticky;top:0;background:var(--color-background-surface);padding:var(--spacing-1) 0;z-index:1}

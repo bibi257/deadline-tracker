@@ -37,6 +37,83 @@ function webclassSection(){
   el.querySelector(".wc-ex-note").appendChild(clr);
   return el;
 }
+/* WebClass 自動取り込み（拡張機能 → Worker API）で取り込む種類・ジャンル・条件をページ側で調整する */
+function webclassSyncSettingsSection(){
+  var cfg=cleanWcConfig(db.wcConfig);
+  db.wcConfig=cfg;
+  var el=h('<div class="sec"><h3>WebClass 自動取り込みの設定</h3>'+
+    '<p class="note-m mb-10">ブラウザ拡張から同期するときに取り込む種類・ジャンル（カテゴリ）・条件を調整できます（変更後に同期すると、次回の取り込みから反映されます）。</p>'+
+    '<div class="wc-cfg-sub">取り込む種類と割り当てジャンル</div>'+
+    '<div class="wc-cfg-kinds"></div>'+
+    '<div class="wc-cfg-sub">取り込む条件</div>'+
+    '<div class="wc-cfg-opts"></div>'+
+    '<div class="row mt-10"></div></div>');
+
+  var catChoices=db.categories.slice();
+  ["課題","提出物","資料"].forEach(function(c){ if(catChoices.indexOf(c)<0) catChoices.push(c); });
+  WC_SYNC_KINDS.forEach(function(k){
+    var curCat=cfg.cats[k];
+    if(curCat && catChoices.indexOf(curCat)<0) catChoices.push(curCat);
+  });
+
+  var kindsBox=el.querySelector(".wc-cfg-kinds");
+  WC_SYNC_KINDS.forEach(function(k, idx){
+    var labelId="wcCfgKind-"+idx;
+    var row=h('<div class="cat-row"><label class="wc-cfg-kind"><input type="checkbox" class="cb"><span id="'+labelId+'">'+escHtml(k)+'</span></label></div>');
+    var cb=row.querySelector("input");
+    cb.checked=cfg.kinds[k]!==false;
+    cb.onchange=function(){
+      db.wcConfig.kinds[k]=cb.checked;
+      save(); scheduleAutoSync(); toast("WebClass 取り込み設定を更新しました");
+    };
+    var sel=h('<select class="w-max160"></select>');
+    if(k==="その他"){
+      var autoOpt=document.createElement("option");
+      autoOpt.value=""; autoOpt.textContent="自動（締切あり:課題／なし:資料）";
+      sel.appendChild(autoOpt);
+    }
+    catChoices.forEach(function(c){
+      var opt=document.createElement("option");
+      opt.value=c; opt.textContent=c;
+      sel.appendChild(opt);
+    });
+    sel.value=cfg.cats[k]||"";
+    sel.onchange=function(){
+      db.wcConfig.cats[k]=sel.value;
+      save(); scheduleAutoSync(); toast("WebClass 取り込み設定を更新しました");
+    };
+    row.appendChild(sel);
+    enhanceSelect(sel,{labelledby:labelId});
+    kindsBox.appendChild(row);
+  });
+
+  var optsBox=el.querySelector(".wc-cfg-opts");
+  var addOpt=function(label, sub, checked, onChange){
+    var row=h('<label class="chk-auto"><input type="checkbox" class="cb cb-top"><span>'+escHtml(label)+
+      (sub?'<br><span class="note">'+escHtml(sub)+'</span>':'')+'</span></label>');
+    var cb=row.querySelector("input");
+    cb.checked=!!checked;
+    cb.onchange=function(){
+      onChange(cb.checked);
+      save(); scheduleAutoSync(); toast("WebClass 取り込み設定を更新しました");
+    };
+    optsBox.appendChild(row);
+  };
+  addOpt("締切がない項目（教材資料など）も取り込む","オフにすると締切なしの項目は登録しません（オン時は仮日付＋完了として登録）", cfg.noDue!=="skip", function(v){ db.wcConfig.noDue=v?"done":"skip"; });
+  addOpt("初回から提出済みの項目も取り込む","オンのときは提出済みの課題も完了として登録します", cfg.importSubmitted!==false, function(v){ db.wcConfig.importSubmitted=v; });
+  addOpt("WebClass で提出済みになったら自動で完了にする","", cfg.autoComplete!==false, function(v){ db.wcConfig.autoComplete=v; });
+  addOpt("タイトルに「自習用」を含む項目を取り込まない","", cfg.skipSelfStudy===true, function(v){ db.wcConfig.skipSelfStudy=v; });
+  addOpt("タイトル・科目名に「任意」を含む項目を取り込まない","", cfg.skipOptional===true, function(v){ db.wcConfig.skipOptional=v; });
+
+  var resetBtn=h('<button type="button" class="act">初期設定に戻す</button>');
+  resetBtn.onclick=function(){
+    if(!confirm("WebClass 自動取り込みの設定を初期値に戻します。よろしいですか？")) return;
+    db.wcConfig=defaultWcConfig();
+    save(); scheduleAutoSync(); render(); toast("初期設定に戻しました");
+  };
+  el.querySelector(".row").appendChild(resetBtn);
+  return el;
+}
 var WC_FILTERS=[["all","すべて"],["open","期限内"],["over","期限切れ"],["done","提出済み"],["self","自習用"],["nodue","締切なし"]];
 function wcMatch(row,f,now){
   var e=row.e;

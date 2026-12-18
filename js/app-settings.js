@@ -542,6 +542,7 @@ function renderSettings(){
   s4.querySelector(".row").append(bOut,bIn,bIcs,file);
   if(CF===true) s4.appendChild(snapshotSection());
   put("data",s4);
+  put("data",webclassSyncSettingsSection());
   var wcEx=webclassSection(); // 除外リストが1件以上あるときだけ（取り込みの操作は「よく使うもの」の欄）
   if(wcEx) put("data",wcEx);
 

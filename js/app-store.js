@@ -111,7 +111,36 @@ function secretGet(name){
   });
 }
 
-var db={items:[],templates:[],trash:[],quarantine:[],completions:[],expCarry:0,categories:["仕事","提出物","課題","支払い","プライベート","その他"],catReminders:{},catColors:Object.create(null),catIcons:Object.create(null),wcExcluded:[],dcDropped:[],timetable:DTTimetable.empty(),settings:{dayHour:9},updatedAt:null};
+var WC_SYNC_KINDS=["課題","小テスト","アンケート","教材資料","その他"];
+var WC_SYNC_DEFAULT_CATS={"課題":"課題","小テスト":"課題","アンケート":"提出物","教材資料":"資料","その他":""};
+function defaultWcConfig(){
+  var kinds={}, cats={};
+  WC_SYNC_KINDS.forEach(function(k){ kinds[k]=true; cats[k]=WC_SYNC_DEFAULT_CATS[k]; });
+  return {kinds:kinds, cats:cats, noDue:"done", importSubmitted:true, autoComplete:true, skipSelfStudy:false, skipOptional:false};
+}
+function cleanWcConfig(raw){
+  var base=defaultWcConfig();
+  if(!raw || typeof raw!=="object" || Array.isArray(raw)) return base;
+  if(raw.kinds && typeof raw.kinds==="object"){
+    WC_SYNC_KINDS.forEach(function(k){ if(typeof raw.kinds[k]==="boolean") base.kinds[k]=raw.kinds[k]; });
+  }
+  if(raw.cats && typeof raw.cats==="object"){
+    WC_SYNC_KINDS.forEach(function(k){
+      if(typeof raw.cats[k]==="string"){
+        var v=raw.cats[k].replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,20);
+        base.cats[k]=v;
+      }
+    });
+  }
+  if(raw.noDue==="skip" || raw.noDue==="done") base.noDue=raw.noDue;
+  if(typeof raw.importSubmitted==="boolean") base.importSubmitted=raw.importSubmitted;
+  if(typeof raw.autoComplete==="boolean") base.autoComplete=raw.autoComplete;
+  if(typeof raw.skipSelfStudy==="boolean") base.skipSelfStudy=raw.skipSelfStudy;
+  if(typeof raw.skipOptional==="boolean") base.skipOptional=raw.skipOptional;
+  return base;
+}
+
+var db={items:[],templates:[],trash:[],quarantine:[],completions:[],expCarry:0,categories:["仕事","提出物","課題","支払い","プライベート","その他"],catReminders:{},catColors:Object.create(null),catIcons:Object.create(null),wcExcluded:[],dcDropped:[],wcConfig:defaultWcConfig(),timetable:DTTimetable.empty(),settings:{dayHour:9},updatedAt:null};
 /* 読めなかった保存データの元の文字列。次に保存して上書きされる前に退避する（writeDb を参照） */
 var _unreadableRaw=null;
 function load(){
@@ -141,6 +170,7 @@ function load(){
     if(d) db.catIcons=cleanCatIcons(d.catIcons);
     if(d) db.wcExcluded=WC.wcCleanExcluded(d.wcExcluded);
     if(d) db.dcDropped=dcCleanDropped(d.dcDropped);
+    if(d&&d.wcConfig) db.wcConfig=cleanWcConfig(d.wcConfig);
     if(d) db.timetable=TT.clean(d.timetable);
     if(d&&d.settings) db.settings=Object.assign(db.settings,d.settings);
     if(d&&d.updatedAt) db.updatedAt=d.updatedAt;
@@ -245,6 +275,7 @@ function adoptIncoming(d,opts){
   if(d.catIcons) db.catIcons=cleanCatIcons(d.catIcons);
   if(d.wcExcluded) db.wcExcluded=WC.wcCleanExcluded(d.wcExcluded);
   if(d.dcDropped) db.dcDropped=dcCleanDropped(d.dcDropped);
+  if(d.wcConfig) db.wcConfig=cleanWcConfig(d.wcConfig);
   if(d.timetable) db.timetable=TT.clean(d.timetable);
   adoptCompletions(d);
   if(opts.settings && d.settings) db.settings=Object.assign(db.settings,d.settings);
