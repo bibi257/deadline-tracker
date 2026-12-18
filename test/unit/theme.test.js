@@ -214,11 +214,12 @@ test('styles.css: 予定カードは日付半券・ミシン目・本文・完�
   assert.match(components, /\.left \.u\{[^}]*line-height:1\.4/);
 });
 
-test('半券: 半券の列は60px、残り状態語は1語で折らず、曜日を重ねない。墨の券は従来の地と影', () => {
+test('半券: 半券の列は60px、残りの単位は1語で折らず、日付・曜日を出さない。墨の券は従来の地と影', () => {
   assert.match(components, /grid-template-columns:60px 12px minmax\(0,1fr\) 48px/);
   assert.match(components, /\.left \.u\{[^}]*white-space:nowrap/);
   const view = read('js/app-view.js');
-  assert.match(view, /state-word/);
+  assert.match(view, /stub-pre/);
+  assert.doesNotMatch(view, /stub-month|同じ日|DOW\[d\.getDay\(\)\]\+'曜/);
   assert.doesNotMatch(view, /r\.n\+" "\+r\.u\+\(r\.w\?/);
   assert.match(components, /\.card\.stale \.left\{background-image:repeating-linear-gradient/);
   assert.match(components, /html\[data-theme="dark"\] \.card\{background:color-mix\([^}]*var\(--sticky-tint\)[^}]*box-shadow:var\(--shadow-sticky\)/);
@@ -227,7 +228,9 @@ test('半券: 半券の列は60px、残り状態語は1語で折らず、曜日�
 
 test('styles.css: 状態面は超過と今日だけ。操作ボタンは44pxを保つ', () => {
   assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
-  assert.match(components, /\.card\.today \.left\{background:var\(--color-status-today-bg\)/);
+  // 今日の半券の地はカテゴリの色（利用者の指定）。オレンジの今日の面は使わない
+  assert.doesNotMatch(components, /\.card\.today \.left\{[^}]*background/);
+  assert.match(compBlock('.left'), /background:color-mix\(in srgb,var\(--card-col,var\(--color-background-muted\)\) var\(--stub-tint\),var\(--color-background-surface\)\)/);
   assert.doesNotMatch(components, /\.card\.(?:soon|near|far) \.left\{/);
   assert.match(compBlock('.card .done-btn'), /width:var\(--target-min\);height:var\(--target-min\)/);
   assert.match(components, /\.acts \.more-btn\{[^}]*min-width:44px;min-height:44px/);
@@ -493,7 +496,8 @@ test('半券: 券の縁・面・完了操作の寸法を守り、装飾は件数
   assert.doesNotMatch(head, /--img-fold/);
   assert.match(components, /\.perforation\{[^}]*radial-gradient/);
   assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
-  assert.match(components, /\.card\.today \.left\{background:var\(--color-status-today-bg\)/);
+  // 今日の半券の地はカテゴリの色（利用者の指定）。オレンジの今日の面は使わない
+  assert.doesNotMatch(components, /\.card\.today \.left\{[^}]*background/);
 });
 
 test('半券: 完了と「…」は44px以上の操作領域を持つ', () => {

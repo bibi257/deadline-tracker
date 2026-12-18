@@ -540,12 +540,17 @@ function cardOf(it, opts){
   // AI が足して、まだ確認していない項目（完了したものは、確認の手段がないので、ふつうの項目と同じに出す）
   var aiPending=!!it.unverified && !it.done;
   var dateLabel=fmtDay(d), statusLabel=it.done?"完了":(st==="over"?"超過":st==="today"?"今日":st==="soon"?"近い":"あと");
-  var same=!!opts.sameDate&&!it.done;
-  var statusWord=st==="over"?"超過":st==="today"?"今日":st==="soon"?"近い":"あと";
-  var remainLabel=st==="over"?r.n+(r.u||""):st==="today"?"":daysBetween(new Date(),d)+"日";
-  var remainHtml=!it.done&&remainLabel?'<span class="u stub-remain">'+escHtml(remainLabel)+'</span>':"";
-  var stub=same?'<span class="same-day-mark" aria-hidden="true">〃</span><span class="u">同じ日</span><span class="u state-word">'+statusWord+'</span>'+remainHtml:
-    '<span class="stub-month">'+(d.getMonth()+1)+'月</span><b class="n num'+(numClass?" "+numClass:"")+'">'+d.getDate()+'</b><span class="u">'+DOW[d.getDay()]+'曜</span><span class="u state-word">'+statusWord+'</span>'+remainHtml;
+  /* 半券（日数の列）は残りだけを出す：「あと N日」「あと N時間」、今日・明日は語（今日 締切）、過ぎたものは「N日 超過」。
+     日付は本文の日時と見出しにあるので、ここには書かない（利用者の指定） */
+  // 振り分け：超過・語（今日・明日・進行中）はそのまま。999+ は数として「あと」を付ける。1時間未満は「あと 0 時間」を避けて語にする
+  var overdue=r.u==="日超過"||r.u==="期限切れ";
+  var isWord=typeof r.n==="string"&&r.n!=="999+";
+  var disp=overdue||isWord?{pre:"",n:r.n,u:r.u}:
+    r.u==="時間後"&&r.n===0?{pre:"",n:"まもなく",u:it.start?"開始":"締切"}:
+    {pre:"あと",n:r.n,u:r.u==="時間後"?"時間":r.u==="日後開始"?"日で開始":"日"};
+  var dispClass=disp.n===r.n?numClass:tileNumClass({n:disp.n});
+  var stub=(disp.pre?'<span class="u stub-pre">'+disp.pre+'</span>':'')+
+    '<b class="n num'+(dispClass?" "+dispClass:"")+'">'+escHtml(String(disp.n))+'</b><span class="u">'+escHtml(disp.u)+'</span>';
   var accessible=dateLabel+"、"+statusLabel+"、"+it.title;
   var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+'" data-id="'+escHtml(it.id)+'" aria-label="'+escHtml(accessible)+'">'+
     '<div class="left" aria-hidden="true">'+stub+'</div><div class="perforation" aria-hidden="true"></div>'+

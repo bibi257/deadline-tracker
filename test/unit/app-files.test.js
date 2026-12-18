@@ -11,17 +11,16 @@ import { loadAppFunctions } from '../support/appFns.js';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
-test('一覧券: 同日省略・読み上げ名・題名編集・メモ印・完了の折り畳みを描画する', () => {
+test('一覧券: 残りだけの半券・読み上げ名・題名編集・メモ印・完了の折り畳みを描画する', () => {
   const view = read('js/app-view.js');
   const list = read('js/app-list.js');
-  assert.match(view, /opts\.sameDate[\s\S]*?同じ日/);
+  assert.doesNotMatch(view, /同じ日/); // 半券は残りだけ（利用者の指定）
   assert.match(view, /var accessible=dateLabel\+"、"\+statusLabel\+"、"\+it\.title/);
   assert.match(view, /class="title-open" aria-label="'\+escHtml\("編集: "\+it\.title\)/);
   assert.match(view, /class="memo-mark" aria-label="メモあり/);
   assert.match(view, /class="done-summary" aria-expanded="false"/);
   assert.match(view, /el\.classList\.toggle\("expanded"\)/);
-  assert.match(list, /var day=toLocalISO\(parseItemDate\(i\)\)/);
-  assert.match(view, /state-word/);
+  assert.match(view, /stub-pre/);
   assert.match(view, /memoChecklistHtml\(it\.memo/);
   assert.match(view, /\.title"\)\.appendChild\(doneBtn\)/);
 });
@@ -40,7 +39,7 @@ test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券�
     return out;
   }
   const ctx=loadAppFunctions(['cardOf'], {
-    h, DOW:['日','月','火','水','木','金','土'], cardStateOf:(it)=>({cls:it.done?'done':(Math.round((new Date(it.due).setHours(0,0,0,0)-new Date(2026,11,17))/86400000)<=3?'soon':'near'),badge:null}), remainText:()=>({n:3,u:'日後',w:'水曜'}), daysBetween:(a,b)=>Math.round((new Date(b.getFullYear(),b.getMonth(),b.getDate())-new Date(2026,11,17))/86400000),
+    h, DOW:['日','月','火','水','木','金','土'], cardStateOf:(it)=>({cls:it.done?'done':(Math.round((new Date(it.due).setHours(0,0,0,0)-new Date(2026,11,17))/86400000)<=3?'soon':'near'),badge:null}), remainText:(it)=>it.remain||({n:3,u:'日後',w:'水曜'}), daysBetween:(a,b)=>Math.round((new Date(b.getFullYear(),b.getMonth(),b.getDate())-new Date(2026,11,17))/86400000),
     tileNumClass:()=>'', progressOf:()=>20, isRepeating:()=>false, isStale:()=>false, parseItemDate:(it)=>new Date(it.due),
     escHtml:(x)=>String(x), fmtDay:(d)=>`${d.getMonth()+1}/${d.getDate()}`, isTimeBlock:()=>false, fmtTime:()=>'', fmtDue:()=> '締切',
     aiTagHtml:()=>'', itemColor:()=> '#123456', swatch:()=>'', catIcon:()=>'', classTagHtml:()=>'', wireChecklist(){}, techoStyle:()=>false,
@@ -49,11 +48,17 @@ test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券�
     db:{completions:[],items:[]}, save(){}, render(){}, scheduleAutoSync(){}, unnotePickDone(){},
   });
   const due='2026-12-19T12:00:00';
-  ctx.cardOf({id:'a',title:'予定A',due,cat:'仕事'}, {sameDate:true});
+  ctx.cardOf({id:'a',title:'予定A',due,cat:'仕事'});
   assert.match(article.html,/aria-label="12\/19、近い、予定A"/);
-  assert.match(article.html,/〃<\/span><span class="u">同じ日<\/span><span class="u state-word">近い<\/span><span class="u stub-remain">2日/);
-  ctx.cardOf({id:'c',title:'5日後の予定',due:'2026-12-22T12:00:00',cat:'仕事'});
-  assert.match(article.html,/<span class="u state-word">あと<\/span><span class="u stub-remain">5日<\/span>/,'状態語の後に残り日数を表示する');
+  assert.match(article.html,/<div class="left" aria-hidden="true"><span class="u stub-pre">あと<\/span><b class="n num">3<\/b><span class="u">日<\/span><\/div>/,'半券は「あと N日」だけ');
+  assert.doesNotMatch(article.html,/12月|曜|同じ日/,'半券に日付・曜日を出さない');
+  const stubOf=(remain)=>{ ctx.cardOf({id:'x',title:'x',due,cat:'仕事',remain}); return article.html.match(/<div class="left"[^>]*>(.*?)<\/div>/)[1].replace(/<[^>]+>/g,' ').trim().replace(/\s+/g,' '); };
+  assert.equal(stubOf({n:'999+',u:'日後'}),'あと 999+ 日','999+ にも「あと」を付ける');
+  assert.equal(stubOf({n:0,u:'時間後',w:'今日'}),'まもなく 締切','1時間未満は「あと 0 時間」にしない');
+  assert.equal(stubOf({n:5,u:'時間後',w:'今日'}),'あと 5 時間');
+  assert.equal(stubOf({n:4,u:'日後開始'}),'あと 4 日で開始');
+  assert.equal(stubOf({n:9,u:'日超過'}),'9 日超過');
+  assert.equal(stubOf({n:'明日',u:'締切'}),'明日 締切');
   ctx.cardOf({id:'b',title:'完了予定',due,cat:'仕事',done:true});
   assert.ok(summary, '完了券に開閉ボタンを描画する');
   assert.equal(summary.attrs['aria-expanded'],'false');

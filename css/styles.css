@@ -118,6 +118,7 @@
   --color-stub:#EDF1F5; --color-perf:#9AA6B2; --color-edge:#B9C3CD; --color-stag-line:#F2C4C4;
   --img-washi:none; /* 案6の段階1では単色の地にする */
   --sticky-tint:0%; /* 案6：券に予定色を混ぜない */
+  --stub-tint:22%;--stub-unit-text:var(--color-text-secondary); /* 半券（日数の列）の地：予定（カテゴリ）の色をこの割合で面の色に混ぜる */
   --tt-tint:14%; /* 時間割の授業色の混ぜ率 */
   --shadow-sticky:0 1px 0 var(--color-edge);
   --shadow-sheet:0 1px 2px rgba(11,22,34,.07), 0 7px 14px -9px rgba(11,22,34,.22); /* 設定の紙（.sec）：付箋より低く、机に置いた紙ほど */
@@ -175,6 +176,7 @@ html[data-theme="dark"]{
   --color-stub:#292420; --color-perf:#6F757B; --color-edge:#37322D; --color-stag-line:#6B3A3A;
   --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨では、地の色のまま繊維がかすかに見える程度に暗く薄くしたもの */
   --sticky-tint:16%; /* 墨では暗い地に混ぜるので、少し強く */
+  --stub-tint:30%;--stub-unit-text:var(--color-text-primary); /* 半券の地（墨では暗い面に混ぜるので、少し強く） */
   --tt-tint:14%; /* 時間割の授業色の混ぜ率 */
   --shadow-sticky:0 1px 1px rgba(0,0,0,.4), 0 9px 12px -8px rgba(0,0,0,.75);
   --shadow-sheet:0 0 0 1px rgba(255,255,255,.05), 0 7px 14px -9px rgba(0,0,0,.7);
@@ -292,22 +294,24 @@ html[data-theme="dark"] .card.over{background:var(--color-sticky);border-color:t
   width:var(--tile-w);min-height:var(--tile-h);align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   text-align:center;padding:10px var(--spacing-1);
-  grid-column:1;grid-row:1;border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);background:var(--color-background-muted)
+  grid-column:1;grid-row:1;border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);
+  /* 1行目は color-mix に対応しない古いブラウザ用の代わりの地 */
+  background:var(--color-background-muted);
+  background:color-mix(in srgb,var(--card-col,var(--color-background-muted)) var(--stub-tint),var(--color-background-surface))
 }
 .perforation{grid-column:2;grid-row:1;background:radial-gradient(circle,var(--color-perf,var(--color-border-strong)) 1px,transparent 1.2px) center top/4px 6px repeat-y}
-.card.today .left{background:var(--color-status-today-bg);color:var(--color-status-today-text)}
-.card.today .left .n,.card.today .left .u{color:var(--color-status-today-text);font-weight:var(--font-weight-bold)}
+/* 今日も地はカテゴリの色のまま（利用者の指定）。今日は文字を太くして示す。超過だけは赤い地（1色1役割） */
+.card.today .left .n,.card.today .left .u{color:var(--color-text-primary);font-weight:var(--font-weight-bold)}
+/* 「あと」は数字の上に付く前置き。上の余白を消し、数字に寄せる */
+.left .u.stub-pre{margin-top:0;margin-bottom:2px}
 .card.over .left{background:var(--color-status-overdue-bg)}
 .card.over .left .n,.card.over .left .u{color:var(--color-status-overdue-text)}
-.card.over .left .stub-month{color:var(--color-status-overdue-text)}
 .card.stale .left{background-image:repeating-linear-gradient(135deg,transparent 0 5px,var(--color-stag-line) 5px 6px)}
 .card.done .left,.card.done .perforation{display:none}.card.done .body{grid-column:1/5;padding:0 6px}
-.stub-month{font-size:var(--font-size-xs);line-height:1.1;color:var(--color-text-secondary)}
-.same-day-mark{font-size:var(--font-size-xl);line-height:1.1}
 .card.over .meta-when .num{color:var(--color-status-overdue-text)}
 .left .n{font-family:var(--font-family-num);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1;display:block}
 .left .n.word{font-family:var(--font-family-body);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1.2}
-.left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-m);font-weight:var(--font-weight-regular);line-height:1.4;color:var(--color-text-secondary);white-space:nowrap}
+.left .u{display:block;margin-top:var(--spacing-1);font-size:var(--font-size-m);font-weight:var(--font-weight-regular);line-height:1.4;color:var(--stub-unit-text);white-space:nowrap}
 .card.done .left .n{color:var(--color-text-tertiary)}
 /* 完了の丸ボタン（付箋の右の列）：予定の色の細い丸に ✓。押せる大きさは 44px（--target-min）。「…」は本文の中に残す */
 .card .done-btn{
