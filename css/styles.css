@@ -15,10 +15,10 @@
    ・画像の素材（紙の繊維・テープ・和紙・設定の紙）は assets/texture/ の WebP。場所は先頭の --img-* の変数だけに書く。
      色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる。
      作り方・出典・ライセンスは docs/ASSETS.md。紙の繊維の濃さは文字の配色比に効くので、上げるときはそこの計算をやり直す
-   ・影と奥行き：刊頭・操作ボタン（歯車・FAB）・セグメント選択・入力欄・サマリー・予定カード・今日の一手・モーダルに階層化された柔らかな影を付け、連続日数とゲージトラックは影なしで沈める。強いぼかし（filter: blur や巨大な広がり）は使わない
+   ・影と奥行き：刊頭・操作ボタン（歯車・FAB）・PC上部タブバー・入力欄・サマリー・予定カード・今日の一手・モーダルに階層化された柔らかな影を付け、連続日数とゲージトラックは影なしで沈める。強いぼかし（filter: blur や巨大な広がり）は使わない
    ・ページの地は柿が単色、墨が和紙の画像（html::before の固定の層）。背景の図形（水彩・点・✦）は置かない
    ・固定の層は内容の後ろを流れるので、上に重なる面（刊頭・カード・タブ・ドック・モーダル）は透明にしない（透けて装飾が貫通して見える）
-   ・角は 4px（予定カード＝付箋・設定の紙）・6px（ボタン・チップ）・10px（歯車・セグメントタブ枠・帯）・12px（今日の一手・ドック・ダイアログの既定・通知の帯）・14px（用紙：ダイアログ・空の表示）
+   ・角は 4px（予定カード＝付箋・設定の紙）・6px（ボタン・チップ）・10px（歯車・帯）・12px（今日の一手・PC上部タブバー・ドック・ダイアログの既定・通知の帯）・14px（用紙：ダイアログ・空の表示）
    ・書体は、画面の文字・数字・日付・時刻・自分が書いた言葉（予定の題名・メモ・入力中の値）のすべてを IBM Plex Sans JP にそろえる
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）。予定カードの状態は、日数の列の「超過／あと」で示し、判子は付けない
    ===================================================================== */
@@ -135,10 +135,6 @@
   --color-gauge-track:#CFD9E3;
   --color-gauge-fill:#233342;
   --shadow-inset-gauge:inset 0 1.5px 3px rgba(11,22,34,.18);
-  --color-tabs-track:#D9E2EB;
-  --shadow-inset-tabs:inset 0 1.5px 3px rgba(11,22,34,.14);
-  --color-tab-active-bg:#FFFFFF;
-  --shadow-tab-active:0 1px 3px rgba(11,22,34,.14), 0 3px 8px -4px rgba(11,22,34,.12);
   --color-quick-bg:#FFFFFF;
   --shadow-quick:0 1px 3px rgba(11,22,34,.07), 0 4px 10px -5px rgba(11,22,34,.10);
   --color-quick-btn-bg:#EDF1F5;
@@ -231,10 +227,6 @@ html[data-theme="dark"]{
   --color-gauge-track:#13100D;
   --color-gauge-fill:#D8D2C9;
   --shadow-inset-gauge:inset 0 1.5px 3px rgba(0,0,0,.55);
-  --color-tabs-track:#13100D;
-  --shadow-inset-tabs:inset 0 1.5px 3px rgba(0,0,0,.55);
-  --color-tab-active-bg:#2E2822;
-  --shadow-tab-active:0 2px 5px rgba(0,0,0,.48);
   --color-quick-bg:#211D18;
   --shadow-quick:0 2px 5px rgba(0,0,0,.35);
   --color-quick-btn-bg:#2C2620;
@@ -318,7 +310,7 @@ header{
 .count .sub{margin-left:var(--spacing-2);color:var(--color-text-tertiary);letter-spacing:.04em}
 .count .sub:empty{display:none}
 
-/* 見出しタブ：広い画面ではセグメントタブ、スマホでは下のドックに置く */
+/* 見出しタブ：広い画面では上部の浮きバー、スマホでは下のドックに置く */
 .tabs{display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;margin:0 -16px;padding:0 var(--spacing-4)}
 .tab{
   flex:0 0 auto;border:0;background:none;padding:var(--spacing-2) 10px;font-size:var(--font-size-m);font-weight:var(--font-weight-regular);color:var(--color-text-tertiary);
@@ -1040,15 +1032,20 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 .gear svg{width:20px;height:20px}
 .gear[aria-pressed="true"]{color:var(--color-accent-ink)}
 
-/* ---- 画面のタブ（5つ）。広い画面ではセグメントタブ、スマホでは画面の下に固定ドック ---- */
+/* ---- 画面のタブ（5つ）。広い画面では見出しの下の浮きバー、スマホでは画面の下に固定ドック ---- */
 .tabs{overflow:visible;margin:0;padding:0}
 .tab{display:inline-flex;align-items:center;gap:5px;position:relative}
 .tab svg{width:16px;height:16px;flex-shrink:0}
 .tab .tab-badge{margin-left:0}
 @media (min-width:721px){
-  header .tabs{border:0;max-width:var(--layout-list-max);margin:4px 0 10px;padding:4px;gap:3px;border-radius:var(--radius-container);background:var(--color-tabs-track);box-shadow:var(--shadow-inset-tabs)}
-  header .tab{flex:1 1 auto;justify-content:center;padding:7px 6px;gap:4px;border-radius:var(--radius-element)}
-  header .tab[aria-selected="true"]{border:0;background:var(--color-tab-active-bg);color:var(--color-accent-ink);font-weight:var(--font-weight-bold);box-shadow:var(--shadow-tab-active)}
+  header>.wrap{padding-bottom:var(--spacing-3)}
+  .head-in{padding:var(--spacing-3) 0 10px}
+  header .tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--spacing-1);margin:0;padding:6px;border:0;border-radius:var(--radius-large);background:var(--color-dock-bg);box-shadow:var(--shadow-gear)}
+  header .tab{flex-direction:column;justify-content:center;gap:3px;min-height:52px;height:auto;padding:0 6px;font-size:var(--font-size-m);border:0;border-radius:var(--radius-element);margin:0}
+  header .tab svg{width:22px;height:22px}
+  header .tab .tab-name{white-space:nowrap}
+  header .tab .tab-badge{position:absolute;top:5px;left:calc(50% + 6px)}
+  header .tab[aria-selected="true"]{border:0;background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold);box-shadow:none}
 }
 /* スマホ（720px 以下）：下に浮いたバーの中に5つの画面と「新規予定」（登録ボタン .fab）。6つは同じ幅で、「新規予定」は4つ目の欄（時間割とカレンダーの間）。
    「新規予定」はほかのタブと同じ形（印＋名前、面の色なし）にする。登録ボタンは .tabs の外の要素なので、
@@ -1456,6 +1453,8 @@ main[inert],.fab[inert]{opacity:.55}
   .card .done-btn:hover{background:var(--color-done-btn-hover)}
   .acts .more-btn:hover{text-decoration:none;background:var(--color-more-hover);color:var(--color-text-primary)}
   .chip:hover,.tab:hover{color:var(--color-text-primary)}
+  .tab:not([aria-selected="true"]):hover{background:var(--color-done-btn-hover)}
+  .tab[aria-selected="true"]:hover{color:var(--color-accent-ink)}
   .nav:hover,.act.main:hover,.msel-btn:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-today:hover,.mdate-clear:hover{border-color:var(--color-text-tertiary);text-decoration:none}
   .mdate-day:hover{background:var(--color-background-muted)}
   .mtime-opt:hover{background:var(--color-accent-soft)}
