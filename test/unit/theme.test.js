@@ -263,18 +263,25 @@ test('styles.css: 主ボタンの面（--color-accent）は、主ボタン・登
   for (const sel of blocks) assert.match(sel, /^(?:\.fab|\.btn\.fill|\.rec-do|\.chip\[aria-pressed="true"\])/, sel);
 });
 
-test('styles.css: スマホ幅のドック選択は面と文字色で示し、PC幅はセグメントタブの浮き札で示す', () => {
+test('styles.css: タブはPC幅・スマホ幅ともに浮きバー＋縦並びで、選択中は面と文字色で示す', () => {
   const mobile = [...components.matchAll(/@media \(max-width:720px\)\{[^]*?\n\}/g)].map((m) => m[0]).join('\n');
   const sel = /\.tab\[aria-selected="true"\]\{([^}]*)\}/.exec(mobile);
   assert.ok(sel, '720px 以下に選んだタブの規則がある');
   assert.match(sel[1], /background:var\(--color-accent-soft\)/);
   assert.match(sel[1], /color:var\(--color-accent-ink\)/);
   const desktop = /@media \(min-width:721px\)\{([^]*?)\n\}/.exec(components);
-  assert.ok(desktop, '721px 以上にセグメントタブの規則がある');
+  assert.ok(desktop, '721px 以上にタブバーの規則がある');
+  const dtabs = /header \.tabs\{([^}]*)\}/.exec(desktop[1]);
+  assert.ok(dtabs, '721px 以上に header .tabs の規則がある');
+  assert.match(dtabs[1], /background:var\(--color-dock-bg\)/);
+  assert.match(dtabs[1], /box-shadow:var\(--shadow-gear\)/);
+  const dtab = /header \.tab\{([^}]*)\}/.exec(desktop[1]);
+  assert.ok(dtab, '721px 以上に header .tab の規則がある');
+  assert.match(dtab[1], /flex-direction:column/);
   const dsel = /header \.tab\[aria-selected="true"\]\{([^}]*)\}/.exec(desktop[1]);
   assert.ok(dsel, '721px 以上に選んだタブの規則がある');
-  assert.match(dsel[1], /background:var\(--color-tab-active-bg\)/);
-  assert.match(dsel[1], /box-shadow:var\(--shadow-tab-active\)/);
+  assert.match(dsel[1], /background:var\(--color-accent-soft\)/);
+  assert.match(dsel[1], /color:var\(--color-accent-ink\)/);
 });
 
 test('styles.css: 選んだチップは変数で示し、今日の一手・モバイルドックは立体面変数を使う', () => {
@@ -717,10 +724,8 @@ test('配色の比（v6 立体面）: ヘッダー・タブ・ゲージ・入力
       check(fg, '--color-header-bg', 4.5, '刊頭');
       check(fg, '--color-sum-bg', 4.5, '今日のサマリー');
       check(fg, '--color-hero-bg', 4.5, '今日の一手');
-      check(fg, '--color-dock-bg', 4.5, 'ドック');
+      check(fg, '--color-dock-bg', 4.5, 'タブバー・ドック');
     }
-    check('--color-text-tertiary', '--color-tabs-track', 4.5, 'タブ非選択');
-    check('--color-accent-ink', '--color-tab-active-bg', 4.5, 'タブ選択');
     check('--color-text-primary', '--color-streak-bg', 4.5, '連続日数');
     check('--color-text-tertiary', '--color-streak-bg', 4.5, '連続日数の文字');
     check('--color-gauge-fill', '--color-gauge-track', 3, 'Lvゲージ');
@@ -730,7 +735,7 @@ test('配色の比（v6 立体面）: ヘッダー・タブ・ゲージ・入力
     check('--color-rec-do-text', '--color-rec-do-bg', 4.5, '今日の一手の完了ボタン');
     check('--color-rec-do-text', '--color-rec-do-hover', 4.5, '今日の一手の完了ボタン hover');
     check('--color-on-accent', '--color-accent-hover', 4.5, '主ボタン hover');
-    check('--color-accent-ink', '--color-accent-soft', 4.5, 'モバイル選択タブ');
+    check('--color-accent-ink', '--color-accent-soft', 4.5, '選択タブ（PC・モバイル共通）');
     check('--color-border-strong', '--color-quick-bg', 3, 'クイック入力の枠');
     check('--color-border-strong', '--color-dialog-bg', 3, 'ダイアログ内の枠');
     check('--color-border-strong', '--color-sum-bg', 3, 'サマリー内の枠');
