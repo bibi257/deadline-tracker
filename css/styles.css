@@ -1,5 +1,5 @@
 /* =====================================================================
-   期日帳  ─  メモ用紙風を研いだスタイル（案B＋v6 立体感。見本は design-mock/skill-mock-b.html）
+   期日帳  ─  リキッドガラス＋半券デザイン（案3：操作層を磨りガラス化し、本文カードは読みやすさを維持）
    ・見た目の値（色・文字・余白・角・影・動き・重なり）はすべてこの先頭の CSS 変数にある。
      部品の CSS には色コードと px の文字サイズを書かない（test/unit/theme.test.js が見張る）
    ・テーマは html[data-theme="kaki"|"dark"]（柿・墨）。テーマで変わる値（色・影）は、
@@ -10,15 +10,15 @@
      赤は超過と、同期・通知の失敗、手帳風の朱印、取り返しのつかない操作だけ。選んだものは色だけで示し、形は変えない
    ・予定カード（付箋）は、テーマごとの --sticky-tint で予定色を混ぜた地と、縁なし・穏やかな立体影。テープ・傾き・折れ・紙の繊維は付けない。
      日数の列は地を持たず、境目は予定の色の点線1本。超過は赤い文字（日数・「超過」・日時）だけ
-   ・登録・編集、時間割、WebClass 取り込みのダイアログは、白い用紙面に紙の穴・テープ・ストライプ・丸シールを付けない。今日の一手は半券の切り欠きで示す
+   ・登録・編集、時間割、WebClass 取り込みのダイアログは、紙の穴・テープ・ストライプ・丸シールを付けない。今日の一手は半券の切り欠きで示す
    ・設定の紙（.sec）は、紙の繊維と画像のテープを .sec と .sec::before で持つ（用紙の飾りの枚数の制限の対象外）
    ・画像の素材（紙の繊維・テープ・和紙・設定の紙）は assets/texture/ の WebP。場所は先頭の --img-* の変数だけに書く。
      色はできるだけ画像に焼き込まず、マスク（mask-image）に変数の色を流すか、薄い透明度の模様を地の色に重ねる。
      作り方・出典・ライセンスは docs/ASSETS.md。紙の繊維の濃さは文字の配色比に効くので、上げるときはそこの計算をやり直す
-   ・影と奥行き：刊頭・操作ボタン（歯車・FAB）・PC上部タブバー・入力欄・サマリー・予定カード・今日の一手・モーダルに階層化された柔らかな影を付け、連続日数とゲージトラックは影なしで沈める。強いぼかし（filter: blur や巨大な広がり）は使わない
-   ・ページの地は柿が単色、墨が和紙の画像（html::before の固定の層）。背景の図形（水彩・点・✦）は置かない
-   ・固定の層は内容の後ろを流れるので、上に重なる面（刊頭・カード・タブ・ドック・モーダル）は透明にしない（透けて装飾が貫通して見える）
-   ・角は 4px（予定カード＝付箋・設定の紙）・6px（ボタン・チップ）・10px（歯車・帯）・12px（今日の一手・PC上部タブバー・ドック・ダイアログの既定・通知の帯）・14px（用紙：ダイアログ・空の表示）
+   ・影とガラス質感：操作層（header::before・PC上部タブバー・モバイルドック・右上ボタン・ポップオーバー・ダイアログ・ツールチップ）に磨りガラス（backdrop-filter）と極薄の上端反射リム（inset）を付ける。スマホの .tabs fixed を壊さないよう header 本体には backdrop-filter・transform・contain を書かない
+   ・ページの地は微光グラデーション（--bg-ambient）の下に柿が単色、墨が和紙の画像（html::before の固定層）。水彩の円・点・✦の画像装飾は置かない
+   ・予定カード・完了カードは不透明にして背景の装飾が貫通しないようにし、透過を減らす設定（prefers-reduced-transparency）と非対応ブラウザでは全ガラス面を不透明色に戻す
+   ・角は 4px（設定の紙）・6px（ボタン）・10px（予定カード・帯）・12px（通知の帯）・18px（今日の一手・サマリー・カレンダー）・22px（PC/スマホタブバー・ダイアログ）・9999px（丸型ボタン・チップ・連続日数・FAB）
    ・書体は、画面の文字・数字・日付・時刻・自分が書いた言葉（予定の題名・メモ・入力中の値）のすべてを IBM Plex Sans JP にそろえる
    ・状態は記号＋文字の判子（stamp）で示す（色だけに頼らない）。予定カードの状態は、日数の列の「超過／あと」で示し、判子は付けない
    ===================================================================== */
@@ -47,7 +47,16 @@
   --radius-large:12px; /* 見本の --r-l（登録・設定の枠・今日の一手・通知の帯） */
   --radius-paper:14px; /* 用紙（ダイアログ・今日の一手・カレンダー・空の表示） */
   --radius-popover:12px; /* 自作プルダウンの一覧 */
-  --radius-sticky:4px; /* 予定カード（付箋）と設定の紙（.sec）。本物の紙に近い、ほぼ四角の角 */
+  --radius-sticky:4px; /* 設定の紙（.sec）。本物の紙に近い、ほぼ四角の角 */
+  --radius-glass-bar:22px; --radius-glass-tab:16px; --radius-glass-card:18px; --radius-glass-item:10px;
+  --glass-blur-header:blur(24px) saturate(200%);
+  --glass-blur-dock:blur(26px) saturate(210%);
+  --glass-blur-gear:blur(20px) saturate(190%);
+  --glass-blur-chip:blur(14px) saturate(160%);
+  --glass-blur-pop:blur(22px) saturate(195%);
+  --glass-blur-dlg:blur(28px) saturate(200%);
+  --glass-blur-backdrop:blur(5px);
+  --wheel-mask:linear-gradient(to bottom,transparent 0%,#000 28%,#000 72%,transparent 100%);
   /* 画像の素材（assets/texture/。作り方・出典は docs/ASSETS.md）。テーマで変わらないもの。パスは styles.css から見た位置 */
   --img-sticky-grain:url("../assets/texture/paper-grain.webp"); /* 紙の繊維：薄い透明度の模様。設定の紙（.sec）の地の色に重ねる */
   --sticky-grain-size:128px; /* 256px の画像を半分で敷く（高精細の画面でつぶれない）。付箋と設定の紙で共通 */
@@ -157,6 +166,29 @@
   --color-dock-bg:#FFFFFF;
   --shadow-dock:0 2px 6px rgba(11,22,34,.10), 0 10px 26px -6px rgba(11,22,34,.22);
   --color-dialog-bg:#FFFFFF;
+  /* 案3 リキッドガラス トークン（柿） */
+  --bg-ambient:radial-gradient(620px 380px at 12% 8%,rgba(0,128,136,.22),transparent 62%), radial-gradient(540px 360px at 88% 18%,rgba(86,138,210,.22),transparent 60%), radial-gradient(640px 420px at 78% 72%,rgba(232,162,102,.16),transparent 62%), radial-gradient(520px 360px at 16% 80%,rgba(72,168,126,.16),transparent 60%);
+  --color-glass-header:rgba(244,248,252,.52);
+  --color-glass-dock:rgba(255,255,255,.46);
+  --color-glass-gear:rgba(255,255,255,.52);
+  --color-glass-tab-active:rgba(255,255,255,.78);
+  --color-glass-streak:rgba(255,255,255,.48);
+  --color-glass-chip-tool:rgba(255,255,255,.60);
+  --color-glass-popover:rgba(255,255,255,.82);
+  --color-glass-dialog:rgba(250,252,254,.84);
+  --color-glass-dialog-acts:rgba(250,252,254,.92);
+  --glass-sheen:linear-gradient(165deg,rgba(255,255,255,.44) 0%,rgba(255,255,255,.04) 48%,rgba(255,255,255,.14) 100%);
+  --shadow-glass-rim:inset 0 1.5px 0 rgba(255,255,255,.92), inset 0 -1px 0 rgba(255,255,255,.36), inset 1px 0 0 rgba(255,255,255,.32);
+  --shadow-glass-rim-soft:inset 0 1px 0 rgba(255,255,255,.82);
+  --shadow-glass-tab-active:inset 0 1px 0 rgba(255,255,255,.82), 0 2px 8px rgba(11,22,34,.08);
+  --shadow-glass:0 2px 6px rgba(11,22,34,.08), 0 12px 30px -8px rgba(11,22,34,.18);
+  --shadow-glass-sm:0 2px 6px rgba(11,22,34,.06), 0 6px 16px -6px rgba(11,22,34,.14);
+  --color-glass-panel:rgba(255,255,255,.64);
+  --color-glass-inner:rgba(255,255,255,.52);
+  --color-glass-band:rgba(255,255,255,.82);
+  --color-cal-load1:rgba(11,22,34,.06);
+  --color-cal-load2:rgba(11,22,34,.12);
+  --color-cal-load3:rgba(11,22,34,.18);
 }
 /* 墨（ダーク）：同じ役割の値を、単調な明度階段（#13100D -> #2E2822）にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
 html[data-theme="dark"]{
@@ -249,6 +281,29 @@ html[data-theme="dark"]{
   --color-dock-bg:#2B251F;
   --shadow-dock:0 4px 12px rgba(0,0,0,.45), 0 12px 26px -6px rgba(0,0,0,.72);
   --color-dialog-bg:#2B251F;
+  /* 案3 リキッドガラス トークン（墨） */
+  --bg-ambient:radial-gradient(620px 380px at 14% 10%,rgba(233,166,121,.22),transparent 62%), radial-gradient(560px 380px at 88% 20%,rgba(92,148,198,.19),transparent 62%), radial-gradient(620px 420px at 76% 74%,rgba(164,118,200,.15),transparent 62%), radial-gradient(500px 360px at 18% 82%,rgba(62,168,138,.15),transparent 60%);
+  --color-glass-header:rgba(40,34,28,.48);
+  --color-glass-dock:rgba(44,38,32,.64);
+  --color-glass-gear:rgba(58,50,42,.48);
+  --color-glass-tab-active:rgba(243,194,163,.16);
+  --color-glass-streak:rgba(255,255,255,.07);
+  --color-glass-chip-tool:rgba(58,50,42,.50);
+  --color-glass-popover:rgba(46,40,34,.84);
+  --color-glass-dialog:rgba(43,37,31,.82);
+  --color-glass-dialog-acts:rgba(43,37,31,.92);
+  --glass-sheen:linear-gradient(165deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.01) 48%,rgba(255,255,255,.05) 100%);
+  --shadow-glass-rim:inset 0 1.5px 0 rgba(255,255,255,.26), inset 0 -1px 0 rgba(255,255,255,.07), inset 1px 0 0 rgba(255,255,255,.08);
+  --shadow-glass-rim-soft:inset 0 1px 0 rgba(255,255,255,.14);
+  --shadow-glass-tab-active:inset 0 1px 0 rgba(255,255,255,.14), 0 2px 8px rgba(0,0,0,.32);
+  --shadow-glass:0 3px 10px rgba(0,0,0,.38), 0 14px 32px -8px rgba(0,0,0,.62);
+  --shadow-glass-sm:0 2px 6px rgba(0,0,0,.32), 0 8px 18px -6px rgba(0,0,0,.50);
+  --color-glass-panel:rgba(46,40,34,.60);
+  --color-glass-inner:rgba(34,29,25,.52);
+  --color-glass-band:rgba(243,194,163,.16);
+  --color-cal-load1:rgba(255,255,255,.06);
+  --color-cal-load2:rgba(255,255,255,.12);
+  --color-cal-load3:rgba(255,255,255,.18);
 }
 
 
@@ -271,10 +326,10 @@ body{
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
   -webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1;
 }
-/* ページの地。柿は --img-washi:none として単色、墨は従来の和紙画像を敷く */
+/* ページの地。微光グラデーション（--bg-ambient）の下に、柿は単色、墨は和紙画像を敷く */
 html::before{
   content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
-  background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat
+  background:var(--bg-ambient),var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat
 }
 b,strong,h1,h2,h3,h4{font-weight:var(--font-weight-bold)}
 .num{font-family:var(--font-family-num);font-weight:var(--font-weight-bold);letter-spacing:-.01em}
@@ -284,6 +339,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 .wrap{max-width:var(--layout-list-max);margin:0 auto;padding:0 var(--spacing-4)}
+#main{padding-top:var(--spacing-6)}
 
 /* 蛍光ペンの印（今日） */
 
@@ -319,14 +375,14 @@ header{
 .tab{transition:color 150ms var(--motion-ease-out),background-color 150ms var(--motion-ease-out),box-shadow 150ms var(--motion-ease-out),scale 120ms var(--motion-ease-out)}
 .tab:active{scale:.97}
 .tab[aria-selected="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
-.tab-badge{display:inline-block;margin-left:var(--spacing-1);background:var(--color-danger);color:var(--color-on-danger);font-family:var(--font-family-num);font-size:var(--font-size-xs);font-weight:600;line-height:1;padding:2px var(--spacing-1);border-radius:var(--radius-element);vertical-align:1px}
+.tab-badge{display:inline-block;margin-left:var(--spacing-1);background:var(--color-danger);color:var(--color-on-danger);font-family:var(--font-family-num);font-size:var(--font-size-xs);font-weight:600;line-height:1;padding:2px 5px;border-radius:var(--radius-full);vertical-align:1px}
 
 /* ---- 絞り込み（カテゴリ） ---- */
 /* 1行に並べて横にスクロールする（折り返すと行数が増えて一覧が崩れるため。v5.4.2 で差し戻し） */
 .filters{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;margin:0 -16px;padding:14px var(--spacing-4) 2px}
 .chip{
   flex:0 0 auto;border:1px solid var(--color-border);background:var(--color-background-surface);color:var(--color-text-secondary);
-  border-radius:var(--radius-element);padding:var(--spacing-1) var(--spacing-3);font-size:var(--font-size-m);white-space:nowrap;min-height:36px
+  border-radius:var(--radius-full);padding:var(--spacing-1) var(--spacing-3);font-size:var(--font-size-m);white-space:nowrap;min-height:36px
 }
 .chip{transition:scale 120ms var(--motion-ease-out),box-shadow 150ms var(--motion-ease-out),background-color 150ms var(--motion-ease-out),border-color 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out)}
 .chip:active{scale:.97}
@@ -349,7 +405,7 @@ html[data-theme="dark"] .chip[aria-pressed="true"]{background:transparent;border
   position:relative;display:grid;grid-template-columns:60px 12px minmax(0,1fr) 48px;gap:0;
   --tile-w:60px;--tile-h:80px;--card-col:var(--color-sticky);
   background:var(--color-card-bg);border:0;box-shadow:var(--shadow-sticky);
-  border-radius:var(--radius-sticky);padding:0;margin-bottom:var(--spacing-3);min-height:80px;
+  border-radius:var(--radius-glass-item);padding:0;margin-bottom:var(--spacing-3);min-height:80px;
   transition:box-shadow 180ms var(--motion-ease-out)
 }
 .card .body{padding:8px 0 8px 10px;min-width:0;grid-column:3;grid-row:1}
@@ -362,7 +418,7 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
   width:var(--tile-w);min-height:var(--tile-h);align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   text-align:center;padding:10px var(--spacing-1);
-  grid-column:1;grid-row:1;border-radius:var(--radius-sticky) 0 0 var(--radius-sticky);
+  grid-column:1;grid-row:1;border-radius:var(--radius-glass-item) 0 0 var(--radius-glass-item);
   /* 1行目は color-mix に対応しない古いブラウザ用の代わりの地 */
   background:var(--color-background-muted);
   background:color-mix(in srgb,var(--card-col,var(--color-background-muted)) var(--stub-tint),var(--color-card-bg))
@@ -459,20 +515,15 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
 .quick button{border-radius:0 calc(var(--radius-element) - 1px) calc(var(--radius-element) - 1px) 0;border:0;border-left:1px solid var(--color-border-strong);background:var(--color-quick-btn-bg);color:var(--color-text-primary);padding:0 var(--spacing-4);min-height:var(--target-min);font-weight:var(--font-weight-bold);font-size:var(--font-size-m);white-space:nowrap;transition:background-color 150ms var(--motion-ease-out),scale 120ms var(--motion-ease-out)}
 .quick button:active{scale:.97}
 /* 初めての端末で、キーを入れて読み込む案内（一覧の先頭） */
-.keycard{margin:var(--spacing-4) 0 0;padding:var(--spacing-3) 14px;border:0;border-radius:var(--radius-large);background:var(--color-background-surface);box-shadow:var(--shadow-sticky)}
+.keycard{margin:var(--spacing-4) 0 0;padding:var(--spacing-3) 14px;border:0;border-radius:var(--radius-glass-card);background:var(--color-background-surface);box-shadow:var(--shadow-sticky)}
 .keycard-head{display:flex;align-items:center;gap:var(--spacing-2);flex-wrap:wrap}
 .keycard-head b{font-size:var(--font-size-xl);letter-spacing:.04em}
 .keycard p{margin:6px 0 0;font-size:var(--font-size-m);color:var(--color-text-secondary)}
 .keycard .quick{margin-top:10px}
 .keycard .keycard-msg{min-height:1.2em;margin-top:6px}
-.quick-prev{font-size:var(--font-size-s);color:var(--color-text-secondary);margin:5px 2px 0;min-height:1.2em}
-.quick-prev b{color:var(--color-text-primary)}
-.quick-prev a{color:var(--color-text-tertiary)}
-.quick-help{font-size:var(--font-size-s);color:var(--color-text-secondary);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-muted);padding:var(--spacing-2);margin:var(--spacing-2) 0 0}
-.quick-help code{font-size:var(--font-size-s);background:var(--color-background-surface);border:1px solid var(--color-border-subtle);padding:0 var(--spacing-1);border-radius:var(--radius-element)}
 
 /* ---- 今日のサマリー（台帳の集計行） ---- */
-.sum{margin:var(--spacing-3) 0 0;border:0;border-radius:var(--radius-element);background:var(--color-sum-bg);box-shadow:var(--shadow-sum);padding:0 10px 8px;transition:box-shadow 180ms var(--motion-ease-out)}
+.sum{margin:var(--spacing-3) 0 0;border:0;border-radius:var(--radius-glass-card);background:var(--color-sum-bg);box-shadow:var(--shadow-sum);padding:0 12px 10px;transition:box-shadow 180ms var(--motion-ease-out)}
 .sum-head{display:flex;align-items:baseline;justify-content:space-between;width:100%;border:0;background:none;padding:var(--spacing-2) 0;text-align:left}
 .sum-head b{font-family:var(--font-family-body);font-weight:var(--font-weight-bold);font-size:var(--font-size-l);letter-spacing:.06em;color:var(--color-text-primary)}
 .sum-head span{font-size:var(--font-size-s);color:var(--color-text-tertiary)}
@@ -490,24 +541,27 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
 
 /* ---- カレンダー ---- */
 /* 見本の .cal：白い面の一枚に、月の見出し・曜日の線・罫線のない日のマス（テープは付けない） */
-.cal-main{background:var(--color-background-surface);border:0;border-radius:var(--radius-large);box-shadow:var(--shadow-sticky);padding:14px var(--spacing-3) var(--spacing-3)}
+.cal-main{background:var(--color-background-surface);border:0;border-radius:var(--radius-glass-card);box-shadow:var(--shadow-sticky);padding:14px var(--spacing-3) var(--spacing-3)}
+.cal-main.paper{border-radius:var(--radius-glass-bar)}
 .cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding:0 var(--spacing-1)}
 .cal-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-regular)}
 .cal-y{font-size:var(--font-size-m);color:var(--color-text-secondary)}
 .cal-head .num{font-size:var(--font-size-4xl);font-weight:var(--font-weight-bold);margin-right:var(--spacing-1)}
 .nav{border:1px solid var(--color-border);background:none;border-radius:var(--radius-element);width:36px;height:36px;font-size:var(--font-size-l);color:var(--color-text-secondary);transition:scale 120ms var(--motion-ease-out),background-color 150ms var(--motion-ease-out),border-color 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out)}
+.cal-head .nav{border-radius:var(--radius-full);min-width:38px;width:auto;height:38px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.nav.nav-wide{padding:0 var(--spacing-3)}
 .nav:active{scale:.97}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;border:0}
 .dow{text-align:center;font-size:var(--font-size-xs);padding:0 0 6px;margin-bottom:var(--spacing-1);color:var(--color-text-tertiary);border:0;border-bottom:1.5px dotted var(--color-rule-dotted);font-weight:var(--font-weight-regular)}
-.day{position:relative;background:none;min-height:50px;padding:6px 0 var(--spacing-1);border:0;border-radius:var(--radius-element);text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--spacing-1)}
+.day{position:relative;background:none;min-height:56px;padding:6px 0 var(--spacing-1);border:0;border-radius:var(--radius-paper);text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--spacing-1)}
 .day:hover{background:var(--color-background-body)}
 .day.out{background:transparent;color:var(--color-text-tertiary)}
-.day .d{font-family:var(--font-family-num);font-size:var(--font-size-l);color:var(--color-text-primary);align-self:center;padding:0 2px}
+.day .d{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:var(--radius-full);font-family:var(--font-family-num);font-size:var(--font-size-l);color:var(--color-text-primary);align-self:center;padding:0}
 .day.out .d{color:var(--color-text-tertiary)}
-/* 今日：塗りをやめ、濃い青緑の太字に下線（見本の今日の印） */
-.day.is-today .d,.day.is-today.holiday .d{color:var(--color-accent-ink);font-weight:var(--font-weight-bold);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;background:none;padding:0}
-/* 選んだ日：薄い青緑の面（件数の濃さより優先） */
-.day.sel,.day.sel.load1,.day.sel.load2,.day.sel.load3{background:var(--color-accent-soft)}
+/* 今日：塗りをやめ、細い丸い輪と濃い文字（件数の濃さより優先） */
+.day.is-today .d,.day.is-today.holiday .d{color:var(--color-accent-ink);font-weight:var(--font-weight-bold);box-shadow:inset 0 0 0 1.5px var(--color-accent-ink);text-decoration:none;background:none;padding:0}
+/* 選んだ日：浮く淡い選択の面（件数の濃さより優先） */
+.day.sel,.day.sel.load1,.day.sel.load2,.day.sel.load3{background:var(--color-accent-soft);box-shadow:var(--shadow-glass-tab-active)}
 .day.sel .d{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .day.holiday .d{color:var(--color-text-secondary)}
 .holname{font-size:var(--font-size-xs);line-height:1.2;color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
@@ -678,7 +732,6 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--color-fo
   .ftools .chip,header .tab{min-height:var(--target-min)}
   .icon-chip{min-width:var(--target-min)}
   .group-link{min-height:var(--target-min);display:inline-flex;align-items:center}
-  .quick-prev a{display:inline-flex;align-items:center;min-height:var(--target-min)}
 }
 textarea{resize:vertical;min-height:64px}
 #searchBox{margin-top:0}
@@ -831,45 +884,59 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 .msel-opt[aria-selected="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .msel-opt[aria-selected="true"] .star{visibility:visible}
 .msel-opt[aria-disabled="true"]{color:var(--color-text-tertiary)}
-/* ---- 自作の時刻の選択（js/app-timepick.js）。ボタンは「09:00」1つ、押すと「時」と「分」の2列のパネル ----
-   見た目は自作のプルダウンと同じ（.msel・.msel-btn・.msel-list・.msel-opt）。ボタンは欄の幅いっぱい（どこを押しても開く）で、「09:00 ▾」は左に寄せる */
+/* ---- 自作の時刻の選択（js/app-timepick.js）。ボタンは「09:00」1つ、押すとプリセット＋iOS風ドラムロールのパネル ----
+   見た目は自作のプルダウンと同じ（.msel・.msel-btn・.msel-list）。ボタンは欄の幅いっぱい（どこを押しても開く）で、「09:00 ▾」は左に寄せる */
 .mtime .msel-btn{justify-content:flex-start}
 .mtime .msel-val{flex:none;font-variant-numeric:tabular-nums}
 .mtime .msel-btn.is-empty .msel-val{color:var(--color-text-tertiary)}
-.mtime-pop{width:max-content;min-width:200px;max-height:none;overflow:visible}
-.mtime-cols{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-1)}
-.mtime-col{max-height:240px;overflow-y:auto;overscroll-behavior:contain}
-.mtime-col + .mtime-col{border-left:1px solid var(--color-border)}
-.mtime-opt{width:100%;justify-content:center;padding-left:var(--spacing-8);padding-right:var(--spacing-8);border:0;background:transparent;font-variant-numeric:tabular-nums;transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,color 180ms ease-out}
+.mtime-pop{width:min(268px,calc(100vw - 40px));max-height:none;overflow:visible;padding:var(--spacing-3);border-radius:var(--radius-glass-card)}
+.msel.is-right .mtime-pop{left:auto;right:0}
+.mtime-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--spacing-1);margin-bottom:var(--spacing-2)}
+.mtime-preset{min-height:var(--target-min);padding:0 var(--spacing-1);border:0;border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font:inherit;font-size:var(--font-size-s);font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out),scale 120ms var(--motion-ease-out)}
+.mtime-preset:active{scale:.97}
+.mtime-preset[aria-pressed="true"]{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
+.mtime-wheel{position:relative;height:220px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-radius:var(--radius-glass-tab);background:var(--color-background-muted);overflow:hidden}
+.mtime-band{position:absolute;left:var(--spacing-2);right:var(--spacing-2);top:50%;height:44px;transform:translateY(-50%);border-radius:var(--radius-glass-tab);background:var(--color-background-surface);box-shadow:var(--shadow-chip);pointer-events:none;z-index:1}
+.mtime-col{position:relative;z-index:2;height:220px;max-height:220px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;padding:88px 0;-webkit-mask-image:var(--wheel-mask);mask-image:var(--wheel-mask)}
+.mtime-colon{position:relative;z-index:2;font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);color:var(--color-text-primary);padding:0 var(--spacing-1);user-select:none}
+.mtime-opt{width:100%;height:44px;min-height:44px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:var(--color-text-tertiary);font-family:var(--font-family-num);font-size:var(--font-size-xl);font-variant-numeric:tabular-nums;scroll-snap-align:center;cursor:pointer;transition:color 150ms var(--motion-ease-out),scale 120ms var(--motion-ease-out)}
 .mtime-opt:active{scale:.97}
-.mtime-opt:hover{background:var(--color-accent-soft)}
-.mtime-opt[aria-pressed="true"]{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
-.mtime-opt[aria-pressed="true"] .star{visibility:visible}
-.mtime-foot{display:flex;justify-content:flex-end;margin-top:var(--spacing-1);padding-top:var(--spacing-1);border-top:1px solid var(--color-border)}
+.mtime-opt[aria-pressed="true"]{font-size:var(--font-size-3xl);font-weight:var(--font-weight-bold);color:var(--color-text-primary)}
+.mtime-opt:focus-visible{outline:2px solid var(--color-focus);outline-offset:-3px;border-radius:var(--radius-element)}
+.mtime-foot{display:flex;align-items:center;gap:var(--spacing-2);margin-top:var(--spacing-2);padding-top:0;border-top:0}
+.mtime-clear{border:0;border-radius:var(--radius-full);background:transparent;color:var(--color-text-secondary);padding:0 var(--spacing-3);font-size:var(--font-size-m)}
+.mtime-done{margin-left:auto;border-radius:var(--radius-full);min-height:var(--target-min);padding:6px var(--spacing-5);font-size:var(--font-size-m)}
 /* ---- 自作の日付選択（js/app-datepick.js）。欄の中で通常フロー展開し、ダイアログや固定ボタン帯を覆わない ---- */
 .mdate{width:100%}
 .mdate-btn{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-2);width:100%;min-height:var(--target-min);padding:var(--spacing-1) var(--spacing-2);border:0;border-bottom:1.5px dotted var(--color-rule-dotted);background:transparent;color:var(--color-text-primary);font:inherit;text-align:left;cursor:pointer}
-.mdate-btn,.mdate-nav,.mdate-today,.mdate-clear,.mdate-day{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
-.mdate-btn:active,.mdate-nav:active,.mdate-today:active,.mdate-clear:active,.mdate-day:active{scale:.97}
+.mdate-btn,.mdate-nav,.mdate-sc,.mdate-jump,.mdate-clear,.mdate-day{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.mdate-btn:active,.mdate-nav:active,.mdate-sc:active,.mdate-jump:active,.mdate-clear:active,.mdate-day:active{scale:.97}
 .mdate-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:1px}
 .mdate-btn.is-empty span:first-child{color:var(--color-text-tertiary)}
-.mdate-pop{margin-top:var(--spacing-2);padding:var(--spacing-2);border:1px solid var(--color-border);border-radius:var(--radius-popover);background:var(--color-background-surface);color:var(--color-text-primary);box-shadow:var(--shadow-popover);max-width:100%;box-sizing:border-box}
+.mdate-pop{margin-top:var(--spacing-2);padding:var(--spacing-3);border:1px solid var(--color-border);border-radius:var(--radius-glass-card);background:var(--color-background-surface);color:var(--color-text-primary);box-shadow:var(--shadow-popover);max-width:100%;box-sizing:border-box}
+.mdate-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--spacing-1);margin-bottom:var(--spacing-2)}
+.mdate-sc{min-height:var(--target-min);padding:0 var(--spacing-2);border:0;border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font:inherit;font-size:var(--font-size-m);white-space:nowrap;cursor:pointer}
+.mdate-sc[aria-pressed="true"]{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .mdate-head{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-1)}
 .mdate-head strong{flex:1;text-align:center;font-size:var(--font-size-l);white-space:nowrap}
-.mdate-nav,.mdate-today,.mdate-clear{min-width:var(--target-min);min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-surface);color:var(--color-text-primary);font:inherit;cursor:pointer}
+.mdate-nav,.mdate-jump,.mdate-clear{min-width:var(--target-min);min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-full);background:var(--color-background-surface);color:var(--color-text-primary);font:inherit;cursor:pointer}
 .mdate-nav{font-size:var(--font-size-2xl)}
-.mdate-actions{display:flex;justify-content:flex-end;margin:var(--spacing-1) 0}
+.mdate-jump,.mdate-clear{padding:0 var(--spacing-3);font-size:var(--font-size-m)}
+.mdate-jump{color:var(--color-text-secondary)}
+.mdate-clear{margin-left:auto}
+.mdate-actions{display:flex;align-items:center;gap:var(--spacing-2);margin:var(--spacing-1) 0}
+.mdate-actions[hidden],.mdate-jump[hidden]{display:none}
 .mdate-grid{display:block;text-align:center}
 .mdate-weekdays,.mdate-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 .mdate-weekday{padding:var(--spacing-1) 0;color:var(--color-text-secondary);font-size:var(--font-size-s)}
-.mdate-day{min-width:0;min-height:44px;border:1px solid transparent;border-radius:var(--radius-element);background:transparent;color:var(--color-text-primary);font:inherit;cursor:pointer}
+.mdate-day{min-width:0;min-height:var(--target-min);border:1px solid transparent;border-radius:var(--radius-full);background:transparent;color:var(--color-text-primary);font:inherit;cursor:pointer}
 .mdate-weeks{display:grid;gap:2px}
 .mdate-day.outside{color:var(--color-text-tertiary)}
-.mdate-day.today{box-shadow:inset 0 0 0 1.5px var(--color-status-today-text);color:var(--color-status-today-text);font-weight:var(--font-weight-bold)}
-.mdate-day.selected{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
+.mdate-day.today{box-shadow:inset 0 0 0 1.5px var(--color-accent-ink);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
+.mdate-day.selected{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold);box-shadow:var(--shadow-glass-tab-active)}
 .mdate-day:focus-visible,.mdate-day.keyboard-active{outline:2px solid var(--color-focus);outline-offset:-2px}
 .move-row .mdate{width:auto;flex:1}
-.two>.mdate{grid-column:1/-1}
+.two>.mdate,.two>.field:has(.mdate-btn[aria-expanded="true"]){grid-column:1/-1}
 .move-row .mdate-btn{min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-surface)}
 .move-date-label{font-size:var(--font-size-s);color:var(--color-text-secondary)}
 /* WebClass の並び順の見出し */
@@ -896,7 +963,7 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (max-width:420px){
-  .day{min-height:54px}
+  .day{min-height:54px;border-radius:var(--radius-large)}
 }
 
 /* ---- 完了の演出（RPGのミッション達成風） ---- */
@@ -950,7 +1017,7 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 .lv-gauge{width:76px;height:8px;border:0;border-radius:var(--radius-full);position:relative;background:var(--color-gauge-track);box-shadow:var(--shadow-inset-gauge);overflow:hidden}
 .lv-gauge b{position:absolute;left:0;top:0;bottom:0;background:var(--color-gauge-fill);border-radius:var(--radius-full);width:0}
 .lv-gauge b.grow{transition:width .9s .2s ease-out}
-.lv-streak{border:0;padding:1px 7px;border-radius:var(--radius-element);background:var(--color-streak-bg);box-shadow:none;color:var(--color-text-primary)}
+.lv-streak{border:0;padding:1px 8px;border-radius:var(--radius-full);background:var(--color-streak-bg);box-shadow:none;color:var(--color-text-primary)}
 .lv-streak.warn{border:1px solid var(--color-text-primary);color:var(--color-text-primary);font-weight:var(--font-weight-bold);animation:pulse-soft 1.8s ease-in-out infinite}
 .sync-flash{color:var(--color-routine);font-weight:var(--font-weight-bold);animation:q-up .25s both;transition:opacity .4s}
 .sync-flash.out{opacity:0}
@@ -1025,7 +1092,7 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 /* ---- 設定は見出しの右上の歯車から ---- */
 .head-in{position:relative}
 .gear{position:absolute;top:var(--spacing-3);right:0;width:var(--target-min);height:var(--target-min);display:inline-flex;align-items:center;justify-content:center;
-  border:0;background:var(--color-gear-bg);border-radius:var(--radius-container);color:var(--color-text-primary);box-shadow:var(--shadow-gear);padding:0}
+  border:0;background:var(--color-gear-bg);border-radius:var(--radius-full);color:var(--color-text-primary);box-shadow:var(--shadow-gear);padding:0}
 .gear--theme{right:52px}
 .gear{transition:scale 120ms var(--motion-ease-out),translate 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out),box-shadow 150ms var(--motion-ease-out),background-color 150ms var(--motion-ease-out)}
 .gear:active{scale:.97}
@@ -1040,8 +1107,8 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 @media (min-width:721px){
   header>.wrap{padding-bottom:var(--spacing-3)}
   .head-in{padding:var(--spacing-3) 0 10px}
-  header .tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--spacing-1);margin:0;padding:6px;border:0;border-radius:var(--radius-large);background:var(--color-dock-bg);box-shadow:var(--shadow-gear)}
-  header .tab{flex-direction:column;justify-content:center;gap:3px;min-height:52px;height:auto;padding:0 6px;font-size:var(--font-size-m);border:0;border-radius:var(--radius-element);margin:0}
+  header .tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--spacing-1);margin:0;padding:6px;border:0;border-radius:var(--radius-glass-bar);background:var(--color-dock-bg);box-shadow:var(--shadow-gear)}
+  header .tab{flex-direction:column;justify-content:center;gap:3px;min-height:52px;height:auto;padding:0 6px;font-size:var(--font-size-m);border:0;border-radius:var(--radius-glass-tab);margin:0}
   header .tab svg{width:22px;height:22px}
   header .tab .tab-name{white-space:nowrap}
   header .tab .tab-badge{position:absolute;top:5px;left:calc(50% + 6px)}
@@ -1056,7 +1123,7 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
   .tabs{
     position:fixed;left:0;right:0;margin:0 auto;bottom:calc(14px + env(safe-area-inset-bottom));width:var(--bar-w);z-index:25;
     display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--spacing-1);padding:6px;
-    background:var(--color-dock-bg);border:0;border-radius:var(--radius-large);box-shadow:var(--shadow-dock)
+    background:var(--color-dock-bg);border:0;border-radius:var(--radius-glass-bar);box-shadow:var(--shadow-dock)
   }
   .tab:nth-child(4){grid-column:5}
   .tab:nth-child(5){grid-column:6}
@@ -1066,7 +1133,7 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
   body[data-view="set"] .tab:nth-child(5){grid-column:5}
   .tab-name{white-space:nowrap}
   .tab{flex-direction:column;justify-content:center;gap:3px;min-height:52px;height:auto;padding:0;font-size:var(--font-size-m);
-    border:0;border-radius:var(--radius-element);margin:0}
+    border:0;border-radius:var(--radius-glass-tab);margin:0}
   .tab svg{width:22px;height:22px}
   .tab[aria-selected="true"]{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold);box-shadow:none}
   .tab .tab-badge{position:absolute;top:5px;left:calc(50% + 6px)}
@@ -1077,7 +1144,7 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
   .fab{left:calc((100% - var(--bar-w)) / 2 + 18px + (var(--bar-w) - 32px) * 3.5 / 6);right:auto;transform:translateX(-50%);bottom:calc(14px + 6px + env(safe-area-inset-bottom));
     width:calc((var(--bar-w) - 32px) / 6);height:auto;min-height:52px;padding:0;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-    border:0;border-radius:var(--radius-element);background:transparent;color:var(--color-text-tertiary);box-shadow:none;
+    border:0;border-radius:var(--radius-glass-tab);background:transparent;color:var(--color-text-tertiary);box-shadow:none;
     font-size:var(--font-size-m);font-weight:var(--font-weight-regular);letter-spacing:normal;z-index:30}
   .fab:hover{color:var(--color-text-primary)}
   .fab:active{scale:.97}
@@ -1200,12 +1267,19 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .day.is-today:not(.sel){background:var(--color-background-surface)}
 .wk-h{color:var(--color-text-tertiary);font-weight:var(--font-weight-regular)}
 .wk{display:flex;flex-direction:column;align-items:center;gap:1px;padding-top:6px;background:none;
-  border:0;border-left:1px solid var(--color-border);font-size:var(--font-size-s);line-height:1.2;color:var(--color-text-secondary)}
+  border:0;border-left:1px dashed var(--color-border);border-radius:0 var(--radius-glass-item) var(--radius-glass-item) 0;font-size:var(--font-size-s);line-height:1.2;color:var(--color-text-secondary)}
 .wk i{font-style:normal;font-size:var(--font-size-xs)}
-.wk.warn{color:var(--color-text-primary);font-weight:var(--font-weight-bold);background:color-mix(in srgb,var(--color-text-primary) 9%,var(--color-background-body))}
-/* 表の下：1行の凡例と、表示の切り替え */
-.cal-foot{margin:var(--spacing-2) 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--spacing-4)}
+.wk.warn{color:var(--color-text-primary);font-weight:var(--font-weight-bold);border-left-color:transparent;border-radius:var(--radius-glass-item);background:color-mix(in srgb,var(--color-text-primary) 9%,var(--color-background-body))}
+/* 表の下：1行の凡例と、折りたたみの表示設定 */
+.cal-foot{margin:var(--spacing-3) 0 0;padding-top:10px;border-top:1px solid var(--color-border);display:flex;flex-wrap:wrap;align-items:center;gap:8px var(--spacing-4)}
 .cal-foot .cal-opt{margin:0}
+.cal-settings{flex-basis:100%}
+.cal-settings summary{display:inline-flex;align-items:center;gap:var(--spacing-1);min-height:var(--target-min);padding:0 var(--spacing-3);border:1px solid var(--color-border);border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font-size:var(--font-size-m);cursor:pointer;list-style:none;transition:background-color 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out),border-color 150ms var(--motion-ease-out)}
+.cal-settings summary::-webkit-details-marker{display:none}
+.cal-settings[open] summary{background:var(--color-accent-soft);color:var(--color-accent-ink);border-color:transparent;font-weight:var(--font-weight-bold)}
+.cal-settings-caret{display:inline-block;transition:transform 150ms var(--motion-ease-out)}
+.cal-settings[open] .cal-settings-caret{transform:rotate(180deg)}
+.cal-settings-body{display:flex;flex-wrap:wrap;align-items:center;gap:8px var(--spacing-4);margin-top:var(--spacing-2);padding:var(--spacing-3);border-radius:var(--radius-glass-tab);background:var(--color-background-muted)}
 .cal-legend{font-size:var(--font-size-xs);line-height:1.6;color:var(--color-text-tertiary);display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--spacing-1);flex-basis:100%}
 .lg-warn{color:var(--color-text-primary);font-weight:var(--font-weight-bold);margin-left:6px}
 .cal-help{display:inline-block;margin-left:var(--spacing-2)}
@@ -1216,7 +1290,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 /* 日のマスの右上に件数（スマホ幅だけ。印が細くても、混み具合が数字で読める） */
 .day .cnt{display:none;position:absolute;top:3px;right:4px;font-family:var(--font-family-num);font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);line-height:1;color:var(--color-text-secondary)}
 @media (max-width:600px){.day .cnt{display:block}}
-.lg-sw{display:inline-block;width:10px;height:10px;border:1px solid var(--color-border);margin-right:2px;vertical-align:-1px}
+.lg-sw{display:inline-block;width:10px;height:10px;border:1px solid var(--color-border);border-radius:var(--radius-full);margin-right:2px;vertical-align:-1px}
 .lg-sw.load3{margin-right:6px}
 @media (max-width:420px){.grid{grid-template-columns:repeat(7,minmax(0,1fr)) 24px}.wk{font-size:var(--font-size-xs)}}
 
@@ -1294,7 +1368,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .offscreen{position:fixed;left:-9999px;top:0;opacity:0}
 
 /* ---- 達成カレンダーと実績バッジ（完了の記録から毎回計算する） ---- */
-.ach{margin:14px 0 6px;padding:var(--spacing-3);background:var(--color-background-surface);border:0;border-radius:var(--radius-large);box-shadow:var(--shadow-sticky)}
+.ach{margin:14px 0 6px;padding:var(--spacing-3);background:var(--color-background-surface);border:0;border-radius:var(--radius-glass-card);box-shadow:var(--shadow-sticky)}
 .ach-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;margin-bottom:var(--spacing-2)}
 .ach-head b{font-size:var(--font-size-xl);letter-spacing:.04em}
 .ach-board{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;gap:3px var(--spacing-1)}
@@ -1345,17 +1419,17 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .quick-msg{margin:var(--spacing-1) 0 0;font-size:var(--font-size-m);color:var(--color-text-primary);min-height:1.2em;overflow-wrap:anywhere}
 
 /* ---- 今日の一手：一覧の最上段（見本の .rec）。外周切り欠きは置かず、内側の締切半券にだけ 12px の切り欠きを持つ ---- */
-.pk-wrap{margin-top:var(--spacing-3)}
-.pk-title-row{margin:18px 0 var(--spacing-2)}
+.pk-wrap{margin-top:0}
+.pk-title-row{margin:var(--spacing-1) 0 var(--spacing-2)}
 .pk-title-row::after{order:1}
 .pk-title-row .pk-hint-inline{order:2}
 .pk-star{color:var(--color-accent-ink)}
 .pk-n{margin-left:var(--spacing-1);font-size:var(--font-size-s);font-weight:var(--font-weight-regular);color:var(--color-text-tertiary)}
 .pk-hint{font-size:var(--font-size-s);color:var(--color-text-tertiary)}
 .pk-hint-inline{margin-left:auto;font-weight:var(--font-weight-regular)}
-.picks{margin:0;background:var(--color-card-bg);border:0;border-radius:var(--radius-large);box-shadow:var(--shadow-sticky);padding:var(--spacing-3) var(--spacing-4)}
+.picks{margin:0;background:var(--color-card-bg);border:0;border-radius:var(--radius-glass-card);box-shadow:var(--shadow-sticky);padding:var(--spacing-3) var(--spacing-4)}
 /* 主役の欄：浮き上がる最上位カード。右側に締切半券 */
-.picks.has-rec{position:relative;margin-top:var(--spacing-4);border:0;border-radius:var(--radius-large);background:var(--color-hero-bg);box-shadow:var(--shadow-rec);padding:var(--spacing-4) 18px var(--spacing-4);transition:box-shadow 180ms var(--motion-ease-out)}
+.picks.has-rec{position:relative;margin-top:var(--spacing-4);border:0;border-radius:var(--radius-glass-card);background:var(--color-hero-bg);box-shadow:var(--shadow-rec);padding:var(--spacing-4) 18px var(--spacing-4);transition:box-shadow 180ms var(--motion-ease-out)}
 .rec-label{display:flex;align-items:center;gap:6px;font-size:var(--font-size-m);font-weight:var(--font-weight-bold);color:var(--color-status-today-text)}
 .rec-why{margin-left:auto;font-size:var(--font-size-m);font-weight:var(--font-weight-regular);color:var(--color-text-secondary)}
 .rec-main{display:flex;gap:var(--spacing-4);align-items:stretch;margin-top:12px}
@@ -1455,14 +1529,15 @@ main[inert],.fab[inert]{opacity:.55}
   .chip:hover,.tab:hover{color:var(--color-text-primary)}
   .tab:not([aria-selected="true"]):hover{background:var(--color-done-btn-hover)}
   .tab[aria-selected="true"]:hover{color:var(--color-accent-ink)}
-  .nav:hover,.act.main:hover,.msel-btn:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-today:hover,.mdate-clear:hover{border-color:var(--color-text-tertiary);text-decoration:none}
+  .nav:hover,.act.main:hover,.msel-btn:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-jump:hover,.mdate-clear:hover{border-color:var(--color-text-tertiary);text-decoration:none}
   .mdate-day:hover{background:var(--color-background-muted)}
-  .mtime-opt:hover{background:var(--color-accent-soft)}
+  .mdate-sc:hover,.mtime-preset:hover{background:var(--color-accent-soft);color:var(--color-accent-ink)}
+  .mtime-opt:hover{color:var(--color-text-primary)}
 }
 @media (max-width:720px){
   .fab:hover{translate:none;box-shadow:none;background:transparent;color:var(--color-text-primary)}
 }
-@media (prefers-reduced-motion:reduce){.btn,.chip,.fab,.gear,.nav,.tab,.act.main,.card,.card .done-btn,.rec-do,.rec-text,.quick,.quick button,.picks.has-rec,.sum,.msel-btn,.mtime-opt,.mdate-btn,.mdate-nav,.mdate-today,.mdate-clear,.mdate-day{transition:none!important} .btn:hover,.chip:hover,.fab:hover,.gear:hover,.nav:hover,.tab:hover,.act.main:hover,.card .done-btn:hover,.rec-do:hover,.msel-btn:hover,.mtime-opt:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-today:hover,.mdate-clear:hover,.mdate-day:hover{translate:none!important} .btn:active,.chip:active,.fab:active,.gear:active,.nav:active,.tab:active,.act.main:active,.card .done-btn:active,.rec-do:active,.rec-text:active,.quick button:active,.msel-btn:active,.mtime-opt:active,.mdate-btn:active,.mdate-nav:active,.mdate-today:active,.mdate-clear:active,.mdate-day:active{scale:1!important}}
+@media (prefers-reduced-motion:reduce){.btn,.chip,.fab,.gear,.nav,.tab,.act.main,.card,.card .done-btn,.rec-do,.rec-text,.quick,.quick button,.picks.has-rec,.sum,.msel-btn,.mtime-opt,.mtime-preset,.mtime-done,.mdate-btn,.mdate-nav,.mdate-sc,.mdate-jump,.mdate-clear,.mdate-day,.cal-settings summary,.cal-settings-caret{transition:none!important} .btn:hover,.chip:hover,.fab:hover,.gear:hover,.nav:hover,.tab:hover,.act.main:hover,.card .done-btn:hover,.rec-do:hover,.msel-btn:hover,.mtime-opt:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-sc:hover,.mdate-jump:hover,.mtime-preset:hover,.mdate-clear:hover,.mdate-day:hover{translate:none!important} .btn:active,.chip:active,.fab:active,.gear:active,.nav:active,.tab:active,.act.main:active,.card .done-btn:active,.rec-do:active,.rec-text:active,.quick button:active,.msel-btn:active,.mtime-opt:active,.mtime-preset:active,.mtime-done:active,.mdate-btn:active,.mdate-nav:active,.mdate-sc:active,.mdate-jump:active,.mdate-clear:active,.mdate-day:active{scale:1!important}}
 /* カテゴリーのアイコン：文字の高さに合わせた小さな画像（行の高さを変えない） */
 .cat-ico{display:inline-block;width:1.15em;height:1.15em;margin-right:var(--spacing-1);vertical-align:-.2em;border-radius:var(--radius-inner);object-fit:cover;flex-shrink:0}
 .witem .cat-ico{align-self:center;margin-right:0}
@@ -1563,3 +1638,119 @@ main[inert],.fab[inert]{opacity:.55}
   .tt-cell{min-height:80px;padding:5px 3px 5px 5px}
   .tt-name{font-size:var(--font-size-s)}
 }
+
+/* =====================================================================
+   案3 リキッド・スペキュラーガラス層（backdrop-filter 対応環境のみ有効）
+   ・header 本体には backdrop-filter / transform / contain を絶対に付けず、
+     背面の疑似要素 header::before に敷くことでスマホの下部固定ドック（.tabs）を守る
+   ・透過を減らす設定（prefers-reduced-transparency: reduce）と非対応環境では不透明面へ戻す
+   ===================================================================== */
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  header{background:transparent;box-shadow:var(--shadow-glass)}
+  header::before{
+    content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:var(--glass-sheen),var(--color-glass-header);
+    -webkit-backdrop-filter:var(--glass-blur-header);backdrop-filter:var(--glass-blur-header);
+    box-shadow:var(--shadow-glass-rim)
+  }
+  .lv-streak{background:var(--color-glass-streak)}
+  .gear{
+    background:var(--glass-sheen),var(--color-glass-gear);
+    -webkit-backdrop-filter:var(--glass-blur-gear);backdrop-filter:var(--glass-blur-gear);
+    box-shadow:var(--shadow-glass-rim),var(--shadow-glass-sm)
+  }
+  @media (hover:hover) and (pointer:fine){
+    .gear:hover{box-shadow:var(--shadow-glass-rim),var(--shadow-gear-hover)}
+  }
+  @media (min-width:721px){
+    header .tabs{
+      background:var(--glass-sheen),var(--color-glass-dock);
+      -webkit-backdrop-filter:var(--glass-blur-dock);backdrop-filter:var(--glass-blur-dock);
+      box-shadow:var(--shadow-glass-rim),var(--shadow-glass)
+    }
+    header .tab[aria-selected="true"]{
+      background:var(--color-glass-tab-active);
+      box-shadow:var(--shadow-glass-tab-active)
+    }
+  }
+  @media (max-width:720px){
+    .tabs{
+      background:var(--glass-sheen),var(--color-glass-dock);
+      -webkit-backdrop-filter:var(--glass-blur-dock);backdrop-filter:var(--glass-blur-dock);
+      box-shadow:var(--shadow-glass-rim),var(--shadow-glass)
+    }
+    .tab[aria-selected="true"]{
+      background:var(--color-glass-tab-active);
+      box-shadow:var(--shadow-glass-tab-active)
+    }
+  }
+  .rt-chip:not([aria-pressed="true"]),.ai-chip:not([aria-pressed="true"]),.icon-chip:not([aria-expanded="true"]){
+    background:var(--color-glass-chip-tool);
+    -webkit-backdrop-filter:var(--glass-blur-chip);backdrop-filter:var(--glass-blur-chip);
+    box-shadow:var(--shadow-glass-rim-soft),var(--shadow-chip)
+  }
+  .msel-list,.mdate-pop{
+    background:var(--color-glass-popover);
+    border-color:transparent;
+    box-shadow:var(--shadow-glass-rim),var(--shadow-popover)
+  }
+  .msel-list{-webkit-backdrop-filter:var(--glass-blur-pop);backdrop-filter:var(--glass-blur-pop)}
+  .mdate-pop{background:var(--glass-sheen),var(--color-glass-panel)}
+  .cal-main.paper{
+    background:var(--glass-sheen),var(--color-glass-panel);
+    box-shadow:var(--shadow-glass-rim),var(--shadow-glass)
+  }
+  .cal-head .nav,.mdate-nav{
+    background:var(--color-glass-chip-tool);border-color:transparent;
+    box-shadow:var(--shadow-glass-rim-soft),var(--shadow-chip)
+  }
+  .day.load1,.lg-sw.load1{background:var(--color-cal-load1)}
+  .day.load2,.lg-sw.load2{background:var(--color-cal-load2)}
+  .day.load3,.lg-sw.load3{background:var(--color-cal-load3)}
+  .day.is-today:not(.sel){background:transparent}
+  .cal-settings:not([open]) summary,.mdate-sc:not([aria-pressed="true"]),.mtime-preset:not([aria-pressed="true"]){
+    background:var(--color-glass-chip-tool);border-color:transparent;
+    box-shadow:var(--shadow-glass-rim-soft),var(--shadow-chip)
+  }
+  .cal-settings-body,.mtime-wheel{
+    background:var(--color-glass-inner);
+    box-shadow:var(--shadow-glass-rim-soft)
+  }
+  .mtime-band{
+    background:var(--color-glass-band);
+    box-shadow:var(--shadow-glass-tab-active)
+  }
+  dialog::backdrop{-webkit-backdrop-filter:var(--glass-blur-backdrop);backdrop-filter:var(--glass-blur-backdrop)}
+  dialog.paper{
+    background:var(--glass-sheen),var(--color-glass-dialog);
+    -webkit-backdrop-filter:var(--glass-blur-dlg);backdrop-filter:var(--glass-blur-dlg);
+    box-shadow:var(--shadow-glass-rim),var(--shadow-paper)
+  }
+  dialog.paper .dlg-acts{
+    background:var(--color-glass-dialog-acts);
+    -webkit-backdrop-filter:var(--glass-blur-pop);backdrop-filter:var(--glass-blur-pop)
+  }
+}
+@media (prefers-reduced-transparency:reduce){
+  header{background:var(--color-header-bg);box-shadow:var(--shadow-header)}
+  header::before{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+  .gear{background:var(--color-gear-bg);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--shadow-gear)}
+  .lv-streak{background:var(--color-streak-bg)}
+  header .tabs,.tabs{background:var(--color-dock-bg);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--shadow-dock)}
+  header .tab[aria-selected="true"],.tab[aria-selected="true"]{background:var(--color-accent-soft);box-shadow:none}
+  .rt-chip:not([aria-pressed="true"]),.ai-chip:not([aria-pressed="true"]),.icon-chip:not([aria-expanded="true"]){background:var(--color-chip-tool-bg);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--shadow-chip)}
+  .msel-list,.mdate-pop{background:var(--color-background-surface);border-color:var(--color-border);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--shadow-popover)}
+  .cal-main.paper{background:var(--color-background-surface);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--shadow-sticky)}
+  .cal-head .nav,.mdate-nav{background:var(--color-background-surface);border-color:var(--color-border);box-shadow:none}
+  .day.load1,.lg-sw.load1{background:color-mix(in srgb,var(--color-text-primary) 7%,var(--color-background-surface))}
+  .day.load2,.lg-sw.load2{background:color-mix(in srgb,var(--color-text-primary) 14%,var(--color-background-surface))}
+  .day.load3,.lg-sw.load3{background:color-mix(in srgb,var(--color-text-primary) 22%,var(--color-background-surface))}
+  .day.is-today:not(.sel){background:var(--color-background-surface)}
+  .cal-settings:not([open]) summary,.mdate-sc:not([aria-pressed="true"]),.mtime-preset:not([aria-pressed="true"]){background:var(--color-background-muted);border-color:var(--color-border);box-shadow:none}
+  .cal-settings-body,.mtime-wheel{background:var(--color-background-muted);box-shadow:none}
+  .mtime-band{background:var(--color-background-surface);box-shadow:var(--shadow-chip)}
+  dialog::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+  dialog.paper{background:var(--color-dialog-bg);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--shadow-paper)}
+  dialog.paper .dlg-acts{background:var(--color-dialog-bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+

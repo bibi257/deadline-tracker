@@ -421,6 +421,7 @@ function wireCalDay(day, key){
   });
 }
 
+var calSettingsOpen=false;
 function renderCal(){
   var ai=aiFilter();
   main.appendChild(filterRow());
@@ -534,7 +535,13 @@ function renderCal(){
     modeRow.appendChild(b);
   });
 
-  foot.appendChild(rtToggle); foot.appendChild(spanToggle); foot.appendChild(modeRow);
+  // 表示設定は折りたたみの中にまとめ、開閉状態を維持する
+  var settings=h('<details class="cal-settings"><summary>表示設定 <span class="cal-settings-caret" aria-hidden="true">▾</span></summary><div class="cal-settings-body"></div></details>');
+  settings.open=calSettingsOpen;
+  settings.ontoggle=function(){ calSettingsOpen=settings.open; };
+  var settingsBody=settings.querySelector(".cal-settings-body");
+  settingsBody.appendChild(rtToggle); settingsBody.appendChild(spanToggle); settingsBody.appendChild(modeRow);
+  foot.appendChild(settings);
   cm.appendChild(foot);
 
   if(selDay){
