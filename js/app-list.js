@@ -107,7 +107,7 @@ function groupTitle(label,items,openEnded,dateOf){
 
 function renderList(){
   if(needsKeyCard(CF, !!store.get("cf-key"), _cfAuthStopped, _cfKeyOk)) main.appendChild(keyCard());
-  // 一覧上部のかんたん入力は表示しない（登録は下部の「＋ 予定を登録」／スマホドックの「新規予定」に集約。parseQuick 等はテスト・互換のため残す）
+  // 一覧上部のかんたん入力は削除済み（登録は下部の「＋ 予定を登録」／スマホドックの「新規予定」に集約。parseQuick のみ単体テスト互換のため残す）
   main.appendChild(picksSection());
   main.appendChild(todaySummary());
   main.appendChild(listFilterRow());
@@ -117,10 +117,7 @@ function renderList(){
   renderListBody();
 }
 
-/* ========== 自然文クイック入力（案C） ==========
-   「明日 17時 レポート提出」のような1行から日時・繰り返し・カテゴリ・テンプレートを読み取り、
-   登録ダイアログに下書きとして入れて開く。読み取れなかった部分はダイアログで直してもらう */
-var quickText="", quickHelpOpen=false, fromQuick=false;
+/* ========== 自然文クイック入力パーサ（parseQuick は単体テスト対象） ========== */
 var QUICK_DOW={"日":0,"月":1,"火":2,"水":3,"木":4,"金":5,"土":6};
 function parseQuick(text, now){
   now=now||new Date();
@@ -193,64 +190,6 @@ function parseQuick(text, now){
   // 日付だけで時刻が無ければ終日の締切として扱う（テンプレートを使う場合はテンプレートの設定を優先）
   else if(r.date && !r.tpl) r.allDay=true;
   return r;
-}
-function describeQuick(r){
-  var parts=[];
-  if(r.date) parts.push("<b>"+escHtml(fmtDue(r.date,true))+(r.time?" "+escHtml(r.time):(r.allDay?" 終日":""))+"</b>");
-  else if(r.time) parts.push("<b>"+escHtml(r.time)+"</b>");
-  if(r.rep!=="none") parts.push({weekly:"毎週",biweekly:"隔週",monthly:"毎月",yearly:"毎年"}[r.rep]);
-  if(r.cat) parts.push(catIcon(r.cat)+"#"+escHtml(r.cat));
-  if(r.tpl) parts.push("テンプレート「"+escHtml(r.tpl.name)+"」");
-  parts.push(r.title?"「"+escHtml(r.title)+"」":'<span class="c-amber">タイトル未入力</span>');
-  if(!r.date) parts.push('<span class="c-ink3">日付は読み取れませんでした（今日で開きます）</span>');
-  return "→ "+parts.join("　");
-}
-function quickBar(){
-  var wrap=h('<div><div class="quick"><input type="text" id="quickIn" enterkeyhint="go" autocomplete="off" list="quickTpl" '+
-    'placeholder="例：明日 17時 レポート提出"><button>登録へ</button></div>'+
-    '<div class="quick-prev" id="quickPrev"></div><datalist id="quickTpl"></datalist></div>');
-  var input=wrap.querySelector("input"), prev=wrap.querySelector("#quickPrev"), dl=wrap.querySelector("datalist");
-  db.templates.forEach(function(t){ var o=document.createElement("option"); o.value=t.name; dl.appendChild(o); });
-  input.value=quickText;
-  function update(){
-    quickText=input.value;
-    if(!quickText.trim()){
-      prev.innerHTML='<a href="#" class="c-ink3">'+(quickHelpOpen?"書き方を閉じる":"書き方の例")+'</a>';
-      prev.querySelector("a").onclick=function(e){ e.preventDefault(); quickHelpOpen=!quickHelpOpen; render(); };
-      return;
-    }
-    prev.innerHTML=describeQuick(parseQuick(quickText));
-  }
-  input.oninput=update;
-  function go(){ if(!input.value.trim()){ input.focus(); return; } openQuickDialog(parseQuick(input.value)); }
-  // 日本語変換を確定する Enter は除く（Safari は isComposing が false で keyCode 229 のまま届くことがある）
-  input.onkeydown=function(e){ if(e.key==="Enter" && !e.isComposing && e.keyCode!==229){ e.preventDefault(); go(); } };
-  wrap.querySelector("button").onclick=go;
-  update();
-  if(quickHelpOpen && !quickText.trim()){
-    wrap.appendChild(h('<div class="quick-help">'+
-      '日付：<code>今日</code> <code>明日</code> <code>明後日</code> <code>3日後</code> <code>金曜</code> <code>来週水曜</code> <code>10/15</code> <code>10月15日</code> <code>2027/1/5</code><br>'+
-      '時刻：<code>17時</code> <code>17時半</code> <code>17:30</code> <code>午後5時</code> <code>正午</code>（時刻が無ければ終日）<br>'+
-      'その他：<code>毎週</code> <code>隔週</code> <code>毎月</code> <code>毎年</code> <code>終日</code> <code>#カテゴリ名</code>、テンプレート名だけを打つとテンプレートを使います<br>'+
-      '例：<code>毎週水曜 17:00 バイト #バイト</code>　<code>10/20 レポート提出</code></div>'));
-  }
-  return wrap;
-}
-function openQuickDialog(r){
-  openDialog(null);
-  fromQuick=true;
-  if(r.tpl) applyTemplate(r.tpl.id);
-  else if(r.title) document.getElementById("fTitle").value=r.title;
-  if(r.date){
-    document.getElementById("fDate").value=toLocalISO(r.date);
-    document.getElementById("fStart").value=toLocalISO(r.date);
-  }
-  if(r.time) document.getElementById("fTime").value=r.time;
-  if(r.time || r.allDay || !r.tpl) document.getElementById("fAllDay").checked=r.allDay;
-  if(r.rep!=="none") document.getElementById("fRep").value=r.rep;
-  if(r.cat){ document.getElementById("fCat").value=r.cat; refreshDlgColor(); }
-  syncDialogRows();
-  if(!document.getElementById("fTitle").value) document.getElementById("fTitle").focus();
 }
 
 /* 一覧の最上段の「今日の一手」の欄（手帳の「本日の要件」欄）。罫線3行。

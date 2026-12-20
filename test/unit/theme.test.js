@@ -100,7 +100,7 @@ test('styles.css: カード・週・日表示・注記に太い左線を戻さ�
   assert.deepEqual(components.match(/border-left(?:-width)?:\s*(?:[2-9]|\d{2,})(?:\.\d+)?px/g) || [], []);
   assert.doesNotMatch(components, /border-width:\s*(?:\d+(?:\.\d+)?px\s+){3}(?:[2-9]|\d{2,})(?:\.\d+)?px/);
   assert.doesNotMatch(components, /box-shadow:\s*inset\s+-?(?:[2-9]|\d{2,})(?:\.\d+)?px\s+0/);
-  for (const selector of ['.card', '.dv-band', '.dv-ev', '.wday', '.memo', '.ai-info', '.stale-note', '.quick-help']) {
+  for (const selector of ['.card', '.dv-band', '.dv-ev', '.wday', '.memo', '.ai-info', '.stale-note']) {
     const re = new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\{([^}]*)\\}`);
     const match = re.exec(components);
     assert.ok(match, `${selector} の定義がある`);
@@ -410,7 +410,7 @@ test('影: --shadow-paper は dialog の規則だけ（用紙の影）', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-paper)'))
     .map((m) => m[1].trim());
-  assert.deepEqual(blocks, ['dialog', 'dialog.paper', 'dialog.paper']);
+  assert.deepEqual([...new Set(blocks)].sort(), ['dialog', 'dialog.paper']);
 });
 
 test('影: 半券カードは縁取りなしで穏やかな立体影を持ち、完了券は影を消す', () => {
@@ -702,10 +702,11 @@ test('影: --shadow-popover は自作プルダウンと日付カレンダーの�
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-popover)'))
     .map((m) => m[1].trim());
-  assert.deepEqual(blocks, ['.msel-list', '.mdate-pop', '.msel-list,.mdate-pop', '.msel-list,.mdate-pop']);
+  assert.deepEqual([...new Set(blocks)].sort(), ['.mdate-pop', '.msel-list', '.msel-list,.mdate-pop']);
 });
 
-test('ガラス層: header 本体には backdrop-filter を付けず、header::before でぼかし、prefers-reduced-transparency で不透明に戻す', () => {
+test('ガラス層: header 本体には backdrop-filter を付けず、大面積のカレンダーとインライン日付ピッカーはぼかさず、非対応・透過軽減で不透明に戻す', () => {
+  assert.match(compBlock('.lv-streak'), /background:var\(--color-streak-bg\)/, '.lv-streak の非対応時は不透明面');
   const supportsAt = components.indexOf('@supports ((backdrop-filter:blur(1px))');
   assert.ok(supportsAt >= 0, 'backdrop-filter の @supports ブロックがある');
   const reducedAt = components.indexOf('@media (prefers-reduced-transparency:reduce){');
@@ -715,19 +716,23 @@ test('ガラス層: header 本体には backdrop-filter を付けず、header::b
   assert.ok(sHeader, '@supports 内に header の背景透明化がある');
   assert.doesNotMatch(sHeader[1], /backdrop-filter|transform:|contain:/, 'スマホの .tabs fixed を壊す指定を header 本体に書かない');
   assert.match(supports, /header::before\{[^}]*backdrop-filter:var\(--glass-blur-header\)/);
+  assert.match(supports, /\.lv-streak\{background:var\(--color-glass-streak\)\}/);
   assert.match(supports, /header \.tabs\{[^}]*backdrop-filter:var\(--glass-blur-dock\)/);
-  assert.match(supports, /\.cal-main\.paper\{[^}]*backdrop-filter:var\(--glass-blur-dlg\)/);
+  assert.match(supports, /\.msel-list\{[^}]*backdrop-filter:var\(--glass-blur-pop\)/);
+  assert.doesNotMatch(supports, /\.cal-main\.paper\{[^}]*backdrop-filter/, 'カレンダー大面積パネルは backdrop-filter を掛けない');
+  assert.doesNotMatch(supports, /\.msel-list,\.mdate-pop\{[^}]*backdrop-filter/, 'インラインの .mdate-pop は backdrop-filter を掛けない');
   assert.match(supports, /\.mtime-band\{[^}]*background:var\(--color-glass-band\)/);
   const reduced = components.slice(reducedAt);
   assert.match(reduced, /header\{background:var\(--color-header-bg\)/);
   assert.match(reduced, /header::before\{[^}]*backdrop-filter:none/);
+  assert.match(reduced, /\.lv-streak\{background:var\(--color-streak-bg\)\}/);
   assert.match(reduced, /header \.tabs,\.tabs\{[^}]*backdrop-filter:none/);
   assert.match(reduced, /\.cal-main\.paper\{[^}]*backdrop-filter:none/);
   assert.match(reduced, /dialog\.paper\{[^}]*backdrop-filter:none/);
   assert.match(reduced, /\.msel-list,\.mdate-pop\{[^}]*backdrop-filter:none/);
 });
 
-test('配色の比（ガラス面）: 半透明のガラス面を地・カードに合成した色の上でも WCAG AA（4.5 以上）を満たす', () => {
+test('配色の比（ガラス面）: 微光グラデ・超過面・カード地の上に半透明ガラスを合成しても、本文・副文字が WCAG AA（4.5 以上）を満たす', () => {
   const blendRgba = (rgbaStr, baseHex) => {
     const m = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)$/.exec(rgbaStr);
     assert.ok(m, `rgba 形式: ${rgbaStr}`);
@@ -736,7 +741,14 @@ test('配色の比（ガラス面）: 半透明のガラス面を地・カード
     return mixSrgb(hex, baseHex, a);
   };
   for (const [t, v] of Object.entries(THEME_BLOCKS)) {
-    const bases = [v['--color-background-body'], v['--color-card-bg']];
+    const ambientColors = [...v['--bg-ambient'].matchAll(/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*[\d.]+\s*\)/g)].map((m) => m[0]);
+    assert.ok(ambientColors.length >= 2, `${t}: --bg-ambient の色を抽出できる`);
+    const bases = [
+      v['--color-background-body'],
+      v['--color-card-bg'],
+      v['--color-status-overdue-bg'],
+      ...ambientColors.map((c) => blendRgba(c, v['--color-background-body'])),
+    ];
     for (const base of bases) {
       const hdr = blendRgba(v['--color-glass-header'], base);
       const dock = blendRgba(v['--color-glass-dock'], base);
@@ -751,15 +763,17 @@ test('配色の比（ガラス面）: 半透明のガラス面を地・カード
       const streak = blendRgba(v['--color-glass-streak'], hdr);
       const activeTab = blendRgba(v['--color-glass-tab-active'], dock);
       for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary']) {
-        assert.ok(ratio(v[fg], hdr) >= 4.5, `${t}: header glass ${fg} on ${hdr} = ${ratio(v[fg], hdr).toFixed(2)}`);
-        assert.ok(ratio(v[fg], dock) >= 4.5, `${t}: dock glass ${fg} on ${dock} = ${ratio(v[fg], dock).toFixed(2)}`);
-        assert.ok(ratio(v[fg], pop) >= 4.5, `${t}: popover glass ${fg} on ${pop} = ${ratio(v[fg], pop).toFixed(2)}`);
-        assert.ok(ratio(v[fg], dlg) >= 4.5, `${t}: dialog glass ${fg} on ${dlg} = ${ratio(v[fg], dlg).toFixed(2)}`);
-        assert.ok(ratio(v[fg], panel) >= 4.5, `${t}: panel glass ${fg} on ${panel} = ${ratio(v[fg], panel).toFixed(2)}`);
+        assert.ok(ratio(v[fg], hdr) >= 4.5, `${t}: header glass ${fg} on ${hdr} (base ${base}) = ${ratio(v[fg], hdr).toFixed(2)}`);
+        assert.ok(ratio(v[fg], dock) >= 4.5, `${t}: dock glass ${fg} on ${dock} (base ${base}) = ${ratio(v[fg], dock).toFixed(2)}`);
+        assert.ok(ratio(v[fg], pop) >= 4.5, `${t}: popover glass ${fg} on ${pop} (base ${base}) = ${ratio(v[fg], pop).toFixed(2)}`);
+        assert.ok(ratio(v[fg], dlg) >= 4.5, `${t}: dialog glass ${fg} on ${dlg} (base ${base}) = ${ratio(v[fg], dlg).toFixed(2)}`);
+        assert.ok(ratio(v[fg], panel) >= 4.5, `${t}: panel glass ${fg} on ${panel} (base ${base}) = ${ratio(v[fg], panel).toFixed(2)}`);
+      }
+      for (const fg of ['--color-text-primary', '--color-text-secondary']) {
+        assert.ok(ratio(v[fg], chip) >= 4.5, `${t}: chip tool glass ${fg} on ${chip} (base ${base}) = ${ratio(v[fg], chip).toFixed(2)}`);
+        assert.ok(ratio(v[fg], gear) >= 4.5, `${t}: gear glass ${fg} on ${gear} (base ${base}) = ${ratio(v[fg], gear).toFixed(2)}`);
       }
       assert.ok(ratio(v['--color-text-primary'], acts) >= 4.5, `${t}: dialog acts glass`);
-      assert.ok(ratio(v['--color-text-primary'], gear) >= 4.5, `${t}: gear glass`);
-      assert.ok(ratio(v['--color-text-primary'], chip) >= 4.5, `${t}: chip tool glass`);
       assert.ok(ratio(v['--color-text-primary'], inner) >= 4.5, `${t}: inner glass ${inner} = ${ratio(v['--color-text-primary'], inner).toFixed(2)}`);
       assert.ok(ratio(v['--color-text-primary'], band) >= 4.5, `${t}: band glass ${band} = ${ratio(v['--color-text-primary'], band).toFixed(2)}`);
       assert.ok(ratio(v['--color-text-primary'], streak) >= 4.5, `${t}: streak glass`);

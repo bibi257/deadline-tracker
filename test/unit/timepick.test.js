@@ -108,3 +108,211 @@ test('ドラムロール: 空の欄は、スクロールが止まっても「完
   const done = src.slice(src.indexOf('e.target.closest(".mtime-done")'), src.indexOf('e.target.closest(".mtime-clear")'));
   assert.doesNotMatch(done, /put\(/, '「完了」は値を入れずに閉じる');
 });
+
+/* ---- 振る舞いテスト（軽量 DOM スタブで enhanceTime を実際に動かす） ---- */
+function makeTimeHarness(initial = '', { required = false } = {}) {
+  const timers = new Map();
+  let nextTimer = 1;
+  const setTimer = (fn, ms) => { const id = nextTimer++; timers.set(id, { fn, ms }); return id; };
+  const clearTimer = (id) => timers.delete(id);
+  const flushTimers = (maxMs = 500) => {
+    for (const [id, t] of [...timers.entries()]) {
+      if (t.ms <= maxMs) { timers.delete(id); t.fn(); }
+    }
+  };
+  let activeElement = null;
+  function makeClassList(el) {
+    const set = new Set();
+    const sync = () => { el._className = [...set].join(' '); };
+    return {
+      add: (...cs) => { cs.forEach((c) => c && set.add(c)); sync(); },
+      remove: (...cs) => { cs.forEach((c) => set.delete(c)); sync(); },
+      contains: (c) => set.has(c),
+      _replace: (str) => { set.clear(); String(str || '').split(/\s+/).filter(Boolean).forEach((c) => set.add(c)); sync(); },
+    };
+  }
+  function makeEl(tag) {
+    const attrs = new Map();
+    const listeners = new Map();
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: '',
+      type: '',
+      hidden: false,
+      disabled: false,
+      required: false,
+      scrollTop: 0,
+      offsetWidth: 268,
+      parentNode: null,
+      children: [],
+      _value: '',
+      _text: '',
+      _className: '',
+      set className(v) { el.classList._replace(v); },
+      get className() { return el._className; },
+      set textContent(v) {
+        el._text = String(v);
+        if (v === '') el.children = [];
+      },
+      get textContent() { return el._text; },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      removeAttribute: (k) => attrs.delete(k),
+      appendChild: (c) => { c.parentNode = el; el.children.push(c); return c; },
+      insertBefore: (n, ref) => {
+        n.parentNode = el;
+        const i = el.children.indexOf(ref);
+        if (i >= 0) el.children.splice(i, 0, n); else el.children.push(n);
+        return n;
+      },
+      contains: (node) => {
+        if (node === el) return true;
+        return el.children.some((c) => c.contains(node));
+      },
+      closest: (sel) => {
+        let cur = el;
+        while (cur) {
+          if (sel.startsWith('.') && cur.classList.contains(sel.slice(1))) return cur;
+          cur = cur.parentNode;
+        }
+        return null;
+      },
+      querySelector: (sel) => {
+        const mAttr = /^\[([\w-]+)="([^"]*)"\]$/.exec(sel);
+        const match = (n) => {
+          if (mAttr) return n.getAttribute(mAttr[1]) === mAttr[2];
+          if (sel.startsWith('.')) return n.classList.contains(sel.slice(1));
+          return false;
+        };
+        const walk = (n) => {
+          for (const c of n.children) {
+            if (match(c)) return c;
+            const hit = walk(c);
+            if (hit) return hit;
+          }
+          return null;
+        };
+        return walk(el);
+      },
+      getBoundingClientRect: () => ({ left: 20, top: 100, right: 140, bottom: 144, width: 120, height: 44 }),
+      addEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      removeEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) return;
+        listeners.set(ev, listeners.get(ev).filter((f) => f !== fn));
+      },
+      dispatchEvent: (ev) => {
+        ev.target = ev.target || el;
+        let stopped = false;
+        const origStop = ev.stopPropagation;
+        ev.stopPropagation = () => { stopped = true; if (origStop) origStop.call(ev); };
+        let cur = el;
+        while (cur && !stopped) {
+          (cur._listeners.get(ev.type) || []).forEach((fn) => fn(ev));
+          cur = cur.parentNode;
+        }
+      },
+      _listeners: listeners,
+      focus: () => { activeElement = el; },
+      scrollTo: ({ top }) => { el.scrollTop = top; },
+    };
+    el.classList = makeClassList(el);
+    return el;
+  }
+  function HTMLInputElement() {}
+  Object.defineProperty(HTMLInputElement.prototype, 'value', {
+    configurable: true,
+    get() { return this._value; },
+    set(v) { this._value = String(v); },
+  });
+  const doc = {
+    createElement: (tag) => makeEl(tag),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    get activeElement() { return activeElement; },
+  };
+  const win = {
+    innerWidth: 390,
+    innerHeight: 844,
+    document: doc,
+    HTMLInputElement,
+    Event: function (type) { this.type = type; this.preventDefault = () => {}; this.stopPropagation = () => {}; },
+    matchMedia: () => ({ matches: false }),
+    setTimeout: setTimer,
+    clearTimeout: clearTimer,
+  };
+  const c = vm.createContext({ ...win, window: win, document: doc, HTMLInputElement, Event: win.Event, setTimeout: setTimer, clearTimeout: clearTimer });
+  vm.runInContext(read('js/app-timepick.js'), c);
+  const parent = makeEl('div');
+  const inp = Object.assign(makeEl('input'), { id: 't1', required, _value: initial });
+  Object.setPrototypeOf(inp, HTMLInputElement.prototype);
+  parent.appendChild(inp);
+  let changes = 0;
+  inp.addEventListener('change', () => { changes++; });
+  c.enhanceTime(inp, {});
+  const btn = parent.querySelector('.msel-btn');
+  const pop = parent.querySelector('.mtime-pop');
+  const [colH, colM] = pop.querySelector('.mtime-wheel').children.filter((x) => x.classList.contains('mtime-col'));
+  const doneBtn = pop.querySelector('.mtime-done');
+  return {
+    inp, btn, pop, colH, colM, doneBtn, flushTimers,
+    get changes() { return changes; },
+    get active() { return activeElement; },
+  };
+}
+
+test('振る舞い: 空の任意欄は開いてスクロールし「完了」を押しても空のまま（change も送らない）', () => {
+  const h = makeTimeHarness('', { required: false });
+  h.btn.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+  h.flushTimers(200);
+  h.colH.scrollTop = 12 * 44;
+  h.colH.dispatchEvent({ type: 'scroll' });
+  h.colM.scrollTop = 6 * 44;
+  h.colM.dispatchEvent({ type: 'scroll' });
+  h.flushTimers(200);
+  h.doneBtn.dispatchEvent({ type: 'click', target: h.doneBtn, preventDefault() {}, stopPropagation() {} });
+  assert.equal(h.inp.value, '');
+  assert.equal(h.changes, 0);
+  assert.equal(h.pop.hidden, true);
+});
+
+test('振る舞い: 10:42 から分を 50 へスクロールすると、42 が消えて繰り上がっても scrollTop が 50 の行（10×44）に合う', () => {
+  const h = makeTimeHarness('10:42', { required: true });
+  h.btn.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+  h.flushTimers(200);
+  const before = h.colM.children.map((x) => x.getAttribute('data-v'));
+  const idx50Before = before.indexOf('50');
+  assert.equal(idx50Before, 11, '42 が入っている間、50 は添字 11');
+  h.colM.scrollTop = idx50Before * 44;
+  h.colM.dispatchEvent({ type: 'scroll' });
+  h.flushTimers(200);
+  assert.equal(h.inp.value, '10:50');
+  const after = h.colM.children.map((x) => x.getAttribute('data-v'));
+  assert.ok(!after.includes('42'), '42 が一覧から消える');
+  const idx50After = after.indexOf('50');
+  assert.equal(idx50After, 10, '50 は添字 10 に繰り上がる');
+  assert.equal(h.colM.scrollTop, idx50After * 44, 'scrollTop が繰り上がり後の 50 の位置と一致する');
+});
+
+test('振る舞い: 10:00 から 12:00 へ変えても Esc で 10:00 に戻る。矢印キーだけでは値を変えない', () => {
+  const h = makeTimeHarness('10:00', { required: true });
+  h.btn.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+  h.flushTimers(200);
+  const opt10 = h.colH.querySelector('[data-v="10"]');
+  opt10.focus();
+  h.pop.dispatchEvent({ type: 'keydown', key: 'ArrowDown', target: opt10, preventDefault() {}, stopPropagation() {} });
+  assert.equal(h.active.getAttribute('data-v'), '11');
+  assert.equal(h.colH.scrollTop, 11 * 44);
+  h.colH.dispatchEvent({ type: 'scroll' });
+  h.flushTimers(200);
+  assert.equal(h.inp.value, '10:00', '矢印キーのスクロールでは確定しない');
+  const opt12 = h.colH.querySelector('[data-v="12"]');
+  h.pop.dispatchEvent({ type: 'click', target: opt12, preventDefault() {}, stopPropagation() {} });
+  assert.equal(h.inp.value, '12:00');
+  h.pop.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(h.inp.value, '10:00', 'Esc で開いたときの値に戻る');
+  assert.equal(h.pop.hidden, true);
+});
+

@@ -284,7 +284,7 @@ html[data-theme="dark"]{
   /* 案3 リキッドガラス トークン（墨） */
   --bg-ambient:radial-gradient(620px 380px at 14% 10%,rgba(233,166,121,.22),transparent 62%), radial-gradient(560px 380px at 88% 20%,rgba(92,148,198,.19),transparent 62%), radial-gradient(620px 420px at 76% 74%,rgba(164,118,200,.15),transparent 62%), radial-gradient(500px 360px at 18% 82%,rgba(62,168,138,.15),transparent 60%);
   --color-glass-header:rgba(40,34,28,.48);
-  --color-glass-dock:rgba(56,49,42,.44);
+  --color-glass-dock:rgba(44,38,32,.64);
   --color-glass-gear:rgba(58,50,42,.48);
   --color-glass-tab-active:rgba(243,194,163,.16);
   --color-glass-streak:rgba(255,255,255,.07);
@@ -521,11 +521,6 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
 .keycard p{margin:6px 0 0;font-size:var(--font-size-m);color:var(--color-text-secondary)}
 .keycard .quick{margin-top:10px}
 .keycard .keycard-msg{min-height:1.2em;margin-top:6px}
-.quick-prev{font-size:var(--font-size-s);color:var(--color-text-secondary);margin:5px 2px 0;min-height:1.2em}
-.quick-prev b{color:var(--color-text-primary)}
-.quick-prev a{color:var(--color-text-tertiary)}
-.quick-help{font-size:var(--font-size-s);color:var(--color-text-secondary);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-muted);padding:var(--spacing-2);margin:var(--spacing-2) 0 0}
-.quick-help code{font-size:var(--font-size-s);background:var(--color-background-surface);border:1px solid var(--color-border-subtle);padding:0 var(--spacing-1);border-radius:var(--radius-element)}
 
 /* ---- 今日のサマリー（台帳の集計行） ---- */
 .sum{margin:var(--spacing-3) 0 0;border:0;border-radius:var(--radius-glass-card);background:var(--color-sum-bg);box-shadow:var(--shadow-sum);padding:0 12px 10px;transition:box-shadow 180ms var(--motion-ease-out)}
@@ -737,7 +732,6 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--color-fo
   .ftools .chip,header .tab{min-height:var(--target-min)}
   .icon-chip{min-width:var(--target-min)}
   .group-link{min-height:var(--target-min);display:inline-flex;align-items:center}
-  .quick-prev a{display:inline-flex;align-items:center;min-height:var(--target-min)}
 }
 textarea{resize:vertical;min-height:64px}
 #searchBox{margin-top:0}
@@ -898,37 +892,40 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 .mtime-pop{width:min(268px,calc(100vw - 40px));max-height:none;overflow:visible;padding:var(--spacing-3);border-radius:var(--radius-glass-card)}
 .msel.is-right .mtime-pop{left:auto;right:0}
 .mtime-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--spacing-1);margin-bottom:var(--spacing-2)}
-.mtime-preset{min-height:36px;padding:0 var(--spacing-1);border:0;border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font:inherit;font-size:var(--font-size-s);font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out),scale 120ms var(--motion-ease-out)}
+.mtime-preset{min-height:var(--target-min);padding:0 var(--spacing-1);border:0;border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font:inherit;font-size:var(--font-size-s);font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out),scale 120ms var(--motion-ease-out)}
 .mtime-preset:active{scale:.97}
 .mtime-preset[aria-pressed="true"]{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
-.mtime-wheel{position:relative;height:200px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-radius:var(--radius-glass-tab);background:var(--color-background-muted);overflow:hidden}
-.mtime-band{position:absolute;left:var(--spacing-2);right:var(--spacing-2);top:50%;height:40px;transform:translateY(-50%);border-radius:var(--radius-glass-tab);background:var(--color-background-surface);box-shadow:var(--shadow-chip);pointer-events:none;z-index:1}
-.mtime-col{position:relative;z-index:2;height:200px;max-height:200px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;padding:80px 0;-webkit-mask-image:var(--wheel-mask);mask-image:var(--wheel-mask)}
+.mtime-wheel{position:relative;height:220px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-radius:var(--radius-glass-tab);background:var(--color-background-muted);overflow:hidden}
+.mtime-band{position:absolute;left:var(--spacing-2);right:var(--spacing-2);top:50%;height:44px;transform:translateY(-50%);border-radius:var(--radius-glass-tab);background:var(--color-background-surface);box-shadow:var(--shadow-chip);pointer-events:none;z-index:1}
+.mtime-col{position:relative;z-index:2;height:220px;max-height:220px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;padding:88px 0;-webkit-mask-image:var(--wheel-mask);mask-image:var(--wheel-mask)}
 .mtime-colon{position:relative;z-index:2;font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);color:var(--color-text-primary);padding:0 var(--spacing-1);user-select:none}
-.mtime-opt{width:100%;height:40px;min-height:40px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:var(--color-text-tertiary);font-family:var(--font-family-num);font-size:var(--font-size-xl);font-variant-numeric:tabular-nums;scroll-snap-align:center;cursor:pointer;transition:color 150ms var(--motion-ease-out),scale 120ms var(--motion-ease-out)}
+.mtime-opt{width:100%;height:44px;min-height:44px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:var(--color-text-tertiary);font-family:var(--font-family-num);font-size:var(--font-size-xl);font-variant-numeric:tabular-nums;scroll-snap-align:center;cursor:pointer;transition:color 150ms var(--motion-ease-out),scale 120ms var(--motion-ease-out)}
 .mtime-opt:active{scale:.97}
 .mtime-opt[aria-pressed="true"]{font-size:var(--font-size-3xl);font-weight:var(--font-weight-bold);color:var(--color-text-primary)}
 .mtime-opt:focus-visible{outline:2px solid var(--color-focus);outline-offset:-3px;border-radius:var(--radius-element)}
 .mtime-foot{display:flex;align-items:center;gap:var(--spacing-2);margin-top:var(--spacing-2);padding-top:0;border-top:0}
-.mtime-clear{border:0;border-radius:var(--radius-full);background:transparent;color:var(--color-text-secondary);min-height:40px;padding:0 var(--spacing-3);font-size:var(--font-size-m)}
-.mtime-done{margin-left:auto;border-radius:var(--radius-full);min-height:40px;padding:6px var(--spacing-5);font-size:var(--font-size-m)}
+.mtime-clear{border:0;border-radius:var(--radius-full);background:transparent;color:var(--color-text-secondary);padding:0 var(--spacing-3);font-size:var(--font-size-m)}
+.mtime-done{margin-left:auto;border-radius:var(--radius-full);min-height:var(--target-min);padding:6px var(--spacing-5);font-size:var(--font-size-m)}
 /* ---- 自作の日付選択（js/app-datepick.js）。欄の中で通常フロー展開し、ダイアログや固定ボタン帯を覆わない ---- */
 .mdate{width:100%}
 .mdate-btn{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-2);width:100%;min-height:var(--target-min);padding:var(--spacing-1) var(--spacing-2);border:0;border-bottom:1.5px dotted var(--color-rule-dotted);background:transparent;color:var(--color-text-primary);font:inherit;text-align:left;cursor:pointer}
-.mdate-btn,.mdate-nav,.mdate-sc,.mdate-clear,.mdate-day{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
-.mdate-btn:active,.mdate-nav:active,.mdate-sc:active,.mdate-clear:active,.mdate-day:active{scale:.97}
+.mdate-btn,.mdate-nav,.mdate-sc,.mdate-jump,.mdate-clear,.mdate-day{transition:transform 180ms ease-out,translate 180ms ease-out,scale 180ms ease-out,box-shadow 180ms ease-out,background-color 180ms ease-out,border-color 180ms ease-out,color 180ms ease-out}
+.mdate-btn:active,.mdate-nav:active,.mdate-sc:active,.mdate-jump:active,.mdate-clear:active,.mdate-day:active{scale:.97}
 .mdate-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:1px}
 .mdate-btn.is-empty span:first-child{color:var(--color-text-tertiary)}
 .mdate-pop{margin-top:var(--spacing-2);padding:var(--spacing-3);border:1px solid var(--color-border);border-radius:var(--radius-glass-card);background:var(--color-background-surface);color:var(--color-text-primary);box-shadow:var(--shadow-popover);max-width:100%;box-sizing:border-box}
 .mdate-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--spacing-1);margin-bottom:var(--spacing-2)}
-.mdate-sc{min-height:38px;padding:0 var(--spacing-2);border:0;border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font:inherit;font-size:var(--font-size-m);cursor:pointer}
+.mdate-sc{min-height:var(--target-min);padding:0 var(--spacing-2);border:0;border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font:inherit;font-size:var(--font-size-m);white-space:nowrap;cursor:pointer}
 .mdate-sc[aria-pressed="true"]{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
 .mdate-head{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-1)}
 .mdate-head strong{flex:1;text-align:center;font-size:var(--font-size-l);white-space:nowrap}
-.mdate-nav,.mdate-clear{min-width:var(--target-min);min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-full);background:var(--color-background-surface);color:var(--color-text-primary);font:inherit;cursor:pointer}
+.mdate-nav,.mdate-jump,.mdate-clear{min-width:var(--target-min);min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-full);background:var(--color-background-surface);color:var(--color-text-primary);font:inherit;cursor:pointer}
 .mdate-nav{font-size:var(--font-size-2xl)}
-.mdate-clear{padding:0 var(--spacing-3);font-size:var(--font-size-m)}
-.mdate-actions{display:flex;justify-content:flex-end;margin:var(--spacing-1) 0}
+.mdate-jump,.mdate-clear{padding:0 var(--spacing-3);font-size:var(--font-size-m)}
+.mdate-jump{color:var(--color-text-secondary)}
+.mdate-clear{margin-left:auto}
+.mdate-actions{display:flex;align-items:center;gap:var(--spacing-2);margin:var(--spacing-1) 0}
+.mdate-actions[hidden],.mdate-jump[hidden]{display:none}
 .mdate-grid{display:block;text-align:center}
 .mdate-weekdays,.mdate-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 .mdate-weekday{padding:var(--spacing-1) 0;color:var(--color-text-secondary);font-size:var(--font-size-s)}
@@ -939,7 +936,7 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 .mdate-day.selected{background:var(--color-accent-soft);color:var(--color-accent-ink);font-weight:var(--font-weight-bold);box-shadow:var(--shadow-glass-tab-active)}
 .mdate-day:focus-visible,.mdate-day.keyboard-active{outline:2px solid var(--color-focus);outline-offset:-2px}
 .move-row .mdate{width:auto;flex:1}
-.two>.mdate{grid-column:1/-1}
+.two>.mdate,.two>.field:has(.mdate-btn[aria-expanded="true"]){grid-column:1/-1}
 .move-row .mdate-btn{min-height:var(--target-min);border:1px solid var(--color-border);border-radius:var(--radius-element);background:var(--color-background-surface)}
 .move-date-label{font-size:var(--font-size-s);color:var(--color-text-secondary)}
 /* WebClass の並び順の見出し */
@@ -1020,7 +1017,7 @@ dialog.paper>.dlg-in{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behav
 .lv-gauge{width:76px;height:8px;border:0;border-radius:var(--radius-full);position:relative;background:var(--color-gauge-track);box-shadow:var(--shadow-inset-gauge);overflow:hidden}
 .lv-gauge b{position:absolute;left:0;top:0;bottom:0;background:var(--color-gauge-fill);border-radius:var(--radius-full);width:0}
 .lv-gauge b.grow{transition:width .9s .2s ease-out}
-.lv-streak{border:0;padding:1px 8px;border-radius:var(--radius-full);background:var(--color-glass-streak);box-shadow:none;color:var(--color-text-primary)}
+.lv-streak{border:0;padding:1px 8px;border-radius:var(--radius-full);background:var(--color-streak-bg);box-shadow:none;color:var(--color-text-primary)}
 .lv-streak.warn{border:1px solid var(--color-text-primary);color:var(--color-text-primary);font-weight:var(--font-weight-bold);animation:pulse-soft 1.8s ease-in-out infinite}
 .sync-flash{color:var(--color-routine);font-weight:var(--font-weight-bold);animation:q-up .25s both;transition:opacity .4s}
 .sync-flash.out{opacity:0}
@@ -1277,7 +1274,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 .cal-foot{margin:var(--spacing-3) 0 0;padding-top:10px;border-top:1px solid var(--color-border);display:flex;flex-wrap:wrap;align-items:center;gap:8px var(--spacing-4)}
 .cal-foot .cal-opt{margin:0}
 .cal-settings{flex-basis:100%}
-.cal-settings summary{display:inline-flex;align-items:center;gap:var(--spacing-1);min-height:36px;padding:0 var(--spacing-3);border:1px solid var(--color-border);border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font-size:var(--font-size-m);cursor:pointer;list-style:none;transition:background-color 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out),border-color 150ms var(--motion-ease-out)}
+.cal-settings summary{display:inline-flex;align-items:center;gap:var(--spacing-1);min-height:var(--target-min);padding:0 var(--spacing-3);border:1px solid var(--color-border);border-radius:var(--radius-full);background:var(--color-background-muted);color:var(--color-text-secondary);font-size:var(--font-size-m);cursor:pointer;list-style:none;transition:background-color 150ms var(--motion-ease-out),color 150ms var(--motion-ease-out),border-color 150ms var(--motion-ease-out)}
 .cal-settings summary::-webkit-details-marker{display:none}
 .cal-settings[open] summary{background:var(--color-accent-soft);color:var(--color-accent-ink);border-color:transparent;font-weight:var(--font-weight-bold)}
 .cal-settings-caret{display:inline-block;transition:transform 150ms var(--motion-ease-out)}
@@ -1532,7 +1529,7 @@ main[inert],.fab[inert]{opacity:.55}
   .chip:hover,.tab:hover{color:var(--color-text-primary)}
   .tab:not([aria-selected="true"]):hover{background:var(--color-done-btn-hover)}
   .tab[aria-selected="true"]:hover{color:var(--color-accent-ink)}
-  .nav:hover,.act.main:hover,.msel-btn:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-clear:hover{border-color:var(--color-text-tertiary);text-decoration:none}
+  .nav:hover,.act.main:hover,.msel-btn:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-jump:hover,.mdate-clear:hover{border-color:var(--color-text-tertiary);text-decoration:none}
   .mdate-day:hover{background:var(--color-background-muted)}
   .mdate-sc:hover,.mtime-preset:hover{background:var(--color-accent-soft);color:var(--color-accent-ink)}
   .mtime-opt:hover{color:var(--color-text-primary)}
@@ -1540,7 +1537,7 @@ main[inert],.fab[inert]{opacity:.55}
 @media (max-width:720px){
   .fab:hover{translate:none;box-shadow:none;background:transparent;color:var(--color-text-primary)}
 }
-@media (prefers-reduced-motion:reduce){.btn,.chip,.fab,.gear,.nav,.tab,.act.main,.card,.card .done-btn,.rec-do,.rec-text,.quick,.quick button,.picks.has-rec,.sum,.msel-btn,.mtime-opt,.mtime-preset,.mtime-done,.mdate-btn,.mdate-nav,.mdate-sc,.mdate-clear,.mdate-day,.cal-settings summary,.cal-settings-caret{transition:none!important} .btn:hover,.chip:hover,.fab:hover,.gear:hover,.nav:hover,.tab:hover,.act.main:hover,.card .done-btn:hover,.rec-do:hover,.msel-btn:hover,.mtime-opt:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-sc:hover,.mtime-preset:hover,.mdate-clear:hover,.mdate-day:hover{translate:none!important} .btn:active,.chip:active,.fab:active,.gear:active,.nav:active,.tab:active,.act.main:active,.card .done-btn:active,.rec-do:active,.rec-text:active,.quick button:active,.msel-btn:active,.mtime-opt:active,.mtime-preset:active,.mtime-done:active,.mdate-btn:active,.mdate-nav:active,.mdate-sc:active,.mdate-clear:active,.mdate-day:active{scale:1!important}}
+@media (prefers-reduced-motion:reduce){.btn,.chip,.fab,.gear,.nav,.tab,.act.main,.card,.card .done-btn,.rec-do,.rec-text,.quick,.quick button,.picks.has-rec,.sum,.msel-btn,.mtime-opt,.mtime-preset,.mtime-done,.mdate-btn,.mdate-nav,.mdate-sc,.mdate-jump,.mdate-clear,.mdate-day,.cal-settings summary,.cal-settings-caret{transition:none!important} .btn:hover,.chip:hover,.fab:hover,.gear:hover,.nav:hover,.tab:hover,.act.main:hover,.card .done-btn:hover,.rec-do:hover,.msel-btn:hover,.mtime-opt:hover,.mdate-btn:hover,.mdate-nav:hover,.mdate-sc:hover,.mdate-jump:hover,.mtime-preset:hover,.mdate-clear:hover,.mdate-day:hover{translate:none!important} .btn:active,.chip:active,.fab:active,.gear:active,.nav:active,.tab:active,.act.main:active,.card .done-btn:active,.rec-do:active,.rec-text:active,.quick button:active,.msel-btn:active,.mtime-opt:active,.mtime-preset:active,.mtime-done:active,.mdate-btn:active,.mdate-nav:active,.mdate-sc:active,.mdate-jump:active,.mdate-clear:active,.mdate-day:active{scale:1!important}}
 /* カテゴリーのアイコン：文字の高さに合わせた小さな画像（行の高さを変えない） */
 .cat-ico{display:inline-block;width:1.15em;height:1.15em;margin-right:var(--spacing-1);vertical-align:-.2em;border-radius:var(--radius-inner);object-fit:cover;flex-shrink:0}
 .witem .cat-ico{align-self:center;margin-right:0}
@@ -1656,6 +1653,7 @@ main[inert],.fab[inert]{opacity:.55}
     -webkit-backdrop-filter:var(--glass-blur-header);backdrop-filter:var(--glass-blur-header);
     box-shadow:var(--shadow-glass-rim)
   }
+  .lv-streak{background:var(--color-glass-streak)}
   .gear{
     background:var(--glass-sheen),var(--color-glass-gear);
     -webkit-backdrop-filter:var(--glass-blur-gear);backdrop-filter:var(--glass-blur-gear);
@@ -1694,13 +1692,12 @@ main[inert],.fab[inert]{opacity:.55}
   .msel-list,.mdate-pop{
     background:var(--color-glass-popover);
     border-color:transparent;
-    -webkit-backdrop-filter:var(--glass-blur-pop);backdrop-filter:var(--glass-blur-pop);
     box-shadow:var(--shadow-glass-rim),var(--shadow-popover)
   }
+  .msel-list{-webkit-backdrop-filter:var(--glass-blur-pop);backdrop-filter:var(--glass-blur-pop)}
   .mdate-pop{background:var(--glass-sheen),var(--color-glass-panel)}
   .cal-main.paper{
     background:var(--glass-sheen),var(--color-glass-panel);
-    -webkit-backdrop-filter:var(--glass-blur-dlg);backdrop-filter:var(--glass-blur-dlg);
     box-shadow:var(--shadow-glass-rim),var(--shadow-glass)
   }
   .cal-head .nav,.mdate-nav{

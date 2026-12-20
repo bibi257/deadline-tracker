@@ -4,11 +4,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const read=(f)=>readFileSync(new URL(`../../${f}`,import.meta.url),'utf8');
 const ctx=vm.createContext({}); vm.runInContext(read('js/app-datepick.js'),ctx);
-const {ddateCells,enhanceDate}=ctx;
+const {ddateCells,ddateOffsetKey,enhanceDate}=ctx;
 test('ddateCells: 月曜始まりではなく日曜始まりの42マス。月初・末を含む',()=>{
   const c=Array.from(ddateCells(2026,11));
   assert.equal(c.length,42); assert.equal(c[0].key,'2026-11-29'); assert.equal(c[2].key,'2026-12-01'); assert.equal(c[33].key,'2027-01-01');
   assert.equal(c.filter(x=>x.current).length,31);
+});
+test('ddateOffsetKey: 月末・年末・うるう年を正しく繰り上げる',()=>{
+  assert.equal(ddateOffsetKey(new Date(2026,11,20),0),'2026-12-20');
+  assert.equal(ddateOffsetKey(new Date(2026,11,31),1),'2027-01-01');
+  assert.equal(ddateOffsetKey(new Date(2024,1,28),1),'2024-02-29');
+  assert.equal(ddateOffsetKey(new Date(2026,11,20),7),'2026-12-27');
+  assert.equal(ddateOffsetKey(new Date(2026,11,28),7),'2027-01-04');
 });
 test('ddateCells: 2026年12月1日は火曜列（週が行、曜日が列）に配置される',()=>{
   const cells=Array.from(ddateCells(2026,11)), first=cells.findIndex(x=>x.key==='2026-12-01');
@@ -30,17 +37,22 @@ test('登録ダイアログと回移動の日付欄を自作ピッカーに渡�
   assert.match(read('js/app-sync.js'),/\.mdate-btn\[aria-expanded="true"\]/);
   assert.match(read('js/app-datepick.js'),/aria-current","date"/);
   assert.match(read('js/app-datepick.js'),/PageUp/);
-  assert.match(read('css/styles.css'),/\.two>\.mdate\{grid-column:1\/-1\}/);
+  assert.match(read('css/styles.css'),/\.two>\.mdate/);
+  assert.match(read('css/styles.css'),/\.two>\.field:has\(\.mdate-btn\[aria-expanded="true"\]\)/);
   assert.match(read('index.html'),/<script src="js\/app-datepick\.js\?v=dev"><\/script>/);
 });
-test('日付ピッカー: 上部に 今日 / 明日 / 来週 のショートカットピルを備え、見出しの今日ボタンは残さない',()=>{
+test('日付ピッカー: 上部に 今日 / 明日 / 1週間後 のショートカットピルと 今月へ戻る を備え、見出しの今日ボタンは残さない',()=>{
   const src=read('js/app-datepick.js');
   const css=read('css/styles.css');
   assert.match(src,/mdate-shortcuts/);
   assert.match(src,/mdate-sc/);
-  assert.match(src,/\["今日",0\],\["明日",1\],\["来週",7\]/);
+  assert.match(src,/\["今日",0\],\["明日",1\],\["1週間後",7\]/);
+  assert.match(src,/mdate-jump/);
+  assert.match(src,/今月へ戻る/);
+  assert.match(src,/render\(true\);var b=grid\.querySelector\("\.today"\);if\(b\)b\.focus\(\);syncActions\(\);/,'今月へ戻るで focusout が閉じてしまわないよう focus 後に hidden にする');
   assert.doesNotMatch(src,/todayBtn/);
   assert.match(css,/\.mdate-shortcuts\{/);
-  assert.match(css,/\.mdate-sc\{/);
+  assert.match(css,/\.mdate-sc\{[^}]*white-space:nowrap/);
+  assert.match(css,/\.mdate-jump\{/);
 });
 

@@ -2,6 +2,8 @@
 // 元の input type="time" は隠して「値の置き場」として残す。値の読み書き（.value・change・required・disabled）は今までどおり input で行い、
 // 隣に作ったボタンとパネルは、その表示を input に合わせるだけ（js/app-select.js の enhanceSelect と同じ考え方）。
 // 名前：enhanceTime（画面に付ける）・mtimeHours・mtimeMinutes（純粋な関数。test/unit/timepick.test.js が確かめる）。
+// 操作の決まり：タッチ／マウスのスクロールは、値が入っている欄だけ停止後（80ms）に帯の値へ追従する（空の欄には入れない）。
+// キーボードの ↑↓・Home・End はフォーカスと帯の表示位置だけを動かし、Enter／Space で確定する。Esc（またはダイアログの cancel）は開いたときの値に戻して閉じる。「完了」とパネル外の操作は今の値を保つ。
 // ファイルの先頭では document に触れない（テストが vm に読み込むため）。
 // 読み込み順は scripts/build.mjs の APP_SCRIPTS（index.html と同じ）。
 "use strict";
@@ -53,7 +55,7 @@ function enhanceTime(inp, opts){
   caret.setAttribute("aria-hidden","true");
   btn.appendChild(val);
   btn.appendChild(caret);
-  var ITEM_H=40, PRESETS=["09:00","12:00","17:00","23:59"];
+  var ITEM_H=44, PRESETS=["09:00","12:00","17:00","23:59"];
   function reducedMotion(){
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
@@ -115,7 +117,7 @@ function enhanceTime(inp, opts){
   wrap.appendChild(inp);
   inp.hidden=true;
 
-  var open=false, lastMinsKey="";
+  var open=false, lastMinsKey="", openValue="";
   var progH=false, progM=false, progTimerH=0, progTimerM=0, snapTimerH=0, snapTimerM=0;
 
   /* 表示を input に追いつかせる */
@@ -182,10 +184,10 @@ function enhanceTime(inp, opts){
     var useSmooth=!!smooth && !reducedMotion();
     if(isH){
       clearTimeout(snapTimerH); clearTimeout(progTimerH); progH=true;
-      progTimerH=setTimeout(function(){ progH=false; },useSmooth?320:80);
+      progTimerH=setTimeout(function(){ progH=false; },useSmooth?320:160);
     }else{
       clearTimeout(snapTimerM); clearTimeout(progTimerM); progM=true;
-      progTimerM=setTimeout(function(){ progM=false; },useSmooth?320:80);
+      progTimerM=setTimeout(function(){ progM=false; },useSmooth?320:160);
     }
     if(useSmooth && col.scrollTo) col.scrollTo({top:top,behavior:"smooth"});
     else col.scrollTop=top;
@@ -241,13 +243,14 @@ function enhanceTime(inp, opts){
       top=Math.max(top,d.top);
       right=Math.min(right,d.right);
     }
-    if(bottom-r.bottom<320 && r.top-top>bottom-r.bottom) wrap.classList.add("is-up");
+    if(bottom-r.bottom<360 && r.top-top>bottom-r.bottom) wrap.classList.add("is-up");
     var popW=pop.offsetWidth||268;
     if(r.left+popW>right-8) wrap.classList.add("is-right");
   }
   function openPop(){
     if(open || inp.disabled) return;
     open=true;
+    openValue=desc.get.call(inp)||"";
     render();
     pop.hidden=false;
     btn.setAttribute("aria-expanded","true");
@@ -269,6 +272,12 @@ function enhanceTime(inp, opts){
     wrap.classList.remove("is-right");
     document.removeEventListener("pointerdown",outside,true);
     if(back) btn.focus();
+  }
+  /* Esc（またはダイアログの cancel）は、開いたときの値に戻して閉じる */
+  function cancelPop(){
+    if(!open) return;
+    if((desc.get.call(inp)||"")!==openValue) put(openValue);
+    closePop(true);
   }
   function outside(e){
     if(!wrap.contains(e.target)) closePop(false);
@@ -307,10 +316,10 @@ function enhanceTime(inp, opts){
     new MutationObserver(function(){ sync(); }).observe(inp,{attributes:true,attributeFilter:["disabled","required"]});
   }
   if(inp.form) inp.form.addEventListener("reset",function(){ setTimeout(sync,0); });
-  // ダイアログが閉じたらパネルも閉じる。Esc はパネルを閉じるだけ（ダイアログは閉じない）
+  // ダイアログが閉じたらパネルも閉じる。Esc は開いたときの値に戻してパネルを閉じるだけ（ダイアログは閉じない）
   if(dlgEl){
     dlgEl.addEventListener("close",function(){ closePop(false); });
-    dlgEl.addEventListener("cancel",function(e){ if(open){ e.preventDefault(); closePop(true); } });
+    dlgEl.addEventListener("cancel",function(e){ if(open){ e.preventDefault(); cancelPop(); } });
   }
 
   wireSnap(colH,"h");
@@ -335,15 +344,15 @@ function enhanceTime(inp, opts){
     var b=e.target.closest?e.target.closest(".mtime-opt"):null;
     if(b){ choose(b.getAttribute("data-k"), b.getAttribute("data-v")); return; }
     if(e.target.closest && e.target.closest(".mtime-done")){
-      closePop(true); // 空のままなら空のまま閉じる（Esc・パネルの外を押したときと同じ）
+      closePop(true); // 空のままなら空のまま閉じる（パネルの外を押したときと同じ）
       return;
     }
     if(e.target.closest && e.target.closest(".mtime-clear")){ put(""); closePop(true); }
   });
-  /* キーボード：↑↓ で同じ列の前後、←→ で時と分の列を行き来、Esc で閉じる。Enter・Space は項目のボタンを押す */
+  /* キーボード：↑↓ で同じ列の前後、←→ で時と分の列を行き来、Esc で開いたときの値に戻して閉じる。Enter・Space は項目のボタンを押す */
   pop.addEventListener("keydown",function(e){
     var k=e.key, cur=document.activeElement;
-    if(k==="Escape"){ e.preventDefault(); e.stopPropagation(); closePop(true); return; }
+    if(k==="Escape"){ e.preventDefault(); e.stopPropagation(); cancelPop(); return; }
     if(!cur || !cur.classList || !cur.classList.contains("mtime-opt")) return;
     var col=cur.parentNode, items=Array.prototype.slice.call(col.children), i=items.indexOf(cur), to=null;
     if(k==="ArrowDown") to=items[Math.min(i+1,items.length-1)];

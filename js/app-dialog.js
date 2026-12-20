@@ -17,7 +17,6 @@ dlg.addEventListener("close",function(){
   // キャンセル等で閉じた場合、隔離修復中の状態が残っているとバグの元になるためリセットする
   // (保存成功時は既にnullにしている。ここで消えるのは「修復せず閉じた」場合のみ)
   fixingQuarantineId=null;
-  fromQuick=false;
   occMove=null;
   setTimeout(runDeferredRefresh,0); // 開いている間に保留した、保存先の取り込みを行う
 });
@@ -371,7 +370,6 @@ dlgForm.addEventListener("submit",function(e){
       toast("修復して一覧に戻しました");
     }
   }
-  if(fromQuick){ quickText=""; fromQuick=false; }
   save(); render();
   highlightJustAdded();
   autoSyncIfConfigured();
