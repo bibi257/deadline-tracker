@@ -158,7 +158,9 @@ function enhanceTime(inp, opts){
       colM.textContent="";
       mins.forEach(function(x){ colM.appendChild(opt(x,"m",false)); });
       lastMinsKey=minsKey;
-      colM.scrollTop=sm;
+      // 分の一覧が変わると項目の位置がずれる（5分おきでない値が消える・増える）。前のスクロール位置を戻すと、
+      // 帯の数字と選んだ値が食い違うので、選んでいる分を帯に合わせる
+      if(p) scrollToVal(colM,p[1],false); else colM.scrollTop=sm;
     }
     markCol(colH,p?p[0]:null);
     markCol(colM,p?p[1]:null);

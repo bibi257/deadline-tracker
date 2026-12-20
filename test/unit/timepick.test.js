@@ -90,3 +90,12 @@ test('ドラムロール時刻ピッカー: プリセット・ガラス帯・完
   assert.match(css, /\.msel\.is-right \.mtime-pop\{left:auto;right:0\}/);
 });
 
+
+test('ドラムロール: 分の一覧を作り直したら、前のスクロール位置ではなく、選んでいる分を帯に合わせる（5分おきでない値が消えると項目がずれ、帯の数字と値が食い違うため）', () => {
+  const src = read('js/app-timepick.js');
+  const at = src.indexOf('if(minsKey!==lastMinsKey){');
+  assert.ok(at >= 0, '分の一覧を作り直す箇所がある');
+  const block = src.slice(at, src.indexOf('\n    }', at));
+  assert.match(block, /scrollToVal\(colM,\s*p\[1\],\s*false\)/);
+  assert.doesNotMatch(block, /^\s*colM\.scrollTop=sm;\s*$/m, '値があるときに、前の位置をそのまま戻さない');
+});
