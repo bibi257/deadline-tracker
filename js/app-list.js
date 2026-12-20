@@ -107,7 +107,7 @@ function groupTitle(label,items,openEnded,dateOf){
 
 function renderList(){
   if(needsKeyCard(CF, !!store.get("cf-key"), _cfAuthStopped, _cfKeyOk)) main.appendChild(keyCard());
-  main.appendChild(quickBar());
+  // 一覧上部のかんたん入力は表示しない（登録は下部の「＋ 予定を登録」／スマホドックの「新規予定」に集約。parseQuick 等はテスト・互換のため残す）
   main.appendChild(picksSection());
   main.appendChild(todaySummary());
   main.appendChild(listFilterRow());

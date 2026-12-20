@@ -410,7 +410,7 @@ test('影: --shadow-paper は dialog の規則だけ（用紙の影）', () => {
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-paper)'))
     .map((m) => m[1].trim());
-  assert.deepEqual(blocks, ['dialog']);
+  assert.deepEqual(blocks, ['dialog', 'dialog.paper', 'dialog.paper']);
 });
 
 test('影: 半券カードは縁取りなしで穏やかな立体影を持ち、完了券は影を消す', () => {
@@ -509,7 +509,7 @@ test('刊頭: 左の列（題字と1行の日付）は、右の歯車2つ分（1
 
 test('半券: 券の縁・面・完了操作の寸法を守り、装飾は件数に比例させない', () => {
   const card = compBlock('.card');
-  assert.match(card, /border-radius:var\(--radius-sticky\)/);
+  assert.match(card, /border-radius:var\(--radius-glass-item\)/);
   assert.match(card, /border:0/);
   assert.match(card, /background:var\(--color-card-bg\)/);
   assert.doesNotMatch(card, /background-image|rotate/);
@@ -639,10 +639,10 @@ test('ページの地: 柿は単色、墨は和紙画像を固定層に敷き、
   assert.match(layer, /inset:0/);
   assert.match(layer, /z-index:-2/, '背景の図形（-1）より後ろ');
   assert.match(layer, /pointer-events:none/);
-  const bg = 'background:var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat';
+  const bg = 'background:var(--bg-ambient),var(--color-background-body) var(--img-washi) 0 0/var(--washi-size) repeat';
   const header = compBlock('header');
   assert.equal(THEME_BLOCKS.kaki['--img-washi'], 'none');
-  assert.ok(layer.includes(bg), '固定層はテーマの画像変数を使う');
+  assert.ok(layer.includes(bg), '固定層は微光グラデとテーマの画像変数を使う');
   assert.match(header, /background:var\(--color-header-bg\)/);
   assert.match(header, /box-shadow:var\(--shadow-header\)/);
   assert.doesNotMatch(header, /backdrop-filter|transform:|contain:/);
@@ -702,7 +702,70 @@ test('影: --shadow-popover は自作プルダウンと日付カレンダーの�
   const blocks = [...components.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((m) => m[2].includes('var(--shadow-popover)'))
     .map((m) => m[1].trim());
-  assert.deepEqual(blocks, ['.msel-list', '.mdate-pop']);
+  assert.deepEqual(blocks, ['.msel-list', '.mdate-pop', '.msel-list,.mdate-pop', '.msel-list,.mdate-pop']);
+});
+
+test('ガラス層: header 本体には backdrop-filter を付けず、header::before でぼかし、prefers-reduced-transparency で不透明に戻す', () => {
+  const supportsAt = components.indexOf('@supports ((backdrop-filter:blur(1px))');
+  assert.ok(supportsAt >= 0, 'backdrop-filter の @supports ブロックがある');
+  const reducedAt = components.indexOf('@media (prefers-reduced-transparency:reduce){');
+  assert.ok(reducedAt > supportsAt, 'prefers-reduced-transparency のフォールバックがある');
+  const supports = components.slice(supportsAt, reducedAt);
+  const sHeader = /\n\s*header\{([^}]*)\}/.exec(supports);
+  assert.ok(sHeader, '@supports 内に header の背景透明化がある');
+  assert.doesNotMatch(sHeader[1], /backdrop-filter|transform:|contain:/, 'スマホの .tabs fixed を壊す指定を header 本体に書かない');
+  assert.match(supports, /header::before\{[^}]*backdrop-filter:var\(--glass-blur-header\)/);
+  assert.match(supports, /header \.tabs\{[^}]*backdrop-filter:var\(--glass-blur-dock\)/);
+  assert.match(supports, /\.cal-main\.paper\{[^}]*backdrop-filter:var\(--glass-blur-dlg\)/);
+  assert.match(supports, /\.mtime-band\{[^}]*background:var\(--color-glass-band\)/);
+  const reduced = components.slice(reducedAt);
+  assert.match(reduced, /header\{background:var\(--color-header-bg\)/);
+  assert.match(reduced, /header::before\{[^}]*backdrop-filter:none/);
+  assert.match(reduced, /header \.tabs,\.tabs\{[^}]*backdrop-filter:none/);
+  assert.match(reduced, /\.cal-main\.paper\{[^}]*backdrop-filter:none/);
+  assert.match(reduced, /dialog\.paper\{[^}]*backdrop-filter:none/);
+  assert.match(reduced, /\.msel-list,\.mdate-pop\{[^}]*backdrop-filter:none/);
+});
+
+test('配色の比（ガラス面）: 半透明のガラス面を地・カードに合成した色の上でも WCAG AA（4.5 以上）を満たす', () => {
+  const blendRgba = (rgbaStr, baseHex) => {
+    const m = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)$/.exec(rgbaStr);
+    assert.ok(m, `rgba 形式: ${rgbaStr}`);
+    const [, r, g, b, a] = m.map(Number);
+    const hex = `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+    return mixSrgb(hex, baseHex, a);
+  };
+  for (const [t, v] of Object.entries(THEME_BLOCKS)) {
+    const bases = [v['--color-background-body'], v['--color-card-bg']];
+    for (const base of bases) {
+      const hdr = blendRgba(v['--color-glass-header'], base);
+      const dock = blendRgba(v['--color-glass-dock'], base);
+      const pop = blendRgba(v['--color-glass-popover'], base);
+      const dlg = blendRgba(v['--color-glass-dialog'], base);
+      const acts = blendRgba(v['--color-glass-dialog-acts'], base);
+      const gear = blendRgba(v['--color-glass-gear'], base);
+      const chip = blendRgba(v['--color-glass-chip-tool'], base);
+      const panel = blendRgba(v['--color-glass-panel'], base);
+      const inner = blendRgba(v['--color-glass-inner'], pop);
+      const band = blendRgba(v['--color-glass-band'], inner);
+      const streak = blendRgba(v['--color-glass-streak'], hdr);
+      const activeTab = blendRgba(v['--color-glass-tab-active'], dock);
+      for (const fg of ['--color-text-primary', '--color-text-secondary', '--color-text-tertiary']) {
+        assert.ok(ratio(v[fg], hdr) >= 4.5, `${t}: header glass ${fg} on ${hdr} = ${ratio(v[fg], hdr).toFixed(2)}`);
+        assert.ok(ratio(v[fg], dock) >= 4.5, `${t}: dock glass ${fg} on ${dock} = ${ratio(v[fg], dock).toFixed(2)}`);
+        assert.ok(ratio(v[fg], pop) >= 4.5, `${t}: popover glass ${fg} on ${pop} = ${ratio(v[fg], pop).toFixed(2)}`);
+        assert.ok(ratio(v[fg], dlg) >= 4.5, `${t}: dialog glass ${fg} on ${dlg} = ${ratio(v[fg], dlg).toFixed(2)}`);
+        assert.ok(ratio(v[fg], panel) >= 4.5, `${t}: panel glass ${fg} on ${panel} = ${ratio(v[fg], panel).toFixed(2)}`);
+      }
+      assert.ok(ratio(v['--color-text-primary'], acts) >= 4.5, `${t}: dialog acts glass`);
+      assert.ok(ratio(v['--color-text-primary'], gear) >= 4.5, `${t}: gear glass`);
+      assert.ok(ratio(v['--color-text-primary'], chip) >= 4.5, `${t}: chip tool glass`);
+      assert.ok(ratio(v['--color-text-primary'], inner) >= 4.5, `${t}: inner glass ${inner} = ${ratio(v['--color-text-primary'], inner).toFixed(2)}`);
+      assert.ok(ratio(v['--color-text-primary'], band) >= 4.5, `${t}: band glass ${band} = ${ratio(v['--color-text-primary'], band).toFixed(2)}`);
+      assert.ok(ratio(v['--color-text-primary'], streak) >= 4.5, `${t}: streak glass`);
+      assert.ok(ratio(v['--color-accent-ink'], activeTab) >= 4.5, `${t}: active tab glass ${activeTab} = ${ratio(v['--color-accent-ink'], activeTab).toFixed(2)}`);
+    }
+  }
 });
 
 test('配色の比（用紙）: 2つのテーマで、本文の字は用紙・ダイアログ・2つの帯の上で 4.5 以上、点線の下線は 3 以上', () => {

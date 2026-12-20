@@ -33,3 +33,14 @@ test('登録ダイアログと回移動の日付欄を自作ピッカーに渡�
   assert.match(read('css/styles.css'),/\.two>\.mdate\{grid-column:1\/-1\}/);
   assert.match(read('index.html'),/<script src="js\/app-datepick\.js\?v=dev"><\/script>/);
 });
+test('日付ピッカー: 上部に 今日 / 明日 / 来週 のショートカットピルを備え、見出しの今日ボタンは残さない',()=>{
+  const src=read('js/app-datepick.js');
+  const css=read('css/styles.css');
+  assert.match(src,/mdate-shortcuts/);
+  assert.match(src,/mdate-sc/);
+  assert.match(src,/\["今日",0\],\["明日",1\],\["来週",7\]/);
+  assert.doesNotMatch(src,/todayBtn/);
+  assert.match(css,/\.mdate-shortcuts\{/);
+  assert.match(css,/\.mdate-sc\{/);
+});
+

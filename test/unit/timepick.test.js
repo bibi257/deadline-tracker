@@ -74,3 +74,19 @@ test('アプリの中の input type="time" は、すべて enhanceTime で置き
   assert.equal(inHtml, listed, 'index.html の時刻の欄と、app-dialog.js で置き換える数が同じ');
   assert.equal((tt.match(/type="time"/g) || []).length - (tt.match(/値の置き場は input type="time"/g) || []).length, 1);
 });
+
+test('ドラムロール時刻ピッカー: プリセット・ガラス帯・完了ボタン・右端のはみ出し防止を持つ', () => {
+  const src = read('js/app-timepick.js');
+  const css = read('css/styles.css');
+  assert.match(src, /PRESETS=\["09:00","12:00","17:00","23:59"\]/);
+  assert.match(src, /mtime-presets/);
+  assert.match(src, /mtime-wheel/);
+  assert.match(src, /mtime-band/);
+  assert.match(src, /mtime-done/);
+  assert.match(src, /is-right/);
+  assert.match(css, /\.mtime-wheel\{/);
+  assert.match(css, /\.mtime-band\{/);
+  assert.match(css, /\.mtime-col\{[^}]*scroll-snap-type:y mandatory/);
+  assert.match(css, /\.msel\.is-right \.mtime-pop\{left:auto;right:0\}/);
+});
+
