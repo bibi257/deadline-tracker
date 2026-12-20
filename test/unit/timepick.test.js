@@ -99,3 +99,12 @@ test('ドラムロール: 分の一覧を作り直したら、前のスクロー
   assert.match(block, /scrollToVal\(colM,\s*p\[1\],\s*false\)/);
   assert.doesNotMatch(block, /^\s*colM\.scrollTop=sm;\s*$/m, '値があるときに、前の位置をそのまま戻さない');
 });
+
+test('ドラムロール: 空の欄は、スクロールが止まっても「完了」を押しても値を入れない（任意の「終了」に勝手に 09:00 が入らない）', () => {
+  const src = read('js/app-timepick.js');
+  const snap = src.slice(src.indexOf('function wireSnap('), src.indexOf('/* パネル：開く・閉じる'));
+  assert.doesNotMatch(snap, /if\(!p\s*\|\|/, '空のとき（!p）に put しない');
+  assert.equal((snap.match(/if\(p && p\[[01]\]!==v\) put\(/g) || []).length, 2, '時と分のどちらも、値があるときだけ合わせる');
+  const done = src.slice(src.indexOf('e.target.closest(".mtime-done")'), src.indexOf('e.target.closest(".mtime-clear")'));
+  assert.doesNotMatch(done, /put\(/, '「完了」は値を入れずに閉じる');
+});

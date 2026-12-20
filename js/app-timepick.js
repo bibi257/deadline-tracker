@@ -204,6 +204,8 @@ function enhanceTime(inp, opts){
     if(idx>=items.length) idx=items.length-1;
     return items[idx].getAttribute("data-v")||fallback;
   }
+  /* スクロールが止まったら、帯の値に合わせる。ただし空の欄（任意の「終了」など）は、眺めているだけかもしれないので
+     値を入れない（入れると締切の意味や自動完了が変わる）。空の欄に入れるのは、項目かプリセットを押したときだけ */
   function wireSnap(col, kind){
     col.addEventListener("scroll",function(){
       if(!open) return;
@@ -214,14 +216,14 @@ function enhanceTime(inp, opts){
         snapTimerH=setTimeout(function(){
           if(!open || progH) return;
           var v=centeredVal(col,"09"), p=parts();
-          if(!p || p[0]!==v) put(v+":"+(p?p[1]:"00"));
+          if(p && p[0]!==v) put(v+":"+p[1]);
         },80);
       }else{
         clearTimeout(snapTimerM);
         snapTimerM=setTimeout(function(){
           if(!open || progM) return;
           var v=centeredVal(col,"00"), p=parts();
-          if(!p || p[1]!==v) put((p?p[0]:"09")+":"+v);
+          if(p && p[1]!==v) put(p[0]+":"+v);
         },80);
       }
     },{passive:true});
@@ -333,8 +335,7 @@ function enhanceTime(inp, opts){
     var b=e.target.closest?e.target.closest(".mtime-opt"):null;
     if(b){ choose(b.getAttribute("data-k"), b.getAttribute("data-v")); return; }
     if(e.target.closest && e.target.closest(".mtime-done")){
-      if(!parts()) put(centeredVal(colH,"09")+":"+centeredVal(colM,"00"));
-      closePop(true);
+      closePop(true); // 空のままなら空のまま閉じる（Esc・パネルの外を押したときと同じ）
       return;
     }
     if(e.target.closest && e.target.closest(".mtime-clear")){ put(""); closePop(true); }
