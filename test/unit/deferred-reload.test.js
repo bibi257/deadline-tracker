@@ -136,7 +136,7 @@ test('更新検知中に編集が始まったら1200ms後に保留し、新版�
   await check();
   await check();
   assert.equal(t.queue.length, 0, '同じ版なら、読み直さない');
-  assert.deepEqual(fetched, ['/', '/'], '確認で読むのは index.html だけ（#230）');
+  assert.deepEqual(fetched, ['/', '/'], '通信量を減らすため、確認で読むのは index.html だけ（js や css の変更は build-stamp で分かる）');
   stamps.set('/', '<meta name="build-stamp" content="two-version">');
   await check();
   busy.value = true;

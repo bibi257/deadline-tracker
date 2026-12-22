@@ -88,8 +88,9 @@ if("serviceWorker" in navigator && location.protocol!=="file:"){
 var APP_BUILD=null, _reloadPending=false;
 function checkForUpdate(){
   if(location.protocol==="file:") return;
-  // 見るのは index.html だけ（圧縮後 約5KB。10分ごとと、アプリに戻るたびに読むので小さくする）。
-  // build-stamp には画面のファイル全部の内容のハッシュが入る（scripts/build.mjs）ので、どれが変わっても気づける
+  // 見るのは index.html だけ（10分ごとと、アプリに戻るたびに読むので、通信量を小さくする）。配信する index.html の build-stamp には、
+  // スクリプトとスタイルの内容のハッシュが入っている（対象は scripts/build.mjs の STAMP_SOURCES）ので、どれかが変われば気づける。
+  // ルートのファイルをそのまま開いているとき（手元での確認など）は、build-stamp が dev のままなので気づけない
   fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(res){ return res.ok?res.text():null; })
     .then(function(html){
       if(!html) return;
