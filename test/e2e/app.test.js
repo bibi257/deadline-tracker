@@ -135,7 +135,7 @@ test('同期する内容を変える操作のあとは、自動同期を予約�
   assert.match(asked.at(-1), /他の端末にも反映されます/);
   assert.deepEqual(await state(), yes, 'JSON の読み込み');
   await page.reload();
-  assert.equal(await page.evaluate(() => store.get('backup-next-sync')), '1', '送る前に開き直しても、印は残る');
+  assert.notEqual(await page.evaluate(() => store.get('backup-next-sync') ?? '0'), '0', '送る前に開き直しても、印は残る');
 
   assert.deepEqual(await scheduled(() => purgeQuarantineItem('q1')), { timer: false, dirty: '0' }, '隔離は、この端末だけのもの');
   await done();

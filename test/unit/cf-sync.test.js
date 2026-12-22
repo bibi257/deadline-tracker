@@ -212,6 +212,20 @@ test('同期: JSON の読み込みのあとの1回だけ、上書き前の内容
   await A.auto();
   assert.deepEqual(urls, ['data?backup=1', 'data?backup=1', 'data']);
 
+  // 送っている間に、もう一度読み込んだとき：先の送信が成功しても、あとの読み込みの印は消さない
+  urls.length = 0;
+  A.edit('1回目の読み込み');
+  A.store.set('backup-next-sync', '100');
+  const pass = A.intercept;
+  A.intercept = async (u, o, real) => { const res = await pass(u, o, real); if (urls.length === 1) A.store.set('backup-next-sync', '200'); return res; };
+  await A.auto();
+  A.edit('2回目の読み込み');
+  await A.auto();
+  A.edit('ふつうの変更');
+  await A.auto();
+  assert.deepEqual(urls, ['data?backup=1', 'data?backup=1', 'data']);
+  A.intercept = pass;
+
   // 手動の同期でも同じ
   urls.length = 0;
   A.edit('また読み込んだ内容');
