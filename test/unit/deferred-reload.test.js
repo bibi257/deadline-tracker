@@ -119,10 +119,8 @@ test('visibilitychange と更新間隔のトリガーはいずれも呼び出し
 });
 
 test('更新検知中に編集が始まったら1200ms後に保留し、新版ごとに案内する', async () => {
-  const stamps = new Map([
-    ['/', '<meta name="build-stamp" content="one">'],
-    ['/js/app.js', 'js-one'], ['/css/styles.css', 'css-one'],
-  ]);
+  const stamps = new Map([['/', '<meta name="build-stamp" content="one">']]);
+  const fetched = [];
   const events = [], t = timers(), busy = { value: false };
   const app = loadAppFunctions(['checkForUpdate'], {
     APP_BUILD: null, _reloadPending: false, editingBusy: () => busy.value,
@@ -130,11 +128,15 @@ test('更新検知中に編集が始まったら1200ms後に保留し、新版�
     location: { protocol: 'https:', pathname: '/', href: 'https://x.test/' },
     fetch: async url => {
       const path = new URL(url, 'https://x.test').pathname;
+      fetched.push(path);
       return { ok: true, text: async () => stamps.get(path) };
     }, URL,
   }, ['APP_BUILD']);
   const check = async () => { app.checkForUpdate(); await new Promise(resolve => setTimeout(resolve, 0)); };
   await check();
+  await check();
+  assert.equal(t.queue.length, 0, '同じ版なら、読み直さない');
+  assert.deepEqual(fetched, ['/', '/'], '通信量を減らすため、確認で読むのは index.html だけ（js や css の変更は build-stamp で分かる）');
   stamps.set('/', '<meta name="build-stamp" content="two-version">');
   await check();
   busy.value = true;

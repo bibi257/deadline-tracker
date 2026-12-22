@@ -88,16 +88,14 @@ if("serviceWorker" in navigator && location.protocol!=="file:"){
 var APP_BUILD=null, _reloadPending=false;
 function checkForUpdate(){
   if(location.protocol==="file:") return;
-  // index.html・app.js・styles.css を見る（スタンプの更新を忘れて app.js や styles.css だけ変えた場合も、長さの違いで気づける）
-  var fresh=function(url){ return fetch(url+"?_="+Date.now(),{cache:"no-store"}).then(function(res){ return res.ok?res.text():null; }); };
-  var path=function(f){ return new URL(f,location.href).pathname; };
-  Promise.all([fresh(location.pathname), fresh(path("js/app.js")), fresh(path("css/styles.css"))])
-    .then(function(r){
-      var html=r[0], js=r[1], css=r[2];
-      if(!html || js===null || css===null) return;
-      // ビルドスタンプ（無ければ内容の長さ）を版番号として使う
+  // 見るのは index.html だけ（10分ごとと、アプリに戻るたびに読むので、通信量を小さくする）。配信する index.html の build-stamp には、
+  // スクリプトとスタイルの内容のハッシュが入っている（対象は scripts/build.mjs の STAMP_SOURCES）ので、どれかが変われば気づける。
+  // ルートのファイルをそのまま開いているとき（手元での確認など）は、build-stamp が dev のままなので気づけない
+  fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(res){ return res.ok?res.text():null; })
+    .then(function(html){
+      if(!html) return;
       var m=html.match(/<meta name="build-stamp" content="([^"]*)">/);
-      var build=(m?m[1]:"")+"/"+html.length+"/"+js.length+"/"+css.length;
+      var build=(m?m[1]:"")+"/"+html.length; // 長さは、build-stamp が無いページが返ったときのため
       if(APP_BUILD===null){ APP_BUILD=build; return; }
       if(build!==APP_BUILD){
         APP_BUILD=build;
