@@ -268,13 +268,14 @@ function savedDetail(memo) {
   const end = memo.indexOf(WC_AUTO_END, start);
   if (start < 0 || end < 0) return empty;
   const block = memo.slice(start, end);
-  // 添付とリンクはブロックの末尾にあるので、本文に同じ見出しの文字があっても間違えないよう、後ろから探す
+  // リンクはブロックの末尾にあるので、本文に同じ見出しの文字があっても間違えないよう、後ろから探す
   const linkAt = block.lastIndexOf('\n【WebClassリンク】\n');
   if (linkAt < 0) return empty;
-  const attAt = block.lastIndexOf('\n【添付URL】\n', linkAt);
+  // 添付の節とみなすのは、見出しのあとが最後まで添付の行だけのとき。添付の無い項目の本文に【添付URL】の行があっても、本文として残す
+  const att = /\n【添付URL】(?:\n・[^\n]*: https:\/\/\S+)+(?:\n・ほか \d+ 件（WebClassを参照）)?$/.exec(block.slice(0, linkAt));
+  const attText = att ? att[0] : '';
   const bodyAt = block.indexOf('\n【本文】\n');
-  const bodyEnd = attAt >= 0 ? attAt : linkAt;
-  const attText = attAt >= 0 ? block.slice(attAt, linkAt) : '';
+  const bodyEnd = att ? att.index : linkAt;
   return {
     bodyText: bodyAt >= 0 && bodyAt < bodyEnd ? block.slice(bodyAt + '\n【本文】\n'.length, bodyEnd) : '',
     attachments: attText.split('\n').flatMap((line) => {

@@ -1015,6 +1015,18 @@ test('詳細を取れなかった回（detailMissing）は、保存済みの本�
   assert.equal((await many.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [gone] }) })).body.docsChanged, false);
   await many.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...gone, submissionStatus: 'viewed' }] }) });
   assert.equal(section(await memo()), section(before));
+  // 本文に【添付URL】の行があっても、添付の有無にかかわらず、本文を途中で切らない
+  for (const files of [[], full.items[0].attachments]) {
+    const s = await setup();
+    const tricky = { ...full.items[0], bodyText: '前半の指示\n【添付URL】\n・後半の指示\n【WebClassリンク】\n最後の行', attachments: files };
+    await s.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [tricky] }) });
+    const saved = (await s.getDoc()).data.items[0].memo;
+    await s.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...tricky, bodyText: '', attachments: [], detailMissing: true, submissionStatus: 'viewed' }] }) });
+    const kept = (await s.getDoc()).data.items[0].memo;
+    const whole = (text) => text.slice(text.indexOf('【本文】'), text.lastIndexOf('【WebClassリンク】'));
+    assert.match(whole(saved), /最後の行/);
+    assert.equal(whole(kept), whole(saved));
+  }
   // 締切が読めなくなったときは、本文が未取得でも反映する（隠さない）
   const noDue = await setup();
   await noDue.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...full.items[0], dueAt: null }] }) });
