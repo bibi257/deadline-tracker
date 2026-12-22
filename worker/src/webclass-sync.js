@@ -743,7 +743,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
       existing.due = new Date(inc.dueAt).toISOString();
       delete existing.allDay;
     } else if (reopenAuto && !st.last_due) {
-      existing.due = noDueIso(inc.publishedDate, nowSec); // 締切が読めない。前の仮の日付のままだと大幅な期限切れに見えるため、新しく登録するときと同じ日付にする
+      existing.due = noDueIso(null, nowSec); // 締切が読めない。公開日や前の仮日付が古いと大幅な期限切れに見えるため、同期当日を仮日付にする
     }
     existing.memo = formatWebclassAutoBlock(inc, syncAtText);
     existing.seq = (existing.seq || 0) + 1;

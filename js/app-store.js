@@ -154,9 +154,9 @@ function load(){
       var typeFixed=false, startDropped=[];
       db.items=d.items.map(function(it){
         if(!it || typeof it!=="object" || Array.isArray(it)) return it;
-        var f=normalizeItemTypes(it);
+        var meta={}, f=normalizeItemTypes(it, meta);
         if(JSON.stringify(f)!==JSON.stringify(it)) typeFixed=true;
-        if(it.start && !f.start) startDropped.push(it.title);
+        if(meta.startDropped) startDropped.push(it.title);
         return f;
       });
       if(startDropped.length) toast(startDropNote(startDropped)); // 入れてあった値が消えるので、黙って直さない
@@ -295,12 +295,13 @@ function totalExp(){
 
 /* 開始を外した項目（題名の配列）を知らせる文 */
 function startDropNote(titles){
-  return "「"+titles[0]+"」"+(titles.length>1?"など"+titles.length+"件":"")+"は、開始が締切より後だったため開始を外しました";
+  var name=(typeof titles[0]==="string" && titles[0].trim())?titles[0]:"（無題）";
+  return "「"+name+"」"+(titles.length>1?"など"+titles.length+"件":"")+"は、開始が締切より後だったため開始を外しました";
 }
 /* 項目1件の型を、保存（Worker）の検査に通る形にそろえた新しいオブジェクトを返す。隔離はしない（id・title は見ない。due は開始との前後だけを見て、値は変えない）。
    取り込み（sanitizeIncomingItems）と、起動時の端末内データ（load）の両方で使う。端末内に古い型の項目が残っていると、
-   Worker が全体の保存を 400 で断り、自動同期が止まるため */
-function normalizeItemTypes(it){
+   Worker が全体の保存を 400 で断り、自動同期が止まるため。meta を渡すと、開始が締切より後で外したときに meta.startDropped=true を立てる */
+function normalizeItemTypes(it, meta){
   var fixed=Object.assign({}, it);
   if(fixed.memo!==undefined && typeof fixed.memo!=="string") delete fixed.memo; // 文字列でないメモ・カテゴリは、Worker（保存・メール・.ics）が読めないため補正する
   if(fixed.cat!==undefined && typeof fixed.cat!=="string") fixed.cat="その他";
@@ -319,7 +320,7 @@ function normalizeItemTypes(it){
   ["repCount","repDay","seq"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && !(typeof fixed[k]==="number" && isFinite(fixed[k]) && Math.floor(fixed[k])===fixed[k])) delete fixed[k]; });
   ["allDay","autoComplete","calHide"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && typeof fixed[k]!=="boolean") delete fixed[k]; });
   if(fixed.pick!==undefined && (typeof fixed.pick!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(fixed.pick))) delete fixed.pick; // 今日の一手の印は "YYYY-MM-DD" だけ
-  if(typeof fixed.due==="string") dropStartAfterDue(fixed, fixed.due);
+  if(typeof fixed.due==="string" && dropStartAfterDue(fixed, fixed.due) && meta) meta.startDropped=true;
   if(typeof fixed.done!=="boolean") fixed.done=!!fixed.done;
   return fixed;
 }
@@ -337,8 +338,8 @@ function sanitizeIncomingItems(rawItems){
     if(typeof it.due!=="string" || isNaN(due.getTime())){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"締切日(due)が不正な日付：「"+it.due+"」", raw:it}); return; }
     if(keptIds[it.id]){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"idが重複している", raw:it}); return; }
     // ここから先は軽微な不正。項目ごと隔離せず、既定値に補正して使う
-    var fixed=normalizeItemTypes(it);
-    if(it.start && !fixed.start) startDropped.push(it.title);
+    var meta={}, fixed=normalizeItemTypes(it, meta);
+    if(meta.startDropped) startDropped.push(it.title);
     // Z の無い日時は、この端末では端末の時刻（JST）として読まれる。Worker も同じ時刻に読めるよう、Z の付いた形で残す
     fixed.due=due.toISOString();
     if(fixed.start){

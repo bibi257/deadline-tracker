@@ -804,9 +804,11 @@ test('締切の読み取り: 年月日・全角・24:00 を読み、読めない
     assert.equal(read(t), null, `締切なし: ${t}`);
   }
   for (const t of [
-    '12/20 23:59', '2026/12/20', '2026年12月20日', '2026/12/20 25:00', '2026年12月20日 午後11:59', '2026/12/20 11:59 PM', '次回の授業まで',
+    '12/20 23:59', '2026/12/20', '2026年12月20日', '2026/12/20 25:00', '2026年12月20日 午後11:59', '2026/12/20 9:00 午後', '2026/12/20 11:59 PM', '次回の授業まで',
     '2026/12/01 09:00 - 12/20 23:59', '2026/12/01 09:00 - 2026/12/20', // 開始日時を締切にしない
+    '2026/12/01 09:00 - 未定', '2026/12/01 09:00〜後日', '2026/12/01 09:00 - TBD', '2026/12/01 09:00 - ?', // 未認識の終了側で開始日時を締切にしない
     '2026/12/20 23:59 (更新 2026/12/01 09:00)', // 前後が逆：あとに並ぶ更新日を締切にしない
+    '2026/12/01 09:00 - 2026/12/20 23:59 (2026/12/25 12:00 採点)', // 3つ以上の日時：どれが締切か決められない
   ]) assert.equal(read(t), 'error', t);
 });
 
@@ -819,6 +821,9 @@ test('締切の読み取り: 表示の文字が読めなくても data-end-date 
   const viaAttr = parse(`data-end-date="${unix}"`, '12/20 23:59');
   assert.equal(viaAttr.dueAt, '2026-12-20T14:59:00.000Z');
   assert.equal(viaAttr.dueParseError, false);
+  const badAttr = parse('data-end-date="12/20 23:59"', '2026/10/01 09:00 -');
+  assert.equal(badAttr.dueParseError, true);
+  assert.equal(badAttr.publishedDate, null, 'data-end-date の解析失敗時は古い公開日を残さない');
   assert.equal(parse('data-end-date="12/20 23:59"', '').dueParseError, true);
   for (const none of ['0', '-1', 'null', '0000-00-00 00:00:00']) assert.equal(parse(`data-end-date="${none}"`, '').dueParseError, false, none);
 });

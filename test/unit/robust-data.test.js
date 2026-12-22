@@ -211,3 +211,22 @@ test('WebClass の CSV で締切が開始より前に変わったら、開始を
   assert.equal('start' in items[0], false);
   assert.equal(items[1].start, '2026-12-10T00:00:00.000Z');
 });
+
+test('startDropNote: 題名が空でも「（無題）」で知らせ、noteAutoSyncFailure は長いエラー文でも先に題名を添える', async () => {
+  const { startDropNote } = loadAppFunctions(['startDropNote']);
+  assert.equal(startDropNote(['']), '「（無題）」は、開始が締切より後だったため開始を外しました');
+  assert.equal(startDropNote([undefined, 'b']), '「（無題）」など2件は、開始が締切より後だったため開始を外しました');
+
+  const id = 'wc_long_error_item_123456';
+  const msg = `${'あ'.repeat(145)}（${id.slice(0, 20)}）`;
+  const said = [];
+  const { noteAutoSyncFailure } = loadAppFunctions(['noteAutoSyncFailure', 'withItemTitle'], {
+    db: { items: [{ id, title: '長い題名のテスト' }] },
+    _autoSyncFailShown: '',
+    _lastAutoSyncError: null,
+    toast: (m) => said.push(m),
+  });
+  await noteAutoSyncFailure({ status: 400, json: async () => ({ error: msg }) });
+  assert.equal(said.length, 1);
+  assert.ok(said[0].includes('「長い題名のテスト」'), '150字超のエラー文でも先に題名を抽出して末尾に残す');
+});

@@ -57,8 +57,9 @@ function withItemTitle(reason){
 }
 function noteAutoSyncFailure(res){
   return res.json().catch(function(){ return {}; }).then(function(j){
-    var reason=String((j&&(j.error||j.message))||("HTTP "+res.status)).slice(0,150);
-    reason=withItemTitle(reason);
+    var raw=String((j&&(j.error||j.message))||("HTTP "+res.status)).slice(0,500);
+    var titled=withItemTitle(raw);
+    var reason=raw.slice(0,150)+titled.slice(raw.length);
     _lastAutoSyncError={reason:reason, at:Date.now()};
     if(_autoSyncFailShown!==reason){
       _autoSyncFailShown=reason;

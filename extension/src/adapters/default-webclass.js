@@ -15,6 +15,8 @@ const NO_DUE_WORDS = '(?:設定)?(?:なし|無し)|無期限|無制限|未設定
 const NO_DUE_RE = new RegExp(`^(?:(?:利用可能|提出|実施|回答|公開|開放)?(?:期間|期限)|締切(?:日時?)?)?[\\s:]*(?:[-ー―–—~〜\\s]*|${NO_DUE_WORDS})$`, 'i');
 // 開始日時のあとが「-」「から」だけで、終了側が空か「なし」（締切なしの開放期間）
 const OPEN_END_RE = new RegExp(`^\\s*(?:[-ー―–—~〜]|から|以降)+\\s*(?:${NO_DUE_WORDS})?$`, 'i');
+// 開始日時のあとに区切り記号と未認識の語（「- 未定」「〜後日」「- TBD」「- ?」など）が残っている場合
+const UNREAD_END_RE = /^\s*(?:[-ー―–—~〜]|から|以降)\s*\S/;
 // 読み取れた日時のほかに残った、日付・時刻らしい文字（年の無い「12/20 23:59」、時刻の無い終了日など）
 const DATE_LEFTOVER_RE = /\d{1,2}\s*[/:]\s*\d{1,2}|\d{4}-\d|\d\s*月|\d\s*時(?!間)/;
 const CTRL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
@@ -144,15 +146,19 @@ export function parsePeriodText(text) {
   const s = clean(typeof text === 'string' ? text.normalize('NFKC') : text);
   if (NO_DUE_RE.test(s)) return { dueAt: null, publishedDate: null, parseError: false };
   const matches = [...s.matchAll(DATETIME_RE)];
-  // AM・PM の別は読めないので、12時間ずれた締切を作らずに解析失敗にする（「午前」「午後」は、日付と時刻の間に入るため DATETIME_RE に一致しない）
-  if (!matches.length || /(?:^|[^a-z])[ap]\.?m\b/i.test(s)) return { dueAt: null, publishedDate: null, parseError: true };
+  // AM・PM や午前・午後は12時間表記との取り違えで締切がずれるため、解析失敗にする
+  if (!matches.length || /(?:^|[^a-z])[ap]\.?m\b|午前|午後/i.test(s)) return { dueAt: null, publishedDate: null, parseError: true };
   const parsed = matches.map(({ groups: g }) => ({
     iso: parseJstDateTime(g.y, g.mo, g.d, g.h, g.mi ?? g.miJa ?? 0),
     date: `${g.y}-${g.mo.padStart(2, '0')}-${g.d.padStart(2, '0')}`,
   }));
   if (parsed.some((p) => !p.iso)) return { dueAt: null, publishedDate: null, parseError: true };
-  if (parsed.length >= 2) {
-    const last = parsed[parsed.length - 1];
+  if (parsed.length >= 3) {
+    // 採点日など3つ以上の日時が並ぶと、どれが締切か決められない
+    return { dueAt: null, publishedDate: null, parseError: true };
+  }
+  if (parsed.length === 2) {
+    const last = parsed[1];
     // 前後が逆なら「開始 - 終了」ではない（締切のあとに更新日が並ぶなど）。どれが締切か決められない
     if (last.iso < parsed[0].iso) return { dueAt: null, publishedDate: null, parseError: true };
     return { dueAt: last.iso, publishedDate: parsed[0].date, parseError: false };
@@ -164,8 +170,8 @@ export function parsePeriodText(text) {
   if (OPEN_END_RE.test(tail)) {
     return { dueAt: null, publishedDate: parsed[0].date, parseError: false };
   }
-  // 片側しか読めない期間では、読めた方が開始か締切か決められない（開始日時を締切にしない）
-  if (DATE_LEFTOVER_RE.test(head) || DATE_LEFTOVER_RE.test(tail)) {
+  // 片側しか読めない期間（「- 未定」「〜後日」「- TBD」「- 12/20」など）では、読めた開始日時を締切にしない
+  if (UNREAD_END_RE.test(tail) || DATE_LEFTOVER_RE.test(head) || DATE_LEFTOVER_RE.test(tail)) {
     return { dueAt: null, publishedDate: null, parseError: true };
   }
   return { dueAt: parsed[0].iso, publishedDate: null, parseError: false };
@@ -438,7 +444,7 @@ export function parseCoursePage(doc, { origin, baseUrl, courseId, courseName, co
             period = { dueAt: endParsed.dueAt, publishedDate: period.publishedDate || endParsed.publishedDate, parseError: false };
             if (!dueRaw) dueRaw = endAttr;
           } else if (endParsed.parseError && !isNoEndMark(endAttr)) {
-            period = { ...period, parseError: true };
+            period = { ...period, publishedDate: null, parseError: true };
             if (!dueRaw) dueRaw = endAttr;
           }
         }
