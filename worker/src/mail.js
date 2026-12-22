@@ -129,7 +129,7 @@ function prioritySection(items, target, nowMs) {
  */
 export function buildMailBody(feed, target, opts = {}) {
   const items = feed.items ?? [];
-  const nowMs = opts.nowMs !== undefined && dateStr(opts.nowMs) < target ? opts.nowMs : undefined; // 翌日分のときだけ値を持つ
+  const nowMs = Number.isFinite(opts.nowMs) && dateStr(opts.nowMs) < target ? opts.nowMs : undefined; // 翌日分のときだけ値を持つ
   const tonight = nowMs === undefined ? [] : items.filter((e) => isTonight(e, nowMs));
   const over = items.filter((e) => e.due_date < target && !tonight.includes(e));
   const today = items.filter((e) => e.due_date === target);
@@ -157,7 +157,7 @@ export function buildMailBody(feed, target, opts = {}) {
   const picks = items.filter((e) => e.pick === target);
   if (picks.length) {
     out.push(`■ 今日の一手（${picks.length}件）`);
-    out.push(...picks.map((e) => line(e, target)));
+    out.push(...picks.map((e) => line(e, target, tonight.includes(e) ? hoursLeft(e, nowMs) : undefined)));
     out.push('');
   }
   out.push(...prioritySection(items, target, nowMs));

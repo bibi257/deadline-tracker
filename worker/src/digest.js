@@ -305,12 +305,23 @@ function splitSection(piece, limit) {
     used += size;
   }
 
-  const out = groups.slice(0, SECTION_MAX).map((g, i) => (head ? [headOf(i), ...g] : g).join('\n'));
-  if (groups.length > SECTION_MAX) {
-    const rest = groups.slice(SECTION_MAX).flat().filter((p) => p.startsWith('- ')).length;
-    out[SECTION_MAX - 1] += `\n-# ${rest ? `ほか ${rest}件` : '続き'}は、長くなるため省略しました。アプリでご確認ください`;
+  const kept = groups.slice(0, SECTION_MAX);
+  const dropped = groups.slice(SECTION_MAX).flat();
+  const buildChunk = (g, i) => (head ? [headOf(i), ...g] : g).join('\n');
+  if (dropped.length) {
+    const last = kept[SECTION_MAX - 1];
+    const footerOf = (list) => {
+      const rest = list.filter((p) => p.startsWith('- ')).length;
+      return `-# ${rest ? `ほか ${rest}件` : '続き'}は、長くなるため省略しました。アプリでご確認ください`;
+    };
+    while (last.length > 0 && charLen(buildChunk(last, SECTION_MAX - 1)) + 1 + charLen(footerOf(dropped)) > limit) {
+      dropped.unshift(last.pop());
+    }
+    const out = kept.map(buildChunk);
+    out[SECTION_MAX - 1] = `${out[SECTION_MAX - 1]}\n${footerOf(dropped)}`;
+    return out;
   }
-  return out;
+  return kept.map(buildChunk);
 }
 
 /**

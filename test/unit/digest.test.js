@@ -151,7 +151,7 @@ test('朝の一覧: 多すぎる見出しは5通で止め、届かない件数�
   assert.equal(over.length, 5);
   assert.match(over[4].content, new RegExp(`\n-# ほか ${200 - sent}件は、長くなるため省略しました。アプリでご確認ください$`));
   assert.match(bodies.at(-1).content, /## 🔗 リンク/);
-  for (const b of bodies) assert.ok(len(b.content) <= 2000);
+  for (const b of bodies) assert.ok(len(b.content) <= 1850, `${len(b.content)} 文字`);
 });
 
 // ---- Discord への送信 ----

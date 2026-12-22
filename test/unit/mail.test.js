@@ -339,3 +339,14 @@ test('当日分のメール（早朝）は、送る時刻を渡しても1文字�
 test('翌日分のメール: 今夜の締切が無ければ、その節は出さない（#220）', () => {
   assert.doesNotMatch(buildMailBody({ ...feed, items: [m('翌日の提出', '2026-01-30')] }, '2026-01-30', { nowMs: EVENING }), /今夜/);
 });
+
+test('翌日分のメール: 今夜の締切を「今日の一手」に選んでも「1日超過」にせず残り時間を出し、不正な nowMs は無視する（#220）', () => {
+  const f = {
+    ...feed,
+    items: [m('今夜の課題', '2026-01-29', { category: '課題', due_time: '23:59', pick: '2026-01-30' })],
+  };
+  const body = buildMailBody(f, '2026-01-30', { nowMs: EVENING });
+  assert.match(sectionOf(body, '今日の一手'), /- 今夜の課題 ［課題］ 1\/29（木） 23:59（あと3時間）/);
+  assert.doesNotMatch(sectionOf(body, '今日の一手'), /1日超過/);
+  assert.equal(buildMailBody(f, '2026-01-30', { nowMs: null }), buildMailBody(f, '2026-01-30'));
+});
