@@ -57,7 +57,7 @@ function world() {
       RN: () => 'Cloudflare', markSynced() {}, markPulled() {}, saveRaw() {}, render() {}, softRender() {},
       normalizeTrash: (x) => x, cleanCatReminders: (x) => x, cleanCatColors: (x) => x,
       cleanCatIcons: (x) => x, WC: { wcCleanExcluded: (x) => x },
-      _autoSyncBlockedShown: false, _autoSyncFailShown: '', _lastAutoSyncError: null, _staleNoticeShown: false, CF_REV_KEY: 'cf-known-rev', CONFLICT_KEY: 'conflict-log',
+      _backupNextSync: false, _autoSyncBlockedShown: false, _autoSyncFailShown: '', _lastAutoSyncError: null, _staleNoticeShown: false, CF_REV_KEY: 'cf-known-rev', CONFLICT_KEY: 'conflict-log',
       hoursSincePulled: () => null,
       // 起動時の「取り込み → 自動完了」用（本物の applyCompletion / save は画面まわりに依存するので、同じ効果だけ再現する）
       // .ics の書き出し（Worker 優先）用
@@ -193,6 +193,24 @@ test('自動同期: 全データを先に読み直さない（通信は PUT の1
   assert.equal(w.log.calls, calls + 1, 'GET を挟まず、PUT の1回だけ');
   assert.equal(A.ctx.cfKnownRev(), '2');
   assert.deepEqual(titles(await w.server()), ['次']);
+});
+
+test('自動同期: JSON の読み込みのあとの1回だけ、上書き前の内容を世代バックアップに残す（?backup=1）。失敗したら、次の回も残す（#224）', async () => {
+  const w = world();
+  const A = w.device('A', () => '2026-10-26T10:00:00.000Z');
+  A.edit('最初');
+  await A.sync();
+  const urls = [];
+  let fail = true;
+  A.intercept = (u, o, real) => { urls.push(String(u).split('/api/')[1]); return fail ? Promise.reject(new Error('offline')) : real(u, o); };
+  A.edit('読み込んだ内容');
+  A.ctx._backupNextSync = true;
+  await A.auto();
+  fail = false;
+  await A.auto();
+  A.edit('ふつうの変更');
+  await A.auto();
+  assert.deepEqual(urls, ['data?backup=1', 'data?backup=1', 'data']);
 });
 
 test('自動同期: 一度も読み込み・同期していない端末は、サーバーに内容があれば送らない（If-Match: 0 で断られる）。空なら初回として送れる', async () => {

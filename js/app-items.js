@@ -55,7 +55,7 @@ function saveAsTemplate(it){
   };
   if(tb) tpl.endTimeOfDay=pad(d.getHours())+":"+pad(d.getMinutes()); // 時間帯のときだけ入れる
   db.templates.push(tpl);
-  save(); render();
+  commitChange();
   toast("テンプレート「"+name+"」を保存しました");
 }
 
@@ -210,7 +210,7 @@ function restoreFromTrash(trashId){
 function purgeTrashItem(trashId){
   if(!trashId) return; // id の無い項目をまとめて消さないよう、何もしない
   db.trash=db.trash.filter(function(t){ return t.trashId!==trashId; });
-  save(); render();
+  commitChange();
 }
 /* 隔離した項目を、登録ダイアログを使って修復する。
    壊れたidをそのまま使うと既存の編集ロジックと整合しないため、
@@ -243,13 +243,13 @@ function purgeAllTrash(){
   if(!db.trash.length){ toast("ゴミ箱は空です"); return; }
   if(!confirm("ゴミ箱の"+db.trash.length+"件をすべて完全に削除します。元に戻せません。よろしいですか？")) return;
   db.trash=[];
-  save(); render();
+  commitChange();
   toast("ゴミ箱を空にしました");
 }
 
 function purgeQuarantineItem(qid){
   db.quarantine=db.quarantine.filter(function(q){ return q.qid!==qid; });
-  save(); render();
+  saveRaw(); render(); // 隔離はこの端末だけに置き、送らない（syncPayload）ので、「未送信の変更」にしない
 }
 
 

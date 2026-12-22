@@ -10,8 +10,11 @@ function autoSyncIfConfigured(){
   return getStoredSyncConfig().then(function(cfg){ if(cfg) return runAutoSync(cfg); }).catch(function(){}); // 自動処理なので、失敗は runAutoSync の中で扱う
 }
 
+var _backupNextSync=false; // 次の自動同期で、上書き前の内容を必ず世代バックアップに残す（JSON の読み込みのあと）
 function runAutoSync(cfg){
   if(cfAutoBlocked(cfg)) return;
+  var withBackup=_backupNextSync;
+  if(withBackup) cfg.backup=true;
   var pushedAt=db.updatedAt; // 送信中に別の編集が入っても、送った時点の値を記録するため捕捉しておく
   var mark=_editSeq;         // 送る内容を作った時点の、人の編集の回数
   var payload=syncPayload();
@@ -31,6 +34,7 @@ function runAutoSync(cfg){
     .then(function(res){
       if(res && (res.status===401 || res.status===429)) cfNoteAuthFailure({status:res.status});
       if(res && res.ok){
+        if(withBackup) _backupNextSync=false; // 送信中に読み込みがあったときの印は、次の回まで残す
         markSynced("自動同期");
         markPulled(); // 送った内容＝この端末の最新状態としてよい
         store.set("gh-known-updatedAt", pushedAt); // 保存先ともこの時点で一致した

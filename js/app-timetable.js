@@ -196,7 +196,7 @@ function openClassForm(cls, slot){
       toast("「"+title+"」を登録しました");
     }
     db.timetable=TT.clean(tt); // 形をそろえる（保存の検査に通る形）
-    ttClose(); ttCommit();
+    ttClose(); commitChange();
   }
   var acts=[{label:"やめる", fn:ttClose}];
   if(editing) acts.push({label:"削除", cls:"danger", fn:function(){ ttClose(); deleteClass(cls.id); }});
@@ -206,7 +206,6 @@ function openClassForm(cls, slot){
 }
 function setOpt(obj, k, v){ if(v) obj[k]=v; else delete obj[k]; }
 /* 時間割を変えたあとの保存・描画・同期（人の操作として保存する） */
-function ttCommit(){ save(); render(); scheduleAutoSync(); }
 
 /* 授業を消す。つないだ締切は残し、つながり（classId）だけを外す */
 function deleteClass(id){
@@ -216,7 +215,7 @@ function deleteClass(id){
   db.timetable.classes=db.timetable.classes.filter(function(c){ return c.id!==id; });
   db.items.forEach(function(i){ if(i.classId===id){ delete i.classId; i.seq=(i.seq||0)+1; } });
   toast("「"+cls.title+"」を削除しました");
-  ttCommit();
+  commitChange();
 }
 
 /* 授業の表示：コマ・教室・担当と、まだ終えていない課題。ここから課題の締切を登録する */
@@ -323,7 +322,7 @@ function openTimetableSettings(){
     tt.days=body.querySelector('input[name="ttDays"]:checked').value==="6"?6:5;
     tt.periods=periods;
     db.timetable=TT.clean(tt);
-    ttClose(); toast("時間割の設定を保存しました"); ttCommit();
+    ttClose(); toast("時間割の設定を保存しました"); commitChange();
   }
   ttOpenSheet("時間割の設定", body, [{label:"やめる", fn:ttClose}, {label:"保存する", cls:"fill", fn:submitSettings}], submitSettings);
   draw();
@@ -361,7 +360,7 @@ function openTermSheet(){
       applyName();
       var next=TT.switchTerm(db.timetable, t.id); if(!next) return;
       db.timetable=next;
-      ttClose(); toast("「"+t.name+"」に切り替えました"); ttCommit();
+      ttClose(); toast("「"+t.name+"」に切り替えました"); commitChange();
     };
     li.querySelector(".tt-term-del").onclick=function(){ deleteTerm(t.id, t.name); };
     ul.appendChild(li);
@@ -373,12 +372,12 @@ function openTermSheet(){
     var next=TT.addTerm(db.timetable, nm, body.querySelector("#ttInherit").checked);
     if(!next){ toast("学期は "+(TT.TERMS_MAX+1)+" 個までです。使わない学期を消してください"); return; }
     db.timetable=next;
-    ttClose(); toast("「"+next.name+"」を作って切り替えました"); ttCommit();
+    ttClose(); toast("「"+next.name+"」を作って切り替えました"); commitChange();
   };
   function submitTerm(){
     var v=nameEl.value.trim();
     if(v) db.timetable.name=v.slice(0, TT.TEXT_MAX); else delete db.timetable.name;
-    ttClose(); toast("学期の名前を保存しました"); ttCommit();
+    ttClose(); toast("学期の名前を保存しました"); commitChange();
   }
   ttOpenSheet("学期", body, [{label:"やめる", fn:ttClose}, {label:"保存する", cls:"fill", fn:submitTerm}], submitTerm);
 }
@@ -390,5 +389,5 @@ function deleteTerm(id, name){
   if(!confirm("学期「"+name+"」を、その授業ごと削除します。"+(n?"つないでいる締切 "+n+" 件は残り、授業とのつながりだけ外れます。":"")+"よろしいですか？")) return;
   db.timetable=r.tt;
   db.items.forEach(function(i){ if(gone[i.classId]){ delete i.classId; i.seq=(i.seq||0)+1; } });
-  ttClose(); toast("「"+name+"」を削除しました"); ttCommit();
+  ttClose(); toast("「"+name+"」を削除しました"); commitChange();
 }
