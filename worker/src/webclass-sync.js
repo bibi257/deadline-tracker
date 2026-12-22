@@ -531,6 +531,33 @@ function pushAutoCompletion(data, it, nowIso) {
   }
 }
 
+/**
+ * 自動で「完了」にした項目を、未完了に戻すべきか（あとから締切が付いた・再提出になった）。
+ * 利用者が編集した項目と、利用者が自分で完了にした項目は戻さない。
+ */
+function shouldReopenAutoDone(data, existing, st, inc, userModified, contentChanged, nowSec) {
+  if (st.auto_done !== 1 || existing.done !== true || userModified) return false;
+  if (!inc.dueAt && !inc.dueParseError) return false; // 締切なしは、完了のままにする
+  // 戻したあと自分で完了にし直した項目は、itemHash では元と区別できない。自分で完了にした記録（自動以外）で見分ける
+  if (Array.isArray(data.completions) && data.completions.some((c) => c && c.itemId === existing.id && c.kind !== 'auto')) return false;
+  if (!contentChanged) {
+    // 前の版が完了のまま隠した項目（状態は「未提出・締切あり・自動完了」）を拾い直す。過ぎた締切まで一度に出さないよう、これからのものだけ
+    return inc.submissionStatus === 'unsubmitted' && !!inc.dueAt && Date.parse(inc.dueAt) > nowSec * 1000;
+  }
+  if (inc.submissionStatus === 'unsubmitted') return true;
+  // 締切なしという理由だけで完了にしていた項目は、新しく登録するときと同じ基準（提出済みでなければ未完了）にそろえる
+  return !st.last_due && st.last_status !== 'submitted' && inc.submissionStatus !== 'submitted';
+}
+
+/** 自動完了を取り消す。自動完了の記録も消す（残すと、同じ締切で提出し直したときの完了が記録されない） */
+function reopenAutoDone(data, existing) {
+  existing.done = false;
+  delete existing.doneAt;
+  if (Array.isArray(data.completions)) {
+    data.completions = data.completions.filter((c) => !(c && c.itemId === existing.id && c.src === 'webclass-auto'));
+  }
+}
+
 function buildDiffLines(state, incoming, wasMissing) {
   const diffs = [];
   if (wasMissing) diffs.push('WebClass上で再表示されました');
@@ -678,8 +705,10 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
 
   const wasMissing = st.missing_notified === 1;
   const contentChanged = autoHash !== st.last_auto_hash || wasMissing;
+  const dueConflictsStart = !!(existing.start && inc.dueAt && Date.parse(existing.start) > Date.parse(inc.dueAt));
+  const reopenAuto = !dueConflictsStart && shouldReopenAutoDone(data, existing, st, inc, userModified, contentChanged, nowSec);
 
-  if (!contentChanged) {
+  if (!contentChanged && !reopenAuto) {
     summary.unchanged += 1;
     if (!stateChanged) return { docsChanged: false, nextState: null };
     st.user_modified = userModified ? 1 : 0;
@@ -698,7 +727,11 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
     summary.autoCompleted += 1;
   }
 
-  const dueConflictsStart = !!(existing.start && inc.dueAt && Date.parse(existing.start) > Date.parse(inc.dueAt));
+  if (reopenAuto) {
+    reopenAutoDone(data, existing);
+    summary.reopened += 1;
+  }
+
   if (!userModified && !dueConflictsStart) {
     existing.title = clipTitle(inc.title);
     if (inc.dueAt) {
@@ -724,7 +757,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
   st.last_auto_hash = autoHash;
   st.last_item_hash = itemHash(existing);
   st.user_modified = userModified ? 1 : 0;
-  st.auto_done = didAutoComplete || st.auto_done === 1 ? 1 : 0;
+  st.auto_done = didAutoComplete || (st.auto_done === 1 && !reopenAuto) ? 1 : 0;
   st.reopened_by_user = reopened ? 1 : 0;
   st.missing_notified = 0;
   st.last_seen_at = nowSec;
@@ -788,7 +821,7 @@ function planMerge(data, existingStates, payload, nowSec) {
 
   const nextStates = [];
   const summary = {
-    added: 0, updated: 0, appended: 0, autoCompleted: 0,
+    added: 0, updated: 0, appended: 0, autoCompleted: 0, reopened: 0,
     unchanged: 0, missingMarked: 0, skippedDeleted: 0, skippedExcluded: 0, skippedFiltered: 0, linkedLegacy: 0,
   };
   let docsChanged = false;
