@@ -521,6 +521,13 @@ function aiInfoHtml(it){
     row("根拠",it.ev)+row("補足",it.aiNote)+row("送り主",it.sender)+row("サーバー",it.srv)+
     '<p class="ai-hint">内容を確かめて「確認する」を押してください。違っていたら、題名や期日を直してから確認できます</p></div>';
 }
+/* 自分で編集した予定は、WebClass の締切が変わっても上書きしない。気づけるよう、カードに新しい締切と選択肢を出す（押したあとは settleWcDue） */
+function wcDueHtml(it){
+  var nd=wcNewDueOf(it);
+  if(!nd) return "";
+  return '<div class="wc-due"><p>WebClass の締切が'+(nd<new Date(it.due)?"早まりました":"変わりました")+'：<b class="num">'+escHtml(fmtDue(nd,false))+'</b></p>'+
+    '<div class="wc-due-acts"><button type="button" class="act primary" data-act="apply">この締切にする</button><button type="button" class="act" data-act="keep">このまま</button></div></div>';
+}
 /* 「別の日へ」：カードの中に日付の入力を出す（対応する端末では、すぐ日付の選択を開く）。選んだ日へ moveToDay で移す */
 function openMoveRow(el, it){
   var acts=el.querySelector(".acts"), row=el.querySelector(".move-row");
@@ -588,11 +595,14 @@ function cardOf(it, opts){
         it.done?'<div class="memo memo-view"></div>': // 完了したものは編集できないので、読むだけ。中身は、開いたときに入れる
         '<button type="button" class="memo-mark" aria-label="メモあり。編集画面を開く" title="メモあり">▤</button>'):"")+
       (aiPending?aiInfoHtml(it):"")+
+      (isCopy?"":wcDueHtml(it))+
       (isStale(it)&&!it.done?'<p class="stale-note"><b>滞留</b> '+overdueDays(it)+'日が過ぎています。まだ必要ですか？完了か削除をおすすめします。</p>':"")+
       '<div class="rail"><i data-st="width:'+pct+'%"></i></div>'+
       '<div class="acts"></div>'+
     '</div></article>');
   wireChecklist(el, it);
+  var wcDue=el.querySelector(".wc-due");
+  if(wcDue) wcDue.querySelectorAll(".act").forEach(function(b){ b.onclick=function(){ settleWcDue(it.id, b.dataset.act==="apply"); }; });
   var titleOpen=el.querySelector(".title-open");
   if(titleOpen) titleOpen.onclick=function(){ openDialog(it); };
   var memoMark=el.querySelector(".memo-mark");

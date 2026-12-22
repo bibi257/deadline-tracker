@@ -180,6 +180,28 @@ function moveToDay(id, dateKey){
   });
   scheduleAutoSync();
 }
+/* WebClass の締切が変わったお知らせ（カードの wcDueHtml）への返事。apply が true なら新しい締切にする。false なら、いまの締切のままお知らせだけ消す。
+   同じ締切をまた知らせることはない（Worker は、WebClass の締切が前回から変わったときだけ wcNewDue を付ける） */
+function settleWcDue(id, apply){
+  var it=db.items.find(function(x){ return x.id===id; }), nd=wcNewDueOf(it);
+  if(!nd){ render(); return; }
+  var before={due:it.due, start:it.start, allDay:it.allDay, wcNewDue:it.wcNewDue}, dropped=false;
+  delete it.wcNewDue;
+  if(apply){
+    it.due=nd.toISOString();
+    delete it.allDay; // WebClass の締切には時刻がある
+    dropped=dropStartAfterDue(it, it.due);
+  }
+  it.seq=(it.seq||0)+1;
+  commitChange();
+  toast(apply ? "締切を "+fmtDue(nd,false)+" に変えました"+(dropped?"。開始が締切より後だったため、開始を外しました":"") : "いまの締切のままにしました", "元に戻す", function(){
+    var cur=db.items.find(function(x){ return x.id===id; });
+    if(!cur){ toast("元に戻せませんでした（項目が見つかりませんでした）"); return; }
+    ["due","start","allDay","wcNewDue"].forEach(function(k){ if(before[k]===undefined) delete cur[k]; else cur[k]=before[k]; });
+    cur.seq=(cur.seq||0)+1;
+    commitChange();
+  });
+}
 /* ゴミ箱から個別に復元する。同じidが既に一覧にある場合(自動pull等で復活済み)は
    上書きせず、その旨を知らせるだけにする */
 function restoreFromTrash(trashId){

@@ -20,6 +20,7 @@
 //   POST /api/webclass/sync     WebClass 自動取り込みバッチを受け取り、差分マージ保存する（WEBCLASS_SYNC_TOKEN）。?dry=1 は検査と計算だけ
 //   POST /api/webclass/failure  WebClass 自動取り込みの失敗記録（WEBCLASS_SYNC_TOKEN）
 //   GET  /api/webclass/status   WebClass 自動取り込みの最新状態と未解消エラー一覧（WEBCLASS_SYNC_TOKEN）
+//   GET  /api/webclass/summary  WebClass 自動取り込みの状況（設定の画面に出す。APP_KEY）
 //   GET  /api/usage             AI 使用量の取得（USAGE_TOKEN）
 //   PUT  /api/usage             AI 使用量の保存（USAGE_TOKEN）
 //
@@ -41,10 +42,10 @@ import { HttpError, readJson } from './http.js';
 import { DISCORD_SCHEMA, collect } from './discord.js';
 import { DISCORD_IMPORT_SCHEMA, getPending, postImport } from './discord-import.js';
 import { NOTES_WEEKLY_SCHEMA, getNotesWeekly, postNotesWeekly } from './notes-weekly.js';
-import { WEBCLASS_SYNC_SCHEMA, getWebclassStatus, postWebclassFailure, postWebclassSync } from './webclass-sync.js';
+import { WEBCLASS_SYNC_SCHEMA, getWebclassStatus, getWebclassSummary, postWebclassFailure, postWebclassSync } from './webclass-sync.js';
 
 const MIN_KEY_LENGTH = 24;
-const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'place', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'wcKey', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt', 'fromRep', 'fromRepKey', 'classId']; // 項目の中で、あれば文字列でなければならない値
+const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'place', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'wcNewDue', 'wcKey', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt', 'fromRep', 'fromRepKey', 'classId']; // 項目の中で、あれば文字列でなければならない値
 const SNAPSHOT_INTERVAL = 30 * 60; // 世代バックアップを残す間隔（秒）。自動同期の連続保存で増えすぎないようにする
 const SNAPSHOT_LIST_LIMIT = 200;
 const AUTH_MISS_MAX = 10; // 認証の失敗を許す回数（IP ごと）
@@ -654,6 +655,7 @@ async function route(env, request) {
   if (path === '/api/data' && method === 'PUT') return putData(env, request, url);
   if (path === '/api/snapshots' && method === 'GET') return listSnapshots(env);
   if (path === '/api/discord/preview' && method === 'GET') return getDiscordPreview(env, url);
+  if (path === '/api/webclass/summary' && method === 'GET') return json(await getWebclassSummary(env));
   if (path === '/api/notify-log' && method === 'GET') return json({ ok: true, ...(await notifyStatus(env, now(env))) });
   const m = /^\/api\/snapshots\/(\d+)$/.exec(path);
   if (m && method === 'GET') return getSnapshot(env, Number(m[1]));

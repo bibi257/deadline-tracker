@@ -141,34 +141,42 @@ function notifyLogSection(){
     '<p>朝・夜の通知を最後に送れた日時を確かめます。</p>'+
     '<div class="row"></div><div class="notify-log" role="status"></div></div>');
   var out=el.querySelector(".notify-log");
-  var b=h('<button class="btn">前回届いた日時を確かめる</button>');
+  el.querySelector(".row").appendChild(cfCheckButton("前回届いた日時を確かめる", "/notify-log", out, function(j){
+    var fails=(j && Array.isArray(j.failures)) ? j.failures : [];
+    var label={}; NOTIFY_ROWS.forEach(function(r){ label[r[0]]=r[1]; });
+    var rows=NOTIFY_ROWS.map(function(r){
+      var at=j && j.last ? j.last[r[0]] : null;
+      return {text:r[1]+"："+(at ? fmtNotifyAt(at) : "記録なし")};
+    });
+    var missed=fails.map(function(x){ var p=String(x.day).split("-"); return Number(p[1])+"/"+Number(p[2])+" "+(label[x.kind]||x.kind); });
+    rows.push(missed.length
+      ? {cls:"notify-fail", text:"届いていない通知（直近7日）："+missed.join("、")}
+      : {cls:"note", text:"直近7日で、届かなかった通知はありません。"});
+    return rows;
+  }));
+  return el;
+}
+/* 押したときだけ Worker の記録（path。/api の後ろ）を読み、結果を out に出すボタン。lines は、読んだ JSON から [{text, cls（あれば）}] を作る関数 */
+function cfCheckButton(label, path, out, lines){
+  var b=h('<button type="button" class="btn">'+escHtml(label)+'</button>');
   b.onclick=function(){
     out.textContent="確認しています…";
     getStoredCfConfig().then(function(cfg){
       if(!cfg){ out.textContent="先に「同期とアクセスキー」でアクセスキーを入れてください。"; return; }
-      return cfGetJson(cfg, cfg.api.replace(/\/data$/,"/notify-log")).then(function(j){
+      return cfGetJson(cfg, cfg.api.replace(/\/data$/,path)).then(function(j){
         out.textContent="";
-        NOTIFY_ROWS.forEach(function(r){
-          var at=j && j.last ? j.last[r[0]] : null;
-          var line=document.createElement("div");
-          line.textContent=r[1]+"："+(at ? fmtNotifyAt(at) : "記録なし");
-          out.appendChild(line);
+        lines(j).forEach(function(l){
+          var div=document.createElement("div");
+          if(l.cls) div.className=l.cls;
+          div.textContent=l.text;
+          out.appendChild(div);
         });
-        var fails=(j && Array.isArray(j.failures)) ? j.failures : [];
-        var label={}; NOTIFY_ROWS.forEach(function(r){ label[r[0]]=r[1]; });
-        var f=document.createElement("div");
-        f.className=fails.length ? "notify-fail" : "note";
-        f.textContent=fails.length
-          ? "届いていない通知（直近7日）："+fails.map(function(x){ var p=String(x.day).split("-"); return Number(p[1])+"/"+Number(p[2])+" "+(label[x.kind]||x.kind); }).join("、")
-          : "直近7日で、届かなかった通知はありません。";
-        out.appendChild(f);
       });
     }).catch(function(err){
       out.textContent=(err && err.status===401) ? "アクセスキーが違います。" : "確かめられませんでした："+((err && err.message)||"");
     });
   };
-  el.querySelector(".row").appendChild(b);
-  return el;
+  return b;
 }
 function feedUrlSection(){
   var el=h('<div class="sec"><h3>カレンダーで購読する</h3>'+

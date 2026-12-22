@@ -8,7 +8,7 @@ import { runMaintenance } from './maintenance.js';
 import { failureNote, recentFailures, withNotifyLog } from './notify.js';
 import { lastImportAt } from './discord-import.js';
 import { notesWeeklySent, previousIsoWeek } from './notes-weekly.js';
-import { unresolvedMailFailures } from './webclass-sync.js';
+import { unresolvedMailFailures, webclassStaleNote } from './webclass-sync.js';
 
 export const CRON_DIGEST = '47 21 * * *'; // 毎朝 6:47（JST）。Cron は UTC で書く
 // 無料プランの Cron Triggers はアカウント全体で5本まで。時刻を3本にまとめ、1本で複数の仕事をする
@@ -106,6 +106,16 @@ export async function importStaleNote(env, nowSec) {
   return `⚠️ Discord の取り込みが30時間以上成功していません（最後の成功：${m}/${d} ${timeStr(ms)} の回）。定期実行のジョブの実行履歴を確認してください`;
 }
 
+/** WebClass の取り込みが止まっていれば、朝の一覧と締切メールに添える1行。確かめられなかったときは null（通知そのものは止めない） */
+async function safeWebclassStaleNote(env, nowSec) {
+  try {
+    return await webclassStaleNote(env, nowSec);
+  } catch (e) {
+    console.error('WebClass の取り込みの記録を読めませんでした', e.message);
+    return null;
+  }
+}
+
 /** 火曜の朝、前週の claude-notes まとめが未着なら朝の一覧に添える */
 export async function notesStaleNote(env, nowSec) {
   if (typeof env.NOTES_DIGEST_TOKEN !== 'string' || !env.NOTES_DIGEST_TOKEN.trim() || jstDow(nowSec * 1000) !== 2) return null;
@@ -140,7 +150,8 @@ export async function previewMail(env, nowMs, mode = 'auto', loaded) {
   } catch (e) {
     console.error('WebClass 取り込みの失敗記録を読めませんでした', e.message); // メール本体は止めない
   }
-  return { target, subject, body: buildMailBody(feed, target, { nowMs, webclassFailures }), warnings };
+  const webclassStale = await safeWebclassStaleNote(env, Math.floor(nowMs / 1000));
+  return { target, subject, body: buildMailBody(feed, target, { nowMs, webclassFailures, webclassStale }), warnings };
 }
 
 /** メールを1通送る。Google の認証情報が未設定、またはデータが無いときは何もしない（null） */
@@ -194,10 +205,11 @@ async function runAll(jobs) {
 export async function runScheduled(cron, env, nowSec) {
   const nowMs = nowSec * 1000;
   if (cron === CRON_DIGEST) {
-    // 朝の一覧の末尾には、届かなかった通知の1行に加えて、Discord の取り込みが止まっていることの1行も添える
+    // 朝の一覧の末尾には、届かなかった通知の1行に加えて、Discord・WebClass の取り込みが止まっていることの1行も添える
     const importNote = await importStaleNote(env, nowSec);
     const notesNote = await notesStaleNote(env, nowSec);
-    const withImportNote = (failedNote) => [failedNote, importNote, notesNote].filter(Boolean).join('\n') || null;
+    const wcNote = await safeWebclassStaleNote(env, nowSec);
+    const withImportNote = (failedNote) => [failedNote, importNote, wcNote, notesNote].filter(Boolean).join('\n') || null;
     return { digest: await notified(env, 'morning', nowSec, (failedNote) => sendDigest(env, nowMs, 'morning', undefined, withImportNote(failedNote))) };
   }
   if (cron === CRON_MAIL_EVENING) {

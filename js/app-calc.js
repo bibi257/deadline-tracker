@@ -211,6 +211,15 @@ function dropStartAfterDue(it, due){
   return true;
 }
 
+/* WebClass で変わった新しい締切（wcNewDue。Worker の webclass-sync.js が、編集済みで上書きしない項目に付ける）を Date で返す。
+   wcNewDue は保存の形（ISO）の日時。CSV の取り込みの wcDue（前回の CSV に書いてあった締切の文字）とは別のもの。
+   知らせるものが無い（付いていない・読めない・完了した・繰り返しにした・いまの締切と同じ）ときは null */
+function wcNewDueOf(it){
+  if(!it || it.done || isRepeating(it) || typeof it.wcNewDue!=="string") return null;
+  var d=new Date(it.wcNewDue);
+  return isNaN(d) || +d===+new Date(it.due) ? null : d;
+}
+
 /* URL の末尾から、文の記号と、対になっていない閉じかっこを外す。
    「（https://a.example/x）」の「)」は外し、「https://a.example/Foo_(bar)」の「)」は残す */
 function trimUrlEnd(raw){
@@ -271,5 +280,5 @@ function memoLinks(memo){
 /* WebClass の自動取得の区切りの行を除く（読む人には要らないため）。区切りの文字は worker/src/webclass-sync.js の WC_AUTO_START・WC_AUTO_END と合わせる */
 function stripAutoMarks(memo){ return String(memo||"").replace(/^=== WebClass自動取得.*===\n?/gm,"").trim(); }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, linkParts, memoLinks, stripAutoMarks, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
+root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, wcNewDueOf, linkParts, memoLinks, stripAutoMarks, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);
