@@ -422,7 +422,7 @@ deadline-tracker（Public）
 ├── scripts/                              build.mjs（web/ へのビルド・キャッシュバスター）、check-data.mjs（書き出した JSON の検査）
 ├── web/                                  Worker 配信用ビルド成果物（Git 管理外）
 ├── wrangler.jsonc                        Worker・D1・Cron・静的配信設定
-├── test/                                 単体テスト（node --test / node:sqlite 使用）
+├── test/                                 単体テスト（unit・node --test / node:sqlite 使用）と、画面を動かすテスト（e2e・Playwright）
 ├── docs/                                 計画表・設計記録・移行の経緯・スクリーンショット（[`WEBCLASS-IMPORT.md`](docs/WEBCLASS-IMPORT.md) 含む）
 ├── .claude/                              Claude Code の自動レビュー（pr-review）の手順と視点
 └── .github/                              CI・Dependabot・マージ通知メール

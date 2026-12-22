@@ -193,6 +193,8 @@ function load(){
 /* 通常の保存（人の操作）。呼ぶたびに「この端末で今変更した」時刻を刻み、「人の未送信の変更あり」の印を立てる */
 var _editSeq=0; // 人の保存の回数（送信中に新しい編集が入ったかを見分ける）
 function save(){ db.updatedAt=new Date().toISOString(); _editSeq++; store.set("sync-dirty","1"); writeDb(); }
+/* 人の操作で変えた内容を保存し、画面を描き直して、自動同期を予約する。同期する内容を変えた操作は、これを通す（予約し忘れると、しばらく他の端末に届かない） */
+function commitChange(){ save(); render(); scheduleAutoSync(); }
 /* 機械の処理（期限切れの自動完了）の保存。同じデータ・同じ時刻からは、どの端末でも同じ結果になるので、
    「人の未送信の変更」の印は立てない（立てると、他の端末の更新の自動取り込みが止まる）。updatedAt は進める */
 function saveAuto(){ db.updatedAt=new Date().toISOString(); writeDb(); }

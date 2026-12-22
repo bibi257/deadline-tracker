@@ -19,7 +19,8 @@ js/           画面のスクリプト（app-*.js・app.js・theme-boot.js な�
 css/          画面のスタイル（styles.css・privacy.css）
 scripts/      build.mjs（画面のファイルを web/ にそろえる）
 test/unit/    単体テスト（node --test）
-test/support/ テスト用の D1 互換シム（node:sqlite）
+test/e2e/     画面を実際に動かすテスト（Playwright。CI の e2e ジョブ）
+test/support/ テスト用の D1 互換シム（node:sqlite）、画面を動かすテストの土台（appPage.js）など
 ```
 
 ## 2. ルール
@@ -29,11 +30,13 @@ test/support/ テスト用の D1 互換シム（node:sqlite）
 - 締切データは個人情報を含む。公開リポジトリ・公開 URL・ログに出さない（購読用 `.ics` は専用の長いトークンで守り、メモを含めない）
 - 外部ランタイム依存を増やさない（Worker は依存 0 を維持）
 - ユーザーに見える文言は日本語。識別子は英語。2スペースインデント・セミコロンあり・シングルクォート（`app.js` は既存の書き方に合わせる）
+- 画面の保存の関数は使い分ける（`js/app-store.js`）。人の操作で、同期する内容を変えたら `commitChange()`（保存・描き直し・自動同期の予約）。機械の処理は `saveAuto()`、この端末だけのデータは `saveRaw()`。`save()` だけを呼んで予約を忘れると、しばらく他の端末に届かない
 - 無料プランで動かす。D1 の読み書きは少なく、Worker の CPU 時間は 10ms 以内に収める。有料機能が必要になったら先に相談する
 
 ## 3. テストと完了条件
 
 - `npm test`（単体テスト）と `npm run build` が成功すること
+- 画面の操作（`js/`）を変えたら `npm run test:e2e` も成功すること。Playwright は `package.json` に書かず、CI で版を固定して入れる（手元に無ければ `npm install --no-save playwright@<ci.yml の版>`）。見た目の画像比較は入れない
 - ロジックを変えたら対応するテストを追加・更新する。不具合を直したら再発を検出するテストを足す
 
 ## 4. Git・PR

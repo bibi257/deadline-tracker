@@ -251,9 +251,13 @@ function cfFetchState(cfg){
 }
 /* 保存する。If-Match には、最後に確認した版（cf-known-rev）を付け、違っていれば 409（自動では再送しない）。
    承知の上で上書きするときだけ、cfg.ifMatch に確認した版を入れる。上書き前の内容を必ず残したいときは cfg.backup=true（?backup=1）。
-   成功したら、応答の rev を「最後に確認した版」として保存する */
+   成功したら、応答の rev を「最後に確認した版」として保存する。
+   JSON の読み込みのあと（印 backup-next-sync）は、自動・手動のどちらの送信でも、上書き前の内容を必ず残す。
+   送る前にページを閉じても忘れないよう、印は端末に保存し、送れたときだけ消す。
+   印は読み込みごとに違う値なので、送っている間に別の読み込みがあれば（値が変わっていれば）、消さずに次の回へ残す */
 function cfPut(cfg,payload){
-  var q=cfg.backup?"?backup=1":"";
+  var importMark=store.get("backup-next-sync")||"0";
+  var q=(cfg.backup || importMark!=="0")?"?backup=1":"";
   var ifMatch=(cfg.ifMatch!==undefined && cfg.ifMatch!==null) ? String(cfg.ifMatch) : (cfKnownRev()||"0");
   cfg.backup=false; cfg.ifMatch=null;
   return fetch(cfg.api+q,{method:"PUT",
@@ -261,6 +265,7 @@ function cfPut(cfg,payload){
     body:JSON.stringify(payload)})
     .then(function(res){
       if(!res.ok) return res;
+      if(importMark!=="0" && store.get("backup-next-sync")===importMark) store.set("backup-next-sync","0");
       return res.clone().json().then(function(j){ cfSaveRev(j&&j.rev); return res; }, function(){ return res; });
     });
 }

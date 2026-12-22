@@ -335,7 +335,7 @@ function renderSettings(){
       del.onclick=function(){
         if(!confirm("テンプレート「"+t.name+"」を削除します。よろしいですか？")) return;
         db.templates=db.templates.filter(function(x){ return x.id!==t.id; });
-        save(); render(); toast("削除しました");
+        commitChange(); toast("削除しました");
       };
       row.querySelector(".cat-btns").appendChild(del);
       tplList.appendChild(row);
@@ -526,11 +526,13 @@ function renderSettings(){
       try{
         var d=JSON.parse(fr.result);
         if(!d||!Array.isArray(d.items)) throw 0;
-        if(!confirm("読み込むと現在のデータは置き換わります。続けますか？")) return;
+        var willSync=Object.assign({},db.settings,d.settings).autoSync; // ファイルの設定も取り込むので、読み込んだあとの設定で知らせる
+        if(!confirm("読み込むと現在のデータは置き換わります。"+(willSync?"自動同期がオンなので、他の端末にも反映されます（保存先の今の内容は、世代バックアップに残します）。":"")+"続けますか？")) return;
         // 手で編集したファイルなどで壊れた項目があっても、全体を読み込めるよう検証する
         var check=adoptIncoming(d,{settings:true});
         delete db.settings.theme; // テーマは端末ごとの設定で、データには入れない
-        save(); render();
+        store.set("backup-next-sync",Date.now()+"-"+Math.random().toString(36).slice(2,8)); // 全データが入れ替わるので、保存先の今の内容を必ず世代バックアップに残してから送る（cfPut）。同一ミリ秒の連続読み込みでも衝突しないよう乱数を添える
+        commitChange();
         toast("読み込みました"+(check.quarantined.length?"（"+check.quarantined.length+"件は形式が不正のため隔離）":"")+(check.startDropped.length?"。"+startDropNote(check.startDropped):""));
       }catch(e){ toast("このファイルは読み込めません。書き出したJSONを選んでください"); }
       file.value="";
