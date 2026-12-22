@@ -175,7 +175,17 @@ function dlgMoreActive(){
 }
 
 /* チェックや選択に応じて、関係のある入力欄だけを出す */
+/* メモの欄の下に、メモに書かれたリンクを並べる（入力欄の中の URL は押せないため） */
+function syncMemoLinks(){
+  var box=document.getElementById("fMemoLinks"), links=memoLinks(document.getElementById("fMemo").value);
+  box.hidden=!links.length;
+  box.innerHTML=links.map(function(l){
+    return '<a class="memo-link" href="'+escHtml(l.url)+'" target="_blank" rel="noopener noreferrer" title="'+escHtml(l.url)+'">'+escHtml(l.label)+'</a>';
+  }).join("");
+}
+document.getElementById("fMemo").addEventListener("input", syncMemoLinks);
 function syncDialogRows(){
+  syncMemoLinks();
   // 「詳しい設定」は閉じておく。ただし、設定済みのものが中にあるときは開いて、見えないまま効いていることがないようにする
   if(dlgMoreActive()) document.getElementById("dlgMore").open=true;
   var span=document.getElementById("fSpan").checked;

@@ -211,5 +211,46 @@ function dropStartAfterDue(it, due){
   return true;
 }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
+/* メモの文字を、https の URL とそれ以外に分ける。[文字列 か {url, text}] を順に返す。text は元の文字のまま、url は正規化したもの。
+   URL とみなすのは半角文字の続きだけ（日本語の文に続けて書いた URL の後ろを巻き込まない）。文末の句読点・閉じかっこは含めない */
+function linkParts(text){
+  var out=[], last=0, re=/https:\/\/[!#-&(-;=?-_a-z|~]+/gi, m;
+  text=String(text||"");
+  while((m=re.exec(text))){
+    var raw=m[0].replace(/[.,;:!?]+$/,"");
+    while(/[)\]]$/.test(raw) && raw.split(raw.slice(-1)).length>raw.split(raw.slice(-1)===")"?"(":"[").length) raw=raw.slice(0,-1).replace(/[.,;:!?]+$/,""); // 対になっていない閉じかっこだけ外す
+    var url=null;
+    try{ url=new URL(raw); }catch(e){}
+    re.lastIndex=m.index+raw.length;
+    if(!url || url.protocol!=="https:" || !url.hostname) continue;
+    if(m.index>last) out.push(text.slice(last,m.index));
+    out.push({url:url.href, text:raw});
+    last=m.index+raw.length;
+  }
+  if(last<text.length) out.push(text.slice(last));
+  return out;
+}
+/* メモの中のリンクの一覧 [{url, label}]。同じ URL は1つにまとめる。label は「資料.pdf: https://…」の前の文字（文が続くときは、直前の一文だけ）、
+   無ければすぐ上の行の【見出し】、どちらも無ければ URL（長ければ省く） */
+function memoLinks(memo){
+  var out=[], seen=Object.create(null), heading="";
+  String(memo||"").split("\n").forEach(function(line){
+    var before="", found=false;
+    linkParts(line).forEach(function(p){
+      if(typeof p==="string"){ before=p.replace(/^.*[。！？]/,"").replace(/^[\s・\-*]+|[\s:：]+$/g,""); return; }
+      found=true;
+      if(!seen[p.url]){
+        seen[p.url]=true;
+        var short=p.text.replace(/^https:\/\//i,"");
+        out.push({url:p.url, label:before||heading||(short.length>40?short.slice(0,39)+"…":short)});
+      }
+      before="";
+    });
+    if(!found && line.trim()){ var h=/^【(.+)】$/.exec(line.trim()); heading=h?h[1]:""; }
+    else if(found) heading="";
+  });
+  return out;
+}
+
+root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, linkParts, memoLinks, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);

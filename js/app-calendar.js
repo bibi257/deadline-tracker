@@ -35,10 +35,10 @@ function renderWeek(){
     // 見出しは「日付／曜日／今日・明日」の3つの欄に分け（styles.css の .wday-head）、どの行も同じ位置から始める。
     // 予定のない日の祝日名は、見出しの欄を増やさないよう「予定なし」の側に出す
     var row=h('<div class="wday'+(k===0?" is-today":"")+(hit.length?"":" wday-empty")+'" data-key="'+key+'">'+
-      '<div class="wday-head tap'+dowCls+'" title="この日を時間軸で見る"><span class="num wcol-date">'+(d.getMonth()+1)+'/'+d.getDate()+'</span>'+
+      '<button type="button" class="wday-head tap'+dowCls+'" title="この日を時間軸で見る"><span class="num wcol-date">'+(d.getMonth()+1)+'/'+d.getDate()+'</span>'+
       '<span class="wcol-dow"><span class="wdow">（'+DOW[d.getDay()]+'）</span><span class="wgo">›</span></span>'+
       '<span class="wcol-tag">'+(label?'<span class="wtag">'+label+'</span>':'')+'</span>'+
-      (hol&&hit.length?'<span class="wdow w-full">'+escHtml(hol)+'</span>':'')+'</div>'+
+      (hol&&hit.length?'<span class="wdow w-full">'+escHtml(hol)+'</span>':'')+'</button>'+
       '<div class="wday-body"></div></div>');
     row.querySelector(".wday-head").onclick=(function(key){ return function(){ openDayView(key); }; })(key);
     var body=row.querySelector(".wday-body");
@@ -57,6 +57,7 @@ function renderWeek(){
           '<span class="wcat">'+escHtml(i.cat||"")+'</span>'+
           '<span class="wtime num">'+escHtml(when)+'</span></div>');
         item.onclick=(function(key){ return function(){ view="cal"; selDay=key; calRef=new Date(key+"T00:00:00"); render(); }; })(key);
+        pressable(item);
         body.appendChild(item);
       });
     }
@@ -66,6 +67,17 @@ function renderWeek(){
   main.appendChild(wrap);
   if(!total) main.appendChild(h('<div class="empty mt-14">この7日間に予定はありません。</div>'));
   main.appendChild(h('<p class="note mt-10">日付をタップすると、その日を時間軸で表示します。</p>'));
+}
+
+/* ボタンにできない要素（つかんで動かす予定など）を、キーボードと読み上げでも押せるようにする。Enter と Space は、押したのと同じ */
+function pressable(el){
+  el.setAttribute("role","button");
+  el.setAttribute("tabindex","0");
+  el.addEventListener("keydown", function(e){
+    if(e.target!==el || e.altKey || e.ctrlKey || e.metaKey || (e.key!=="Enter" && e.key!==" ")) return;
+    e.preventDefault(); // Space で画面が動かないように
+    if(!e.repeat) el.click();
+  });
 }
 
 /* 今週ビューの長押しドラッグ：予定を 400ms 押さえると「つかんだ」状態になり、別の日の行へ離すと、その日へ移す（moveToDay）。
@@ -78,7 +90,6 @@ function wireWeekDrag(wrap){
   // weekTouch は、つかんでいる間だけ止めるので、ふつうのスクロールは妨げない
   wrap.addEventListener("touchmove", weekTouch, {passive:false});
   Array.prototype.forEach.call(wrap.querySelectorAll(".witem[data-id]"), function(el){
-    el.setAttribute("tabindex","0");
     el.addEventListener("pointerdown", function(e){ weekPress(e, el); });
     el.addEventListener("keydown", function(e){ weekKey(e, el); });
     // 長押しで出る右クリックのメニューと文字選択は、つかむ操作と取り合うので出さない
@@ -243,7 +254,7 @@ function renderDay(){
   var head=h('<div class="dv-head"><h2><span class="num">'+(d.getMonth()+1)+'/'+d.getDate()+'</span>（'+DOW[d.getDay()]+'）'+
     (hol?' <span class="note c-red">'+escHtml(hol)+'</span>':'')+'</h2><div class="row"></div></div>');
   function shift(n){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()+n); openDayView(toLocalISO(x)); }
-  var prev=h('<button class="nav" title="前の日">‹</button>'), next=h('<button class="nav" title="次の日">›</button>');
+  var prev=h('<button class="nav" title="前の日" aria-label="前の日">‹</button>'), next=h('<button class="nav" title="次の日" aria-label="次の日">›</button>');
   var back=h('<button class="nav nav-wide">今週へ</button>');
   prev.onclick=function(){ shift(-1); }; next.onclick=function(){ shift(1); };
   back.onclick=function(){ view="week"; render(); };
@@ -262,7 +273,7 @@ function renderDay(){
       var due=parseItemDate(i), isDue=toLocalISO(due)===key;
       var note=i.start&&!isDue?("〜"+fmtDue(due,i.allDay)):(i.allDay?"終日":"");
       if(i.place) note=(note?note+" ":"")+"📍"+i.place;
-      var b=h('<div class="dv-band'+(isRepeating(i)?" routine":"")+'">'+(isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期 </span>':"")+escHtml(i.title)+'<small>'+escHtml(note)+'</small></div>');
+      var b=h('<button type="button" class="dv-band'+(isRepeating(i)?" routine":"")+'">'+(isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期 </span>':"")+escHtml(i.title)+'<small>'+escHtml(note)+'</small></button>');
       b.onclick=function(){ openFromDayView(i); };
       box.appendChild(b);
     });
@@ -297,10 +308,11 @@ function renderDay(){
     var mins=Math.max(20,(ev.e-ev.s)/60000);
     var i=ev.it, cls=isRepeating(i)?"routine":statusOf(i), state=statusOf(i), stamp=STATE_STAMP[state];
     var byCat=calColorMode()==="cat";
-    var el=h('<div class="dv-ev '+cls+(byCat?" bycat":"")+'" aria-label="'+escHtml((stamp?stamp[1]:"締切")+'：'+i.title)+'" data-st="top:'+top+'px;height:'+(mins/60*hh-2)+'px;'+(byCat?'--cc:'+itemColor(i)+';':'')+
+    var when=(i.start?fmtTime(ev.s)+"–":"")+fmtTime(ev.e)+(i.start?"":" 締切")+(i.place?" 📍"+i.place:"");
+    var el=h('<button type="button" class="dv-ev '+cls+(byCat?" bycat":"")+'" aria-label="'+escHtml((stamp?stamp[1]:"締切")+'：'+i.title+'、'+when)+'" data-st="top:'+top+'px;height:'+(mins/60*hh-2)+'px;'+(byCat?'--cc:'+itemColor(i)+';':'')+
       'left:calc('+(ev.col*100/ev.ncol)+'% + 2px);width:calc('+(100/ev.ncol)+'% - 4px)">'+
       '<b><i aria-hidden="true">'+(!isRepeating(i)&&stamp?stamp[0]:"")+'</i> '+(isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期 </span>':"")+escHtml(i.title)+'</b><span class="num">'+
-      (i.start?fmtTime(ev.s)+"–":"")+fmtTime(ev.e)+(i.start?"":" 締切")+(i.place?" 📍"+escHtml(i.place):"")+'</span></div>');
+      escHtml(when)+'</span></button>');
     el.onclick=function(){ openFromDayView(i); };
     grid.appendChild(el);
   });
@@ -360,12 +372,42 @@ function renderRepeat(){
   main.appendChild(all);
 }
 
+/* 完了の画面。検索とカテゴリの絞り込みは、一覧と同じもの（検索語・選んだカテゴリも共通）を使う。
+   件数が増えても開くのが遅くならないよう、DONE_STEP 件ずつ出す */
+var DONE_STEP=50, doneShown=DONE_STEP, doneCond="";
 function renderDone(){
-  var list=db.items.filter(function(i){ return i.done; }).sort(sortByDue).reverse();
   main.appendChild(achievementGrid());
   main.appendChild(h('<div class="group-label">完了した予定</div>'));
-  if(!list.length){ main.appendChild(h('<div class="empty"><b>まだありません</b>完了にした予定がここに残ります。</div>')); return; }
-  list.forEach(function(i){ main.appendChild(cardOf(i)); });
+  if(!db.items.some(function(i){ return i.done; })){ main.appendChild(h('<div class="empty"><b>まだありません</b>完了にした予定がここに残ります。</div>')); return; }
+  main.appendChild(filterRow(function(tools){ tools.appendChild(searchChip()); }));
+  if(searchOpen||searchKw.trim()) main.appendChild(searchBar(renderDoneBody));
+  main.appendChild(h('<div id="doneBody"></div>'));
+  renderDoneBody();
+}
+function renderDoneBody(){
+  var body=document.getElementById("doneBody");
+  if(!body) return;
+  body.innerHTML="";
+  var all=db.items.filter(function(i){ return i.done; });
+  var list=all.filter(function(i){ return (filter==="ALL"||i.cat===filter) && matchesKw(i,searchKw); }).sort(sortByDue).reverse();
+  var cond=filter+"\n"+searchKw.trim();
+  if(cond!==doneCond){ doneCond=cond; doneShown=DONE_STEP; } // 絞り込みを変えたら、最初の件数に戻す
+  if(!list.length){ body.appendChild(h('<div class="empty"><b>見つかりません</b>検索の言葉か、カテゴリの絞り込みを変えてください。</div>')); return; }
+  if(list.length<all.length) body.appendChild(h('<p class="note" role="status">完了した '+all.length+'件のうち、'+list.length+'件が当てはまります。</p>'));
+  function append(from){
+    list.slice(from, doneShown).forEach(function(i){ body.appendChild(cardOf(i)); });
+    if(list.length<=doneShown) return;
+    var more=h('<div class="mt-20"><button type="button" class="act act-lg">もっと見る（残り '+(list.length-doneShown)+'件）</button></div>');
+    more.querySelector("button").onclick=function(){
+      var next=doneShown;
+      doneShown+=DONE_STEP;
+      more.remove();
+      append(next);
+      body.querySelectorAll(".done-summary")[next].focus(); // 消えたボタンの代わりに、足した最初の1件へ
+    };
+    body.appendChild(more);
+  }
+  append(0);
 }
 
 /* 週の負荷の閾値。週次レビューの負荷予報（worker/src/review.js の LOAD_WARN / CAT_WARN）と同じ値にそろえる。変えるときは両方を直す */
@@ -431,7 +473,7 @@ function renderCal(){
   main.appendChild(layout);
   var y=calRef.getFullYear(), m=calRef.getMonth();
   var head=h('<div class="cal-head"><h2><span class="cal-y">'+y+'年 </span><span class="num">'+(m+1)+'<span class="unit">月</span></span><span class="star paper-deco" aria-hidden="true"></span></h2><div class="row"></div></div>');
-  var prev=h('<button class="nav">‹</button>'), today=h('<button class="nav nav-wide">今月</button>'), next=h('<button class="nav">›</button>');
+  var prev=h('<button class="nav" title="前の月" aria-label="前の月">‹</button>'), today=h('<button class="nav nav-wide">今月</button>'), next=h('<button class="nav" title="次の月" aria-label="次の月">›</button>');
   prev.onclick=function(){ calRef=new Date(y,m-1,1); selDay=null; render(); };
   next.onclick=function(){ calRef=new Date(y,m+1,1); selDay=null; render(); };
   today.onclick=function(){ calRef=new Date(); selDay=null; render(); };

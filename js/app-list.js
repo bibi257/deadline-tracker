@@ -4,33 +4,38 @@
 
 /* タイトル・場所・メモの部分一致で絞り込む検索欄 */
 var searchOpen=false;
-function searchBar(){
+/* onInput は、結果の部分だけを描き直す関数（一覧は renderListBody、完了は renderDoneBody） */
+function searchBar(onInput){
   var bar=h('<div class="search-row"><input type="text" id="searchBox" placeholder="タイトル・場所・メモで検索" aria-label="タイトル・場所・メモで検索"><button type="button" class="btn">閉じる</button></div>');
   var input=bar.querySelector("input");
   input.value=searchKw;
   input.oninput=function(){
     searchKw=input.value;
-    renderListBody(); // 欄自体は再描画せず、結果だけ差し替えてIME入力中の欠落を防ぐ
+    onInput(); // 欄自体は再描画せず、結果だけ差し替えてIME入力中の欠落を防ぐ
   };
   bar.querySelector("button").onclick=function(){ searchOpen=false; searchKw=""; render(); };
   return bar;
+}
+/* 検索欄を開け閉めする虫めがね */
+function searchChip(){
+  var search=h('<button type="button" class="chip icon-chip" aria-label="タイトル・場所・メモで検索" aria-expanded="'+searchOpen+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>');
+  search.onclick=function(){
+    searchOpen=!searchOpen;
+    if(!searchOpen) searchKw="";
+    render();
+    var box=document.getElementById("searchBox"); if(box) box.focus();
+  };
+  return search;
 }
 /* 一覧の絞り込みの列：カテゴリの右に「↻ 定期」（定期予定も出すか）と虫めがね（検索欄を開く）を置く */
 function listFilterRow(){
   var showRoutine=store.get("list-show-routine")!=="0";
   return filterRow(function(tools){
     var routine=h('<button type="button" class="chip rt-chip" aria-pressed="'+showRoutine+'" title="定期予定も一覧に出す"><i aria-hidden="true">↻</i>定期</button>');
-    var search=h('<button type="button" class="chip icon-chip" aria-label="タイトル・場所・メモで検索" aria-expanded="'+searchOpen+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>');
     routine.onclick=function(){ store.set("list-show-routine", showRoutine?"0":"1"); render(); };
-    search.onclick=function(){
-    searchOpen=!searchOpen;
-    if(!searchOpen) searchKw="";
-    render();
-    var box=document.getElementById("searchBox"); if(box) box.focus();
-    };
     tools.appendChild(routine);
     if(db.items.some(isAiAdded)) tools.appendChild(aiFilterChip());
-    tools.appendChild(search);
+    tools.appendChild(searchChip());
   });
 }
 /* タイトル・場所・メモに検索語が含まれるか（空の検索語は全部に一致） */
@@ -111,7 +116,7 @@ function renderList(){
   main.appendChild(picksSection());
   main.appendChild(todaySummary());
   main.appendChild(listFilterRow());
-  if(searchOpen||searchKw.trim()) main.appendChild(searchBar());
+  if(searchOpen||searchKw.trim()) main.appendChild(searchBar(renderListBody));
   var body=h('<div id="listBody"></div>');
   main.appendChild(body);
   renderListBody();
