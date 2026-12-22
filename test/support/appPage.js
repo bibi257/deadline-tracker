@@ -7,7 +7,14 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
-const { chromium } = createRequire(import.meta.url)('playwright'); // require なら、共通の場所に入れた Playwright（NODE_PATH）も見つかる
+function loadPlaywright() {
+  try {
+    return createRequire(import.meta.url)('playwright'); // require なら、共通の場所に入れた Playwright（NODE_PATH）も見つかる
+  } catch (e) {
+    throw new Error('Playwright がありません。.github/workflows/ci.yml の e2e と同じ版を「npm install --no-save --no-package-lock playwright@<版>」で入れ、「npx playwright install chromium」を実行してください', { cause: e });
+  }
+}
+const { chromium } = loadPlaywright();
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
@@ -18,8 +25,8 @@ export const at = (text) => new Date(`2026-${text.replace(' ', 'T')}:00+09:00`).
 
 export async function startApp() {
   const server = createServer(async (req, res) => {
-    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
     try {
+      const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
       const body = await readFile(join(ROOT, path.endsWith('/') ? `${path}index.html` : path));
       res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? (path.endsWith('/') ? 'text/html' : 'application/octet-stream') }).end(body);
     } catch {

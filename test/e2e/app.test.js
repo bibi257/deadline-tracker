@@ -113,26 +113,30 @@ test('同期する内容を変える操作のあとは、自動同期を予約�
   const { page, done } = await app.open({
     items: [item('a', '統計の課題', '12-24 10:00')], settings: { dayHour: 9, autoSync: true },
     templates: [{ id: 't1', name: '架空の雛形', title: '雛形', cat: '課題' }],
-    trash: ['x', 'y'].map((id) => ({ trashId: id, item: item(id, '捨てた予定', '12-24 10:00'), deletedAt: at('12-21 10:00') })),
+    trash: ['x', 'y', 'a'].map((id) => ({ trashId: id, item: item(id, '捨てた予定', '12-24 10:00'), deletedAt: at('12-21 10:00') })),
     quarantine: [{ qid: 'q1', reason: '架空', raw: {} }],
   });
-  page.on('dialog', (d) => d.accept(d.defaultValue()));
-  const scheduled = (run) => page.evaluate((code) => {
-    clearTimeout(_autoSyncTimer); _autoSyncTimer = null; store.set('sync-dirty', '0');
-    (0, eval)(code); // テストの中だけ。画面の CSP は、評価を Playwright から行うので関係しない
-    return { timer: _autoSyncTimer !== null, dirty: store.get('sync-dirty') };
-  }, run);
+  const asked = [];
+  page.on('dialog', (d) => { asked.push(d.message()); d.accept(d.defaultValue()); });
+  const reset = () => page.evaluate(() => { clearTimeout(_autoSyncTimer); _autoSyncTimer = null; store.set('sync-dirty', '0'); });
+  const state = () => page.evaluate(() => ({ timer: _autoSyncTimer !== null, dirty: store.get('sync-dirty') }));
+  const scheduled = async (run) => { await reset(); await page.evaluate(run); return state(); };
   const yes = { timer: true, dirty: '1' };
-  assert.deepEqual(await scheduled("purgeTrashItem('x')"), yes, '1件を完全に削除');
-  assert.deepEqual(await scheduled('purgeAllTrash()'), yes, 'ゴミ箱を空にする');
-  assert.deepEqual(await scheduled('saveAsTemplate(db.items[0])'), yes, '雛形に保存');
+  assert.deepEqual(await scheduled(() => purgeTrashItem('x')), yes, '1件を完全に削除');
+  assert.deepEqual(await scheduled(() => restoreFromTrash('a')), yes, '同じ予定が一覧にあり、復元しなかったとき（ゴミ箱は減る）');
+  assert.deepEqual(await scheduled(() => purgeAllTrash()), yes, 'ゴミ箱を空にする');
+  assert.deepEqual(await scheduled(() => saveAsTemplate(db.items[0])), yes, '雛形に保存');
   // JSON の読み込みは全データが入れ替わるので、保存先の今の内容を世代バックアップに残す印も付ける
   await page.locator('#gearBtn').click();
-  await page.evaluate(() => { clearTimeout(_autoSyncTimer); _autoSyncTimer = null; });
+  await page.evaluate(() => { db.settings.autoSync = false; }); // いまはオフでも、ファイルの設定でオンになる
+  await reset();
   await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ items: [item('n', '読み込んだ予定', '12-25 10:00')], settings: { autoSync: true } })) });
   await page.waitForFunction(() => db.items[0].id === 'n');
-  assert.deepEqual(await page.evaluate(() => [_autoSyncTimer !== null, _backupNextSync]), [true, true], 'JSON の読み込み');
+  assert.match(asked.at(-1), /他の端末にも反映されます/);
+  assert.deepEqual(await state(), yes, 'JSON の読み込み');
+  await page.reload();
+  assert.equal(await page.evaluate(() => store.get('backup-next-sync')), '1', '送る前に開き直しても、印は残る');
 
-  assert.deepEqual(await scheduled("purgeQuarantineItem('q1')"), { timer: false, dirty: '0' }, '隔離は、この端末だけのもの');
+  assert.deepEqual(await scheduled(() => purgeQuarantineItem('q1')), { timer: false, dirty: '0' }, '隔離は、この端末だけのもの');
   await done();
 });

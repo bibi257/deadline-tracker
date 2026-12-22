@@ -139,11 +139,12 @@ function softRender(){
   render();
   restore();
 }
-/* 描き直しの前に、カードで開いているもの（「…」・完了した券・チェックの続き）とフォーカスの場所を覚え、描き直したあとに戻す関数を返す。
+var CARD_TOGGLES=".more-btn,.done-summary,.memo-more"; // カードの中の、開け閉めするボタン（「…」・完了した券・チェックの続き）
+var FOCUSABLE="button,a[href],input,select,textarea,[tabindex]";
+/* 描き直しの前に、カードで開いているものとフォーカスの場所を覚え、描き直したあとに戻す関数を返す。
    「…」は開いたままにできるので、入力中のように描き直しを止めると、残り時間がいつまでも古いままになる */
-var CARD_TOGGLES=".more-btn,.done-summary,.memo-more", FOCUSABLE="button,a[href],input,select,textarea,[tabindex]";
 function rememberUi(){
-  // 同じ予定のカードが複数出る（定期予定の先の回など）ので、id と、その中で何枚目かで見分ける
+  // 画面のカード。同じ予定のカードが複数出る（定期予定の先の回など）ので、「id#何枚目か」で見分ける
   function cards(){
     var seen=Object.create(null), out=Object.create(null);
     main.querySelectorAll(".card[data-id]").forEach(function(c){
@@ -153,24 +154,26 @@ function rememberUi(){
   }
   function isOpen(b){ return b.hidden || b.getAttribute("aria-expanded")==="true"; } // 「ほか N 件」は、開くとボタンのほうが隠れる
   function nameOf(el){ return el.tagName+" "+(el.getAttribute("aria-label")||el.textContent); }
-  var a=document.activeElement, before=cards(), open=[], focus=null;
+
+  var before=cards(), opened=[];
   Object.keys(before).forEach(function(k){
-    before[k].querySelectorAll(CARD_TOGGLES).forEach(function(b,i){ if(isOpen(b)) open.push({card:k, i:i}); });
-    if(before[k].contains(a)) focus={card:k};
+    before[k].querySelectorAll(CARD_TOGGLES).forEach(function(b,i){ if(isOpen(b)) opened.push({card:k, i:i}); });
   });
-  if(a && a!==main && main.contains(a)){
-    focus=focus||{card:null};
-    focus.i=Array.prototype.indexOf.call((focus.card?before[focus.card]:main).querySelectorAll(FOCUSABLE), a);
-    focus.name=nameOf(a);
-  } else focus=null;
+
+  // フォーカスは「どのカードの（カードの外なら画面全体の）、何番目の要素か」で覚える。画面に無ければ -1
+  var active=document.activeElement;
+  var focusCard=Object.keys(before).filter(function(k){ return before[k].contains(active); })[0]||null;
+  function focusables(map){ var box=focusCard?map[focusCard]:main; return box?box.querySelectorAll(FOCUSABLE):[]; }
+  var focusIndex=Array.prototype.indexOf.call(focusables(before), active), focusName=focusIndex>=0?nameOf(active):"";
+
   return function(){
     var after=cards();
-    open.forEach(function(o){
+    opened.forEach(function(o){
       var b=after[o.card] && after[o.card].querySelectorAll(CARD_TOGGLES)[o.i];
-      if(b && !isOpen(b) && b.onclick) b.onclick(); // click() だと、押したときの音が毎分鳴る
+      if(b && !isOpen(b)) b.onclick(); // click() だと、押したときの音が毎分鳴る
     });
-    var box=focus && (focus.card?after[focus.card]:main), el=box && box.querySelectorAll(FOCUSABLE)[focus.i];
-    if(el && nameOf(el)===focus.name) el.focus({preventScroll:true}); // 並びが変わって別のものになっていたら、動かさない
+    var el=focusables(after)[focusIndex];
+    if(el && nameOf(el)===focusName) el.focus({preventScroll:true}); // 並びが変わって別のものになっていたら、動かさない
   };
 }
 main.addEventListener("focusout",function(){

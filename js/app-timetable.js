@@ -205,8 +205,6 @@ function openClassForm(cls, slot){
   setTimeout(function(){ titleEl.focus(); }, 0);
 }
 function setOpt(obj, k, v){ if(v) obj[k]=v; else delete obj[k]; }
-/* 時間割を変えたあとの保存・描画・同期（人の操作として保存する） */
-
 /* 授業を消す。つないだ締切は残し、つながり（classId）だけを外す */
 function deleteClass(id){
   var cls=TT.classById(db.timetable, id); if(!cls) return;

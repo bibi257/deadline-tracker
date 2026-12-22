@@ -526,11 +526,12 @@ function renderSettings(){
       try{
         var d=JSON.parse(fr.result);
         if(!d||!Array.isArray(d.items)) throw 0;
-        if(!confirm("読み込むと現在のデータは置き換わります。"+(db.settings.autoSync?"自動同期がオンなので、他の端末にも反映されます（保存先の今の内容は、世代バックアップに残します）。":"")+"続けますか？")) return;
+        var willSync=Object.assign({},db.settings,d.settings).autoSync; // ファイルの設定も取り込むので、読み込んだあとの設定で知らせる
+        if(!confirm("読み込むと現在のデータは置き換わります。"+(willSync?"自動同期がオンなので、他の端末にも反映されます（保存先の今の内容は、世代バックアップに残します）。":"")+"続けますか？")) return;
         // 手で編集したファイルなどで壊れた項目があっても、全体を読み込めるよう検証する
         var check=adoptIncoming(d,{settings:true});
         delete db.settings.theme; // テーマは端末ごとの設定で、データには入れない
-        _backupNextSync=true; // 全データが入れ替わるので、保存先の今の内容を必ず世代バックアップに残してから送る
+        store.set("backup-next-sync","1"); // 全データが入れ替わるので、保存先の今の内容を必ず世代バックアップに残してから送る（cfPut）
         commitChange();
         toast("読み込みました"+(check.quarantined.length?"（"+check.quarantined.length+"件は形式が不正のため隔離）":"")+(check.startDropped.length?"。"+startDropNote(check.startDropped):""));
       }catch(e){ toast("このファイルは読み込めません。書き出したJSONを選んでください"); }

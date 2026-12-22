@@ -10,11 +10,8 @@ function autoSyncIfConfigured(){
   return getStoredSyncConfig().then(function(cfg){ if(cfg) return runAutoSync(cfg); }).catch(function(){}); // 自動処理なので、失敗は runAutoSync の中で扱う
 }
 
-var _backupNextSync=false; // 次の自動同期で、上書き前の内容を必ず世代バックアップに残す（JSON の読み込みのあと）
 function runAutoSync(cfg){
   if(cfAutoBlocked(cfg)) return;
-  var withBackup=_backupNextSync;
-  if(withBackup) cfg.backup=true;
   var pushedAt=db.updatedAt; // 送信中に別の編集が入っても、送った時点の値を記録するため捕捉しておく
   var mark=_editSeq;         // 送る内容を作った時点の、人の編集の回数
   var payload=syncPayload();
@@ -34,7 +31,6 @@ function runAutoSync(cfg){
     .then(function(res){
       if(res && (res.status===401 || res.status===429)) cfNoteAuthFailure({status:res.status});
       if(res && res.ok){
-        if(withBackup) _backupNextSync=false; // 送信中に読み込みがあったときの印は、次の回まで残す
         markSynced("自動同期");
         markPulled(); // 送った内容＝この端末の最新状態としてよい
         store.set("gh-known-updatedAt", pushedAt); // 保存先ともこの時点で一致した
@@ -255,9 +251,12 @@ function cfFetchState(cfg){
 }
 /* 保存する。If-Match には、最後に確認した版（cf-known-rev）を付け、違っていれば 409（自動では再送しない）。
    承知の上で上書きするときだけ、cfg.ifMatch に確認した版を入れる。上書き前の内容を必ず残したいときは cfg.backup=true（?backup=1）。
-   成功したら、応答の rev を「最後に確認した版」として保存する */
+   成功したら、応答の rev を「最後に確認した版」として保存する。
+   JSON の読み込みのあと（印 backup-next-sync）は、自動・手動のどちらの送信でも、上書き前の内容を必ず残す。
+   送る前にページを閉じても忘れないよう、印は端末に保存し、送れたときだけ消す */
 function cfPut(cfg,payload){
-  var q=cfg.backup?"?backup=1":"";
+  var afterImport=store.get("backup-next-sync")==="1";
+  var q=(cfg.backup || afterImport)?"?backup=1":"";
   var ifMatch=(cfg.ifMatch!==undefined && cfg.ifMatch!==null) ? String(cfg.ifMatch) : (cfKnownRev()||"0");
   cfg.backup=false; cfg.ifMatch=null;
   return fetch(cfg.api+q,{method:"PUT",
@@ -265,6 +264,7 @@ function cfPut(cfg,payload){
     body:JSON.stringify(payload)})
     .then(function(res){
       if(!res.ok) return res;
+      if(afterImport) store.set("backup-next-sync","0");
       return res.clone().json().then(function(j){ cfSaveRev(j&&j.rev); return res; }, function(){ return res; });
     });
 }

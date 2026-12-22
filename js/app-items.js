@@ -192,7 +192,7 @@ function restoreFromTrash(trashId){
     db.trash.splice(idx,1);
     undoDcDropWithTrash(entry.item,{added:entry.dcDropAdded, evicted:entry.dcDropEvicted});
     toast("同じ予定が既に一覧にあるため、復元しませんでした");
-    save(); render();
+    commitChange(); // ゴミ箱と除外リストは変わっている
     return;
   }
   db.items.push(entry.item);
