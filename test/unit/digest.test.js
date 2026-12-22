@@ -33,13 +33,13 @@ test('テスト用データの締切一覧が bash 版と1文字まで同じ', (
   matchExpected(dryRun(discordBodies(content)), 'expected/digest-daily.txt');
 });
 
-test('長いデータは見出し単位で複数の投稿に分かれ、どれも2000文字以内。長すぎる見出しは切り詰める（bash 版と同じ）', () => {
+test('長いデータは見出し単位で複数の投稿に分かれ、どれも2000文字以内。長すぎる見出しは、中を項目で分けて続きの投稿にする', () => {
   const { content } = buildDigest(JSON.parse(read('fixtures/data-long.json')), { now: parseNow('2026-03-15 06:47'), ...cfg });
   const bodies = discordBodies(content);
   matchExpected(dryRun(bodies), 'expected/digest-long.txt');
   assert.ok(bodies.length >= 3);
   for (const b of bodies) assert.ok(len(b.content) <= 2000, `${len(b.content)} 文字`);
-  assert.match(bodies.map((b) => b.content).join('\n'), /件数が多いため省略しました/);
+  assert.doesNotMatch(bodies.map((b) => b.content).join('\n'), /省略しました/);
 });
 
 test('どの本文にも <@ の前置きは付かず、allowed_mentions は常に { parse: [], users: [] }（誰にもメンションしない）', () => {
@@ -113,16 +113,45 @@ test('タイトルの改行は空白にする（1項目が複数行にならな�
   assert.match(buildDigest(data, { now: parseNow('2026-01-30 06:47'), ...cfg }).content, /\*\*1行目 2行目 3行目\*\*/);
 });
 
-test('splitForDiscord: 見出し単位でまとめ、上限を超える見出しは切り詰める', () => {
+test('splitForDiscord: 見出し単位でまとめ、上限を超える見出しは中を分ける', () => {
   const sec = (n) => `## ${n}\n${'あ'.repeat(10)}`;
   assert.deepEqual(splitForDiscord(`# 題\n${sec('A')}\n${sec('B')}`, 1850), [`# 題\n${sec('A')}\n${sec('B')}`]);
   const parts = splitForDiscord(`# 題\n${sec('A')}\n${sec('B')}\n${sec('C')}`, 30);
   // 「題」と A は合わせて19文字で上限内なので1通。B を足すと35文字、C を足すと31文字になるので、それぞれ別の1通
   assert.deepEqual(parts, [`# 題\n${sec('A')}`, sec('B'), sec('C')]);
   const cut = splitForDiscord(`# 題\n## 長い\n${'あ'.repeat(100)}`, 40);
-  assert.match(cut[1], /^## 長い\n/);
-  assert.match(cut[1], /…（件数が多いため省略しました。詳しくはアプリでご確認ください）$/);
-  assert.equal(len(cut[1].split('\n\n…')[0]), 40);
+  assert.match(cut[0], /^# 題\n## 長い\n/);
+  for (const c of cut.slice(1)) assert.match(c, /^## 長い（続き）\n/);
+  for (const c of cut) assert.ok(len(c) <= 40, c);
+  assert.equal(cut.join('').match(/あ/g).length, 100, '1行が長すぎても、文字を捨てない');
+});
+
+/** 題名が16字ほどの締切を n 件。全部の題名が届いたかを確かめるため、番号を付ける */
+const many = (n, at) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, title: `架空レポート提出 その${i + 1}番`, cat: '課題', due: new Date(parseNow(at)).toISOString() }));
+const titlesIn = (bodies) => new Set(bodies.flatMap((b) => b.content.match(/その\d+番/g) ?? []));
+
+test('朝の一覧: 1つの見出しに40件あっても、全部の題名が届く。項目の途中では分けない（#219）', () => {
+  for (const [at, head] of [['2026-12-21 10:00', '🔴 期限切れ'], ['2026-12-22 23:00', '⚡ 今日が締切'], ['2026-12-26 10:00', '⏳ 7日以内の締切']]) {
+    const bodies = discordBodies(buildDigest({ items: many(40, at) }, { now: parseNow('2026-12-22 06:47'), ...cfg }).content);
+    assert.equal(titlesIn(bodies).size, 40, head);
+    for (const b of bodies) {
+      assert.ok(len(b.content) <= 2000, `${head}: ${len(b.content)} 文字`);
+      assert.deepEqual(b.allowed_mentions, { parse: [], users: [] });
+      const lines = b.content.split('\n');
+      lines.forEach((l, i) => { if (/^- \*\*架空/.test(l)) assert.match(lines[i + 1] ?? '', /^ {2}\d+\/\d+/, '題名の次の行（日時）が同じ投稿にある'); });
+    }
+    assert.ok(bodies.some((b) => b.content.includes(`## ${head}（40件）（続き）`)), head);
+  }
+});
+
+test('朝の一覧: 多すぎる見出しは5通で止め、届かない件数を書く。後ろの見出しは送る（#219）', () => {
+  const bodies = discordBodies(buildDigest({ items: many(200, '2026-12-21 10:00') }, { now: parseNow('2026-12-22 06:47'), ...cfg }).content);
+  const sent = titlesIn(bodies).size;
+  const over = bodies.filter((b) => b.content.includes('🔴 期限切れ'));
+  assert.equal(over.length, 5);
+  assert.match(over[4].content, new RegExp(`\n-# ほか ${200 - sent}件は、長くなるため省略しました。アプリでご確認ください$`));
+  assert.match(bodies.at(-1).content, /## 🔗 リンク/);
+  for (const b of bodies) assert.ok(len(b.content) <= 1850, `${len(b.content)} 文字`);
 });
 
 // ---- Discord への送信 ----

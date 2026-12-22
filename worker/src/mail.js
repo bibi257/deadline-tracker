@@ -4,7 +4,8 @@
 // 件名は「【期日帳】M/D（曜）の予定と締切」で固定し、ルーティンはこの件名で検索する（名前は brand.js の APP_NAME）。
 // 対象日は実行時刻(JST)で決める: 15時以降なら翌日分、それより前なら当日分。
 // 前日の夜（20:23）と当日の早朝（5:23）の2回送る。
-import { addDaysStr, cmpStr, dateStr, diffDays, jstParts } from './time.js';
+// 朝7:57のルーティンは、最新の1通（ふだんは早朝の分）の「■ 今日が締切（N件）」「■ 期限切れ（N件）」の件数を見て通知する。早朝の分の見出しは変えないこと。
+import { addDaysStr, cmpStr, dateStr, diffDays, jstParts, timeStr } from './time.js';
 import { APP_NAME } from './brand.js';
 import { summarizeWebclassMemoForMail } from './webclass-sync.js';
 
@@ -32,7 +33,18 @@ export const subjectFor = (target) => `${SUBJECT_PREFIX}${jp(target)}の予定�
 // 題名に改行があると、1件の行が崩れるため空白にする（場所・メモと同じ扱い）
 const oneLine = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ');
 
-function line(e, today) {
+/** 送る時点でまだ間に合う、今夜の締切か（前日の夜に送る翌日分のメールだけで使う）。時刻の無い終日の締切は、その日の終わり（23:59）まで間に合うので入れる */
+const isTonight = (e, nowMs) => e.due_date === dateStr(nowMs) && (!e.due_time || e.due_time > timeStr(nowMs));
+
+/** 「あと3時間」。時刻の無い終日の締切は、残りの時間を書かないので空文字 */
+function hoursLeft(e, nowMs) {
+  if (!e.due_time) return '';
+  const h = Math.floor((Date.parse(`${e.due_date}T${e.due_time}:00+09:00`) - nowMs) / 3600000);
+  return h >= 1 ? `あと${h}時間` : 'あと1時間未満';
+}
+
+/** 締切1件の行。末尾に（N日超過）（あとN日）を付ける。remaining を渡すと、代わりにそれを付ける（空文字なら何も付けない） */
+function line(e, today, remaining) {
   let when = jp(e.due_date) + (e.due_time ? ` ${e.due_time}` : ' 終日');
   if (e.start_date === e.due_date && e.start_time && e.due_time) {
     when = `${jp(e.due_date)} ${e.start_time}〜${e.due_time}`; // 同じ日の時間帯は日付を1つにする
@@ -41,7 +53,8 @@ function line(e, today) {
   }
   const mark = e.recurring ? '🔁 ' : '';
   let extra = '';
-  if (today && e.due_date < today) extra = `（${diffDays(today, e.due_date)}日超過）`;
+  if (remaining !== undefined) extra = remaining && `（${remaining}）`;
+  else if (today && e.due_date < today) extra = `（${diffDays(today, e.due_date)}日超過）`;
   else if (today && e.due_date > today) extra = `（あと${diffDays(e.due_date, today)}日）`;
   let s = `- ${mark}${oneLine(e.title)} ［${oneLine(e.category)}］ ${when}${extra}`;
   if (e.repeat) s += ` ／${oneLine(e.repeat)}`;
@@ -50,16 +63,23 @@ function line(e, today) {
   return s;
 }
 
-function score(e, target) {
+/**
+ * おすすめの順番の点数と理由（null は順番に出さない）。基本の点：今夜が締切 200 ＞ 期限切れ 105〜150 ＞ 当日 80〜90 ＞ 3日以内 30〜50 ＞ 7日以内 13〜16。
+ * これに、カテゴリの重みと定期予定の減点を足す。nowMs は、前日の夜に送る翌日分のときだけ渡す
+ */
+function score(e, target, nowMs) {
   const d = diffDays(e.due_date, target);
   let s;
   let why;
-  if (d < 0) {
+  if (nowMs !== undefined && isTonight(e, nowMs)) {
+    s = 200; // まだ間に合うのは今夜だけなので、期限切れより先に出す
+    why = ['今夜が締切', hoursLeft(e, nowMs)].filter(Boolean).join('・');
+  } else if (d < 0) {
     s = 100 + Math.min(-d * 5, 50);
     why = `${-d}日超過`;
   } else if (d === 0) {
     s = 80;
-    why = '今日が締切';
+    why = nowMs === undefined ? '今日が締切' : `${jp(target)}が締切`;
     if (e.due_time) {
       const h = parseInt(e.due_time.slice(0, 2), 10);
       s += Math.max(0, 10 - Math.max(0, h - 8)); // 午前の締切ほど先に
@@ -83,10 +103,10 @@ function score(e, target) {
   return { s, why };
 }
 
-function prioritySection(items, target) {
+function prioritySection(items, target, nowMs) {
   const rows = [];
   for (const e of items) {
-    const r = score(e, target);
+    const r = score(e, target, nowMs);
     if (r) rows.push({ s: r.s, why: r.why, e });
   }
   rows.sort((a, b) => (b.s - a.s) || cmpStr(a.e.due_date, b.e.due_date) || cmpStr(a.e.title, b.e.title));
@@ -104,11 +124,14 @@ function prioritySection(items, target) {
 
 /**
  * メール本文。feed は buildFeed の結果、target は "YYYY-MM-DD"。feed.items は buildFeed の順（締切日順）で並んでいること（節の並びがそれに頼っている）。
+ * opts.nowMs は送る時刻。対象日より前の日のときだけ使い（翌日分）、当日分では渡しても本文は変わらない。翌日分では、まだ間に合う今夜の締切を期限切れと分けて先頭に出し、「今日」を日付で書く。
  * opts.webclassFailures（未解消かつ3回以上の WebClass 取り込み失敗の配列）があるときだけ末尾に節を足す（空なら従来と1文字も変わらない）。
  */
 export function buildMailBody(feed, target, opts = {}) {
   const items = feed.items ?? [];
-  const over = items.filter((e) => e.due_date < target);
+  const nowMs = Number.isFinite(opts.nowMs) && dateStr(opts.nowMs) < target ? opts.nowMs : undefined; // 翌日分のときだけ値を持つ
+  const tonight = nowMs === undefined ? [] : items.filter((e) => isTonight(e, nowMs));
+  const over = items.filter((e) => e.due_date < target && !tonight.includes(e));
   const today = items.filter((e) => e.due_date === target);
   const during = items.filter((e) => e.start_date && e.start_date <= target && target < e.due_date);
   const week = addDaysStr(target, 7);
@@ -117,27 +140,34 @@ export function buildMailBody(feed, target, opts = {}) {
   const rangeEnd = feed.range_end;
   const later = items.filter((e) => e.due_date > week && (!rangeEnd || e.due_date <= rangeEnd) && !during.includes(e));
 
-  const out = [`${jp(target)}の予定と締切（${APP_NAME}より自動送信）`, ''];
-  // 今日の一手（印の付いた締切。印が無ければ何も足さない＝今までの本文と変わらない）
-  const picks = items.filter((e) => e.pick === target);
-  if (picks.length) {
-    out.push(`■ 今日の一手（${picks.length}件）`);
-    out.push(...picks.map((e) => line(e, target)));
-    out.push('');
-  }
-  out.push(...prioritySection(items, target));
+  const out = [`${jp(target)}の予定と締切（${APP_NAME}より自動送信）`];
+  if (nowMs !== undefined) out.push(`※ 前日の夜に送っています。「あと◯日」「◯日超過」は ${jp(target)} から数えた日数です。`);
+  out.push('');
   // 件数には、自動完了の予定（締切を過ぎると自動で完了になる）を数えない。あれば「＋自動完了N件」と分けて書く
   const countText = (rows) => {
     const auto = rows.filter((e) => e.auto_complete === true).length;
     return auto ? `${rows.length - auto}件＋自動完了${auto}件` : `${rows.length}件`;
   };
+  if (tonight.length) {
+    out.push(`■ 今夜が締切（${countText(tonight)}）`);
+    out.push(...tonight.map((e) => line(e, target, hoursLeft(e, nowMs))));
+    out.push('');
+  }
+  // 今日の一手（印の付いた締切。印が無ければ何も足さない＝今までの本文と変わらない）
+  const picks = items.filter((e) => e.pick === target);
+  if (picks.length) {
+    out.push(`■ 今日の一手（${picks.length}件）`);
+    out.push(...picks.map((e) => line(e, target, tonight.includes(e) ? hoursLeft(e, nowMs) : undefined)));
+    out.push('');
+  }
+  out.push(...prioritySection(items, target, nowMs));
   const section = (title, rows) => {
     out.push(`■ ${title}（${countText(rows)}）`);
     if (rows.length) out.push(...rows.map((e) => line(e, target)));
     else out.push('- なし');
     out.push('');
   };
-  section('今日が締切', today);
+  section(nowMs === undefined ? '今日が締切' : `${jp(target)}が締切`, today);
   section('期限切れ', over);
   section('期間中', during);
   section('今後7日間の締切', soon);
