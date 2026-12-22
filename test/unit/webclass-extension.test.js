@@ -357,6 +357,7 @@ test('ログイン切れ(画面・opaqueredirect)・件数急減・429停止・�
   };
   await runDeadlineSync(settings, failDetailDeps);
   assert.deepEqual(storage.data.dtWcItemCache, {}, '詳細取得失敗時はキャッシュに保存しない');
+  assert.equal(lastSyncedPayload.items[0].detailMissing, true, '控えも無いので、未取得の印を付けて送る（#218）');
 
   const okRetry = await runDeadlineSync(settings, failDetailDeps);
   assert.equal(okRetry.ok, true);
@@ -826,4 +827,89 @@ test('締切の読み取り: 表示の文字が読めなくても data-end-date 
   assert.equal(badAttr.publishedDate, null, 'data-end-date の解析失敗時は古い公開日を残さない');
   assert.equal(parse('data-end-date="12/20 23:59"', '').dueParseError, true);
   for (const none of ['0', '-1', 'null', '0000-00-00 00:00:00']) assert.equal(parse(`data-end-date="${none}"`, '').dueParseError, false, none);
+});
+
+/** 架空の WebClass（科目の一覧・科目ページ・詳細ページ）を動かす。返す options で、詳細ページの応答や提出状況を変えられる */
+function fakeWebclass({ courses = 1, itemsPerCourse = 1 } = {}) {
+  const w = { status: '未提出', detail: () => new Response('<main data-detail-body>指示：800字で書く。<a href="/webclass/file_down.php?id=1">要項.pdf</a></main>', { status: 200 }), sent: [], details: 0, clock: 0, tick: 0 };
+  const ids = Array.from({ length: courses }, (_, i) => `k${i + 1}00`);
+  w.storage = memoryStorage();
+  w.deps = {
+    fetchFn: async (url, init = {}) => {
+      if (url.startsWith(TR_ORIGIN)) {
+        if (url.includes('/api/webclass/sync')) w.sent.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ ok: true, docsChanged: true, summary: {} }), { status: 200 });
+      }
+      w.clock += w.tick;
+      if (url.endsWith('/webclass/')) return new Response(`<section data-term-label="2026年度 後期">${ids.map((id) => `<a href="/webclass/course.php/${id}/" data-course-id="${id}">架空科目${id}</a>`).join('')}</section>`, { status: 200 });
+      if (url.includes('/course.php/')) {
+        const id = /course\.php\/(\w+)/.exec(url)[1];
+        return new Response(Array.from({ length: itemsPerCourse }, (_, i) => `<section data-contents-id="${id}r${i}" data-contents-name="架空課題${i}" data-contents-kind="課題" data-due="2026/12/24 23:59" data-status="${w.status}"><a class="detail" href="/webclass/show_info.php?course=${id}&contents_id=${id}r${i}">詳細</a></section>`).join(''), { status: 200 });
+      }
+      w.details += 1;
+      return w.detail(w.details);
+    },
+    parseHtml: async (html, url) => parseMiniHtml(`<!doctype html><html><body>${html}</body></html>`, url),
+    storage: w.storage, sleep: async () => {}, now: () => w.clock,
+  };
+  w.run = (opts) => runDeadlineSync({ webclassOrigin: WC_ORIGIN, trackerOrigin: TR_ORIGIN, syncToken: WC_TOKEN, term: '2026-fall', termLabel: '2026年度 後期' }, w.deps, opts);
+  return w;
+}
+
+test('詳細ページだけ取れなかった回は、前の控えの本文・添付で送る（#218）', async () => {
+  const w = fakeWebclass();
+  await w.run();
+  const [before] = w.sent.at(-1).items;
+  assert.match(before.bodyText, /800字で書く/);
+  assert.equal(before.attachments.length, 1);
+  assert.equal(before.detailMissing, undefined);
+
+  const good = w.detail;
+  w.status = '提出済み'; // 一覧が変わると、詳細も取り直す
+  w.detail = () => new Response('not found', { status: 404 });
+  const out = await w.run();
+  const [failed] = w.sent.at(-1).items;
+  assert.equal(failed.submissionStatus, 'submitted');
+  assert.equal(failed.bodyText, before.bodyText);
+  assert.deepEqual(failed.attachments, before.attachments);
+  assert.equal(failed.detailMissing, undefined, '控えがあるので、未取得ではない');
+  assert.equal(out.courses[0].status, 'partial');
+
+  w.detail = good;
+  const count = w.details;
+  await w.run();
+  assert.equal(w.details, count + 1, '取れなかった詳細は、次の回に取り直す');
+});
+
+test('時間切れで回れなかった科目があるときは、partialRun を付けて送る。詳細だけの時間切れには付けない（#225）', async () => {
+  const w = fakeWebclass({ courses: 4 });
+  w.tick = 100_000; // 1回の通信に100秒かかることにする
+  const out = await w.run();
+  assert.equal(out.ok, true);
+  assert.equal(out.budgetExceeded, true);
+  assert.equal(w.sent.at(-1).partialRun, true);
+  assert.ok(w.sent.at(-1).courses.length < 4);
+  assert.equal(out.unvisitedCourses, 4 - w.sent.at(-1).courses.length);
+
+  const d = fakeWebclass({ courses: 1, itemsPerCourse: 5 });
+  d.tick = 50_000;
+  const out2 = await d.run();
+  assert.equal(out2.budgetExceeded, true);
+  assert.equal(d.sent.at(-1).partialRun, undefined, '科目の一覧は全部見られている');
+  assert.equal(d.sent.at(-1).items.filter((it) => it.detailMissing).length > 0, true);
+});
+
+test('詳細の控えは途中でも保存し、止められても次の回は続きから取る。試し実行では保存しない（#225）', async () => {
+  const w = fakeWebclass({ itemsPerCourse: 15 });
+  const good = w.detail;
+  w.detail = (n) => (n > 12 ? new Response('busy', { status: 429 }) : good());
+  assert.equal((await w.run({ dry: true })).ok, false);
+  assert.equal(w.storage.data.dtWcItemCache, undefined);
+  w.details = 0;
+  assert.equal((await w.run()).reason, 'rate_limited');
+  assert.equal(Object.keys(w.storage.data.dtWcItemCache).length, 10);
+  w.details = 0;
+  w.detail = good;
+  assert.equal((await w.run()).ok, true);
+  assert.equal(w.details, 5, '残りの5件だけを取る');
 });

@@ -58,7 +58,9 @@ function appendRunSummary(container, run, labelPrefix = '') {
   if (run.ok && run.budgetExceeded) {
     const warn = document.createElement('p');
     warn.className = 'warn';
-    warn.textContent = '1回の上限に達したため一部詳細を次回へ繰り越しました。再度「今すぐ同期」で続きを取得できます。';
+    warn.textContent = run.unvisitedCourses > 0
+      ? `1回の上限に達したため、${run.unvisitedCourses}科目を確認できませんでした。もう一度「今すぐ同期」を押してください。`
+      : '1回の上限に達したため一部詳細を次回へ繰り越しました。再度「今すぐ同期」で続きを取得できます。';
     container.appendChild(warn);
   }
 

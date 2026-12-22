@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import worker from '../../worker/src/index.js';
 import { previewMail } from '../../worker/src/jobs.js';
 import { runMaintenance } from '../../worker/src/maintenance.js';
-import { FAIL_MAIL_THRESHOLD, WC_AUTO_END, WC_AUTO_START, summarizeWebclassMemoForMail } from '../../worker/src/webclass-sync.js';
+import { FAIL_MAIL_THRESHOLD, WC_AUTO_END, WC_AUTO_START, sanitizeBodyText, summarizeWebclassMemoForMail } from '../../worker/src/webclass-sync.js';
 import { parseNow } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
 
@@ -958,4 +958,101 @@ test('前の版で完了のまま隠れた項目は、内容が同じ次の同�
   assert.equal(future.done, false);
   assert.equal(future.summary.reopened, 1);
   assert.equal((await hide('2026-12-10T14:59:00.000Z')).done, true);
+});
+
+test('本文の制御文字は、2つ目以降も取り除く。改行とタブは残す（#225）', () => {
+  assert.equal(sanitizeBodyText('a\u0001b\u0002c\u0003d\n\te'), 'abcd\n\te');
+});
+
+const metaOf = (env) => env.DB.prepare('SELECT last_ok_at FROM webclass_sync_meta WHERE id = 1').first();
+const openFailures = async (call) => (await call('GET', '/api/webclass/status')).body.failures.map((f) => [f.scope, f.reason, f.count]);
+
+test('詳細を取れなかった回（detailMissing）は、保存済みの本文と添付を残す（#218）', async () => {
+  const { call, getDoc, putDoc, clock } = await setup();
+  const full = makeBatch();
+  const missing = (over = {}) => makeBatch({ items: [{ ...full.items[0], bodyText: '', attachments: [], detailMissing: true, ...over }] });
+  await call('POST', '/api/webclass/sync', { body: full });
+  const first = (await getDoc()).data.items[0].memo;
+  assert.match(first, /【本文】\n800字程度/);
+
+  // ほかに変わりが無ければ、何も書き換えない
+  clock.t += 3600;
+  assert.equal((await call('POST', '/api/webclass/sync', { body: missing() })).body.docsChanged, false);
+  // 提出状況と締切が変わったら、それだけを反映する
+  clock.t += 3600;
+  const dueAt = '2026-12-21T14:59:00.000Z';
+  await call('POST', '/api/webclass/sync', { body: missing({ dueAt, submissionStatus: 'viewed' }) });
+  let doc = await getDoc();
+  const section = (memo) => memo.slice(memo.indexOf('【本文】'), memo.indexOf('【WebClassリンク】'));
+  assert.equal(section(doc.data.items[0].memo), section(first));
+  assert.match(doc.data.items[0].memo, /【添付URL】\n・課題要項\.pdf: https:/);
+  assert.match(doc.data.items[0].memo, /【提出状況】閲覧済み/);
+  assert.equal(doc.data.items[0].due, dueAt);
+
+  // 利用者が編集した項目：変わったことだけを1行足し、本文が戻っても「更新されました」とは書かない
+  doc.data.items[0].memo += '\n自分のメモ';
+  await putDoc(doc.data, doc.rev);
+  const lines = async () => ((await getDoc()).data.items[0].memo.match(/^・(?:提出状況：|本文または|締切変更：).*$/gm) ?? []);
+  clock.t += 3600;
+  await call('POST', '/api/webclass/sync', { body: missing({ dueAt, submissionStatus: 'viewed' }) });
+  assert.deepEqual(await lines(), []);
+  clock.t += 3600;
+  await call('POST', '/api/webclass/sync', { body: missing({ dueAt, submissionStatus: 'submitted' }) });
+  clock.t += 3600;
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...full.items[0], dueAt, submissionStatus: 'submitted' }] }) });
+  assert.deepEqual(await lines(), ['・提出状況：閲覧済み → 提出済み']);
+
+  const bad = makeBatch();
+  bad.items[0].detailMissing = 'yes';
+  assert.equal((await call('POST', '/api/webclass/sync', { body: bad })).status, 422);
+});
+
+test('時間切れで回れなかった科目（partialRun）の失敗は解消にせず、最後に成功した時刻も進めない（#225）', async () => {
+  const { call, clock, env } = await setup();
+  const c2 = (status) => ({ courseId: 'c2', courseName: '架空統計学', status, ...(status === 'ok' ? {} : { reason: 'fetch_error' }) });
+  const c1 = makeBatch().courses[0];
+  await call('POST', '/api/webclass/sync', { body: makeBatch() });
+  const okAt = (await metaOf(env)).last_ok_at;
+  for (let i = 0; i < 3; i++) {
+    clock.t += 3600;
+    await call('POST', '/api/webclass/sync', { body: makeBatch({ courses: [c1, c2('failed')] }) });
+  }
+  assert.deepEqual(await openFailures(call), [['c2', 'fetch_error', 3]]);
+
+  clock.t += 3600;
+  assert.equal((await call('POST', '/api/webclass/sync', { body: makeBatch({ partialRun: true }) })).status, 200);
+  assert.deepEqual(await openFailures(call), [['c2', 'fetch_error', 3]], '回れなかっただけでは消えない');
+  assert.equal((await metaOf(env)).last_ok_at, okAt);
+
+  clock.t += 3600;
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ courses: [c1, c2('ok')] }) });
+  assert.deepEqual(await openFailures(call), []);
+  assert.equal((await metaOf(env)).last_ok_at, clock.t);
+  // 解消したあとの失敗は、1回目から数え直す
+  clock.t += 3600;
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ courses: [c1, c2('failed')] }) });
+  assert.deepEqual(await openFailures(call), [['c2', 'fetch_error', 1]]);
+  assert.equal((await call('POST', '/api/webclass/sync', { body: makeBatch({ partialRun: 1 }) })).status, 422);
+});
+
+test('分割送信でも、全科目が成功すれば、最後に成功した時刻を記録する（#225）', async () => {
+  const { call, env, clock } = await setup();
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ courses: [], skipMissingCheck: true }) });
+  assert.equal((await metaOf(env)).last_ok_at, null, '途中の1通では、まだ分からない');
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ skipMissingCheck: true }) });
+  assert.equal((await metaOf(env)).last_ok_at, clock.t);
+});
+
+test('失敗した科目が多くても、D1 への問い合わせは無料プランの上限（1回の実行で50）に余裕がある（#225）', async () => {
+  const { call, env } = await setup();
+  let queries = 0;
+  const db = env.DB;
+  const counted = (s) => ({ bind: (...p) => counted(s.bind(...p)), _runSync: s._runSync, ...Object.fromEntries(['first', 'all', 'run'].map((k) => [k, (...a) => { queries += 1; return s[k](...a); }])) });
+  env.DB = { prepare: (sql) => counted(db.prepare(sql)), batch: (list) => { queries += 1; return db.batch(list); } };
+  const courses = Array.from({ length: 60 }, (_, i) => ({ courseId: `c${i}`, courseName: `架空科目${i}`, status: 'partial', reason: 'partial_course' }));
+  const items = Array.from({ length: 300 }, (_, i) => ({ ...makeBatch().items[0], wcKey: `v2:webclass.example.invalid:c${i % 60}:m${i}`, courseId: `c${i % 60}`, title: `架空課題${i}` }));
+  const res = await call('POST', '/api/webclass/sync', { body: makeBatch({ courses, items }) });
+  assert.equal(res.body.failedCourses, 60);
+  assert.ok(queries <= 30, `${queries} 回`);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM webclass_sync_fail').first()).n, 60);
 });

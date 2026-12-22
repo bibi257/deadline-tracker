@@ -31,6 +31,8 @@ function withAcsParam(url, acs) {
   }
 }
 
+const CACHE_SAVE_EVERY = 10; // 詳細を何件取るごとに控えを保存するか
+
 // ログインしただけでは取り込みは始まらないので、ログイン切れの表示には次の操作を必ず添える
 const LOGIN_HINT = 'ログインしてから「今すぐ同期」を押してください';
 
@@ -400,6 +402,16 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
   // 緊急度の高い未提出項目から詳細を取得する
   detailTargets.sort((a, b) => (a.item.submissionStatus === 'submitted' ? 1 : 0) - (b.item.submissionStatus === 'submitted' ? 1 : 0));
 
+  // 取れた詳細の控えを保存する。途中で止められても、次の回は続きから取れる
+  const cacheDetail = (item) => {
+    itemCache[item.wcKey] = { fp: item._fp, bodyText: item.bodyText || '', attachments: item.attachments || [] };
+  };
+  const saveCache = async (extra = {}) => {
+    if (dry || !storage || typeof storage.set !== 'function') return;
+    await storage.set({ [STORAGE_KEYS.cache]: Object.fromEntries(Object.entries(itemCache).slice(-1000)), ...extra });
+  };
+  let unsavedDetails = 0;
+
   for (const target of detailTargets) {
     if (!budgetOk() || detailFetches >= maxDetailFetches) {
       budgetExceeded = true;
@@ -432,6 +444,12 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
         if (dParsed.data.bodyText) item.bodyText = dParsed.data.bodyText;
         item.attachments = mergeAttachments(item.attachments, dParsed.data.attachments);
         item._detailResolved = true;
+        cacheDetail(item);
+        unsavedDetails += 1;
+        if (unsavedDetails >= CACHE_SAVE_EVERY) {
+          await saveCache();
+          unsavedDetails = 0;
+        }
       } else {
         target.entry.detailErrors = (target.entry.detailErrors || 0) + 1;
       }
@@ -458,8 +476,16 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     const { course: c, parsed } = entry;
     const detailErrors = entry.detailErrors || 0;
     for (const item of entry.items) {
+      // 詳細が要るのに取れなかった項目（失敗・時間切れ）は、前の控えの本文・添付で送る。空のまま送ると、保存済みのメモから消えてしまう
+      let detailMissing = false;
       if (item._detailResolved) {
-        itemCache[item.wcKey] = { fp: item._fp, bodyText: item.bodyText || '', attachments: item.attachments || [] };
+        cacheDetail(item);
+      } else if (itemCache[item.wcKey]) {
+        const prev = itemCache[item.wcKey];
+        if (prev.bodyText) item.bodyText = prev.bodyText;
+        item.attachments = mergeAttachments(item.attachments, prev.attachments || []);
+      } else {
+        detailMissing = true; // 控えも無い。Worker が、保存済みのメモの本文・添付を残す
       }
       extractedItems.push({
         wcKey: item.wcKey,
@@ -476,6 +502,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
         bodyText: item.bodyText || '',
         attachments: item.attachments || [],
         itemUrl: item.itemUrl,
+        ...(detailMissing ? { detailMissing: true } : {}),
       });
     }
     const partial = parsed.parseErrors > 0 || detailErrors > 0;
@@ -498,6 +525,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
   }
 
   // 4. 期日帳 Worker API へ同期バッチを送信
+  const unvisitedCourses = courses.length - courseResults.length;
   const payload = {
     schemaVersion: SCHEMA_VERSION,
     term: settings.term,
@@ -507,6 +535,8 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
       courseId, courseName, status, ...(reason ? { reason } : {}),
     })),
     items: extractedItems,
+    // 時間切れなどで回れなかった科目がある（送る courses には入っていない）。Worker は、その科目の失敗を解消扱いにしない
+    ...(unvisitedCourses > 0 ? { partialRun: true } : {}),
   };
 
   const batches = splitPayloads(payload);
@@ -545,14 +575,9 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     ? { ...lastSyncJson, docsChanged: anyDocsChanged, nearLimit: anyNearLimit, summary: { ...(lastSyncJson.summary || {}), ...mergedSummary } }
     : null;
 
-  if (!dry && storage && typeof storage.set === 'function') {
-    const cacheEntries = Object.entries(itemCache).slice(-1000);
-    const toSave = { [STORAGE_KEYS.cache]: Object.fromEntries(cacheEntries) };
-    if (allCoursesOk) {
-      toSave[STORAGE_KEYS.lastCounts] = { term: settings.term, courses: courses.length, items: extractedItems.length, at: now() };
-    }
-    await storage.set(toSave);
-  }
+  await saveCache(allCoursesOk
+    ? { [STORAGE_KEYS.lastCounts]: { term: settings.term, courses: courses.length, items: extractedItems.length, at: now() } }
+    : {});
 
   const out = {
     ok: true,
@@ -561,6 +586,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     itemCount: extractedItems.length,
     requests,
     budgetExceeded,
+    unvisitedCourses,
     server: mergedServer,
   };
   await saveRunSummary(out);

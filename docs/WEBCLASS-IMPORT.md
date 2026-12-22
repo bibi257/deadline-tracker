@@ -151,8 +151,9 @@ https://webclass.example.ac.jp/webclass/do_contents.php?course=dummy2026a&conten
     - `term`: 学期 ID（1〜40 字、必須）
     - `source` / `adapter`: 任意識別子（`[A-Za-z0-9._:@/-]`、60 字まで）
     - `skipMissingCheck`: 真偽値（任意。分割送信時は `true` を指定して欠損誤判定を抑止）
+    - `partialRun`: 真偽値（任意。時間切れなどで回れなかった科目があるときに `true`。`courses` に無い科目の失敗を解消扱いにせず、最後に成功した時刻も更新しない）
     - `courses`: `[{ courseId, courseName (<=80字), status ('ok'|'partial'|'failed'), reason? }]`（最大 100 件）
-    - `items`: 最大 1,000 件。各要素は `wcKey` (`[A-Za-z0-9._:@/-]`, <=160字), `courseId`, `courseName` (<=80字), `courseRaw?` (<=140字), `title` (<=240字), `kind` (`課題`|`小テスト`|`アンケート`|`教材資料`|`その他`), `dueAt` (ISO 日時または `null`), `dueParseError?` (真偽値), `dueRaw?` (<=120字), `publishedDate?` (`YYYY-MM-DD`|`null`), `submissionStatus` (`unsubmitted`|`submitted`|`viewed`|`unknown`), `bodyText?` (<=4000字), `attachments?` (`[{ name?, url }]` 最大 30 件・各 URL `https://` <=500字), `itemUrl` (`https://` <=500字)
+    - `items`: 最大 1,000 件。各要素は `wcKey` (`[A-Za-z0-9._:@/-]`, <=160字), `courseId`, `courseName` (<=80字), `courseRaw?` (<=140字), `title` (<=240字), `kind` (`課題`|`小テスト`|`アンケート`|`教材資料`|`その他`), `dueAt` (ISO 日時または `null`), `dueParseError?` (真偽値), `dueRaw?` (<=120字), `publishedDate?` (`YYYY-MM-DD`|`null`), `submissionStatus` (`unsubmitted`|`submitted`|`viewed`|`unknown`), `bodyText?` (<=4000字), `attachments?` (`[{ name?, url }]` 最大 30 件・各 URL `https://` <=500字), `itemUrl` (`https://` <=500字), `detailMissing?` (真偽値。詳細ページを取れず、拡張の控えも無いとき `true`。保存済みのメモの本文・添付を残す)
   - 応答: `200 { ok, valid, docsChanged, summary, failedCourses, nearLimit }`（不正形式は `422 { ok:false, valid:false, problems }`）
 - **`POST /api/webclass/failure`**（最大 16KB）
   - リクエスト JSON: `{ scope?: 'global'|courseId, reason: 'auth_expired'|'fetch_error'|'parse_error'|'count_drop'|'partial_course'|'payload_limit'|'server_error', courseLabel?: string (<=40字・URL/秘密不可) }`
