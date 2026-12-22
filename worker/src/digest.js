@@ -19,6 +19,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-](?:[01]\d|2[0-3]
 const REP_LABEL = { weekly: '毎週', biweekly: '隔週', monthly: '毎月', yearly: '毎年' };
 const LIMIT = 1850; // Discord の本文上限(2000)に、余裕を持たせた値
 const LATER_MAX = 10;
+const SECTION_MAX = 5; // 見出し1つを分けて送る通数の上限（期限切れなら約80件分）
 
 /** jq の「a // b」（null・false のときだけ代わりの値） */
 export const alt = (v, d) => (v === null || v === undefined || v === false ? d : v);
@@ -254,24 +255,75 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
   return { content, warnings };
 }
 
+const charLen = (s) => Array.from(s).length; // 文字数はコードポイントで数える（jq と同じ）
+
+/** 行の区切りで、Discord の上限（2000文字）に収まるように分ける。1行が長すぎるときは途中で切る */
+export function splitLines(text, limit = 1900) {
+  const out = [];
+  let cur = '';
+  for (let line of text.split('\n')) {
+    while (Array.from(line).length > limit) {
+      if (cur) { out.push(cur); cur = ''; }
+      out.push(Array.from(line).slice(0, limit).join(''));
+      line = Array.from(line).slice(limit).join('');
+    }
+    const next = cur ? `${cur}\n${line}` : line;
+    if (Array.from(next).length > limit) { out.push(cur); cur = line; } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/**
+ * 上限を超える見出し1つ分（"## 見出し" と、その行）を、項目（"- " で始まる行と、その続きの行）の区切りで複数に分ける。
+ * 2通目からは見出しに「（続き）」を付ける。SECTION_MAX 通で足りなければ、残りの件数を最後に書く
+ */
+function splitSection(piece, limit) {
+  const lines = piece.split('\n');
+  const head = lines[0].startsWith('## ') ? lines.shift() : '';
+  const nextHead = head && `${head}（続き）`;
+  const room = Math.max(1, limit - charLen(nextHead) - 1);
+  const entries = [];
+  for (const line of lines) {
+    if (/^-#? /.test(line) || !entries.length) entries.push(line);
+    else entries[entries.length - 1] += `\n${line}`;
+  }
+  const chunks = [];
+  let cur = head;
+  let filled = false; // cur に項目が入っているか（見出しだけの投稿を作らないため）
+  const parts = entries.flatMap((e) => (charLen(e) > room ? splitLines(e, room) : [e]));
+  for (let i = 0; i < parts.length; i++) {
+    const next = cur ? `${cur}\n${parts[i]}` : parts[i];
+    if (!filled || charLen(next) <= limit) {
+      cur = next;
+      filled = true;
+      continue;
+    }
+    chunks.push(cur);
+    if (chunks.length === SECTION_MAX) {
+      const rest = parts.slice(i).filter((p) => p.startsWith('- ')).length;
+      chunks[chunks.length - 1] += `\n-# ${rest ? `ほか ${rest}件` : '続き'}は、長くなるため省略しました。アプリでご確認ください`;
+      return chunks;
+    }
+    cur = nextHead ? `${nextHead}\n${parts[i]}` : parts[i];
+  }
+  chunks.push(cur);
+  return chunks;
+}
+
 /**
  * Discord の本文上限(2000文字)を超えないよう、見出し("## ")の区切りで分ける。
- * 見出し1つだけで上限を超えるときは、その見出しの末尾を切り詰める。文字数はコードポイントで数える（jq と同じ）。
+ * 見出し1つだけで上限を超えるときは、その見出しの中を項目の区切りで分ける（後ろの締切を切り捨てない）。
  */
 export function splitForDiscord(text, limit = LIMIT) {
-  const len = (s) => Array.from(s).length;
   const parts = text.split('\n## ');
-  const pieces = [parts[0], ...parts.slice(1).map((p) => `## ${p}`)];
+  const pieces = [parts[0], ...parts.slice(1).map((p) => `## ${p}`)].flatMap((p) => (charLen(p.trim()) > limit ? splitSection(p, limit) : [p]));
   const chunks = [];
   for (const s of pieces) {
-    if (chunks.length > 0 && len(chunks[chunks.length - 1]) + 1 + len(s) <= limit) chunks[chunks.length - 1] += `\n${s}`;
+    if (chunks.length > 0 && charLen(chunks[chunks.length - 1]) + 1 + charLen(s) <= limit) chunks[chunks.length - 1] += `\n${s}`;
     else chunks.push(s);
   }
-  return chunks
-    .map((c) => c.replace(/^\n+/, '').replace(/\n+$/, ''))
-    .map((c) => (len(c) > limit
-      ? `${Array.from(c).slice(0, limit).join('')}\n\n…（件数が多いため省略しました。詳しくはアプリでご確認ください）`
-      : c));
+  return chunks.map((c) => c.replace(/^\n+/, '').replace(/\n+$/, ''));
 }
 
 /**

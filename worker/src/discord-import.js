@@ -9,7 +9,7 @@
 //   ・受け取る JSON は形と長さを厳しく検査する
 import { HttpError } from './http.js';
 import { collect, saveCursors } from './discord.js';
-import { postDiscord } from './digest.js';
+import { postDiscord, splitLines } from './digest.js';
 import { readConfig } from './jobs.js';
 import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
 import { dateStr, jstDow, timeStr } from './time.js';
@@ -257,24 +257,6 @@ export const newOnly = (items, data) => {
   const known = knownDmids(data);
   return items.filter((it) => !known.has(it.dmid));
 };
-
-const LIMIT = 1900;
-/** 行の区切りで、Discord の上限（2000文字）に収まるように分ける。1行が長すぎるときは途中で切る */
-export function splitLines(text, limit = LIMIT) {
-  const out = [];
-  let cur = '';
-  for (let line of text.split('\n')) {
-    while (Array.from(line).length > limit) {
-      if (cur) { out.push(cur); cur = ''; }
-      out.push(Array.from(line).slice(0, limit).join(''));
-      line = Array.from(line).slice(limit).join('');
-    }
-    const next = cur ? `${cur}\n${line}` : line;
-    if (Array.from(next).length > limit) { out.push(cur); cur = line; } else cur = next;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
 
 const bullet = (list) => list.map((s) => `- ${String(s).replace(/\s+/g, ' ').trim()}`);
 
