@@ -50,9 +50,15 @@ function runAutoSync(cfg){
 /* 自動同期が 400・413・5xx などで断られたとき、Worker が返す理由を1回だけトーストで出し、設定の同期の節にも残す。
    同じ理由の失敗が続く間は、トーストを繰り返さない（成功したら記録を消す） */
 var _autoSyncFailShown="", _lastAutoSyncError=null;
+/* Worker が保存を断った理由の末尾の「（id の先頭20字）」から項目を探し、題名を添える（id だけでは、どの予定を直せばよいか分からないため） */
+function withItemTitle(reason){
+  var m=/（([^（）]+)）$/.exec(reason), hit=m && db.items.filter(function(it){ return it && typeof it.id==="string" && it.id.slice(0,20)===m[1]; })[0];
+  return hit && hit.title ? reason+"「"+hit.title+"」" : reason;
+}
 function noteAutoSyncFailure(res){
   return res.json().catch(function(){ return {}; }).then(function(j){
     var reason=String((j&&(j.error||j.message))||("HTTP "+res.status)).slice(0,150);
+    reason=withItemTitle(reason);
     _lastAutoSyncError={reason:reason, at:Date.now()};
     if(_autoSyncFailShown!==reason){
       _autoSyncFailShown=reason;
@@ -630,7 +636,7 @@ function doSync(cfg,statusEl,backedUp){
       if(!res.ok){
         // JSON でない応答（HTML のエラーページなど）や null でも、HTTP の状態だけを伝える
         return res.json().catch(function(){ return {}; }).then(function(e){
-          throw new Error((e&&(e.message||e.error))||("HTTP "+res.status));
+          throw new Error(withItemTitle(String((e&&(e.message||e.error))||("HTTP "+res.status))));
         });
       }
       markSynced("同期");

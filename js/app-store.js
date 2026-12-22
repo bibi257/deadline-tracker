@@ -291,7 +291,7 @@ function totalExp(){
   return (db.expCarry||0)+db.completions.reduce(function(a,c){ return a+(c.exp||0); },0);
 }
 
-/* 項目1件の型を、保存（Worker）の検査に通る形にそろえた新しいオブジェクトを返す。隔離はしない（id・title・due は見ない）。
+/* 項目1件の型を、保存（Worker）の検査に通る形にそろえた新しいオブジェクトを返す。隔離はしない（id・title は見ない。due は開始との前後だけを見て、値は変えない）。
    取り込み（sanitizeIncomingItems）と、起動時の端末内データ（load）の両方で使う。端末内に古い型の項目が残っていると、
    Worker が全体の保存を 400 で断り、自動同期が止まるため */
 function normalizeItemTypes(it){
@@ -313,6 +313,8 @@ function normalizeItemTypes(it){
   ["repCount","repDay","seq"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && !(typeof fixed[k]==="number" && isFinite(fixed[k]) && Math.floor(fixed[k])===fixed[k])) delete fixed[k]; });
   ["allDay","autoComplete","calHide"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && typeof fixed[k]!=="boolean") delete fixed[k]; });
   if(fixed.pick!==undefined && (typeof fixed.pick!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(fixed.pick))) delete fixed.pick; // 今日の一手の印は "YYYY-MM-DD" だけ
+  // 開始が締切より後の項目が1件でもあると、Worker が全体の保存を断る。締切を残して、開始を外す
+  if(typeof fixed.start==="string" && typeof fixed.due==="string" && new Date(fixed.start)>new Date(fixed.due)) delete fixed.start;
   if(typeof fixed.done!=="boolean") fixed.done=!!fixed.done;
   return fixed;
 }
@@ -320,7 +322,7 @@ function normalizeItemTypes(it){
    必須(id・title・有効なdue)が壊れている項目は隔離し、それ以外の軽微な不正値は
    既定値に補正して使い続けられるようにする */
 function sanitizeIncomingItems(rawItems){
-  var kept=[], quarantined=[];
+  var kept=[], quarantined=[], startDropped=0; // startDropped：開始が締切より後だったため、開始を外した件数
   var keptIds=Object.create(null); // 採用した id。同じ id の2件目以降は隔離する（Worker の重複検査で同期が止まるのを防ぐ）
   (rawItems||[]).forEach(function(it){
     if(!it || typeof it!=="object"){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"項目の形式が不正", raw:it}); return; }
@@ -331,6 +333,7 @@ function sanitizeIncomingItems(rawItems){
     if(keptIds[it.id]){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"idが重複している", raw:it}); return; }
     // ここから先は軽微な不正。項目ごと隔離せず、既定値に補正して使う
     var fixed=normalizeItemTypes(it);
+    if(typeof it.start==="string" && new Date(it.start)>due) startDropped++;
     // Z の無い日時は、この端末では端末の時刻（JST）として読まれる。Worker も同じ時刻に読めるよう、Z の付いた形で残す
     fixed.due=due.toISOString();
     if(fixed.start){
@@ -341,7 +344,7 @@ function sanitizeIncomingItems(rawItems){
     keptIds[it.id]=true;
     kept.push(fixed);
   });
-  return {kept:kept, quarantined:quarantined};
+  return {kept:kept, quarantined:quarantined, startDropped:startDropped};
 }
 /* 取り込んだテンプレート・カテゴリの形を整える。名前が文字列でないものは捨てる
    （項目と同じく、壊れた値で候補や表示を崩さないため）。無ければ null を返す */

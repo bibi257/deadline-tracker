@@ -150,3 +150,43 @@ test('app.js 取り込み: 先に隔離された項目（締切が不正など�
   assert.equal(r.quarantined.length, 1);
   assert.match(r.quarantined[0].reason, /締切日/);
 });
+
+test('app.js 取り込み: 開始が締切より後の項目は、締切を残して開始を外す（1件で全体の保存が 400 になるのを防ぐ。#217）', async () => {
+  const sanitize = loadSanitize();
+  const bad = { ...base, start: '2026-02-05T00:00:00.000Z', due: '2026-02-02T00:00:00.000Z' };
+  const r = sanitize([bad, { ...base, id: 'ok', start: '2026-02-01T00:00:00.000Z', due: '2026-02-02T00:00:00.000Z' }]);
+  assert.equal(r.kept.length, 2);
+  assert.equal(r.quarantined.length, 0);
+  assert.equal(r.startDropped, 1);
+  assert.equal('start' in r.kept[0], false);
+  assert.equal(r.kept[0].due, bad.due);
+  assert.equal(r.kept[1].start, '2026-02-01T00:00:00.000Z', '正しい開始は残す');
+  const { put } = await setup();
+  assert.equal((await put({ items: [bad] })).status, 400, '外さないと Worker が断る');
+  assert.equal((await put({ items: JSON.parse(JSON.stringify(r.kept)) })).status, 201);
+});
+
+test('保存が断られた理由には、原因の項目の題名を添える（#217）', () => {
+  const { withItemTitle } = loadAppFunctions(['withItemTitle'], { db: { items: [{ id: 'd'.repeat(25), title: '架空の予定' }] } });
+  const msg = `締切の値が正しくありません：start が due より後（${'d'.repeat(20)}）`;
+  assert.equal(withItemTitle(msg), `${msg}「架空の予定」`);
+  assert.equal(withItemTitle('HTTP 502'), 'HTTP 502');
+});
+
+test('WebClass の CSV で締切が開始より前に変わったら、開始を外して題名を返す（#217）', () => {
+  const items = [
+    { id: 'a', title: '架空レポート', start: '2026-12-20T00:00:00.000Z', due: '2026-12-25T00:00:00.000Z' },
+    { id: 'b', title: '開始が前', start: '2026-12-10T00:00:00.000Z', due: '2026-12-25T00:00:00.000Z' },
+  ];
+  const due = '2026-12-18T00:00:00.000Z';
+  const noop = () => {};
+  const { webclassApply } = loadAppFunctions(['webclassApply'], {
+    db: { items, categories: [], wcExcluded: [] }, save: noop, scheduleAutoSync: noop, render: noop,
+    WC: { wcApplyPlan: () => ({ add: [], update: [{ id: 'a', due, wcDue: 'x' }, { id: 'b', due, wcDue: 'x' }], excluded: [], skipped: 0 }) },
+  });
+  const out = webclassApply([], [], new Date('2026-12-17T00:00:00Z'));
+  assert.equal(out.updated, 2);
+  assert.deepEqual([...out.startDropped], ['架空レポート']);
+  assert.equal('start' in items[0], false);
+  assert.equal(items[1].start, '2026-12-10T00:00:00.000Z');
+});
