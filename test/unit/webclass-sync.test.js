@@ -873,3 +873,89 @@ test('POST /api/webclass/sync: wcConfig の種類・ジャンル・条件設定�
   const oldRep = doc.items.find((x) => x.id === 'wc_existing_rep');
   assert.equal(oldRep.done, false, 'autoComplete: false なので既存課題は完了にならない');
 });
+
+/** 1回目を同期したあと、状況を変えて2回目を同期し、項目を返す */
+async function syncTwice(first, second, between) {
+  const s = await setup();
+  const batch = (over) => makeBatch({ items: [{ ...makeBatch().items[0], ...over }] });
+  await s.call('POST', '/api/webclass/sync', { body: batch(first) });
+  const before = await s.getDoc();
+  assert.equal(before.data.items[0].done, true, '1回目は自動で完了になる');
+  if (between) { await between(before.data); await s.putDoc(before.data, before.rev); }
+  s.clock.t += 3600;
+  const res = await s.call('POST', '/api/webclass/sync', { body: batch(second) });
+  assert.equal(res.status, 200);
+  const doc = await s.getDoc();
+  return { ...s, batch, res, data: doc.data, item: doc.data.items[0] };
+}
+
+test('自動で完了にした項目は、あとから締切が付いたら未完了に戻す（#215）', async () => {
+  const noDue = { dueAt: null, submissionStatus: 'unsubmitted' };
+  const due = '2026-12-25T14:59:00.000Z';
+  const r = await syncTwice(noDue, { dueAt: due, submissionStatus: 'unsubmitted' });
+  assert.equal(r.item.done, false);
+  assert.equal('doneAt' in r.item, false);
+  assert.equal(r.item.due, due);
+  assert.equal(r.item.allDay, undefined);
+  assert.equal(r.res.body.summary.reopened, 1);
+
+  // 提出状況が分からない教材でも、新しく登録するときと同じく未完了にする。読めない締切も同じ
+  assert.equal((await syncTwice({ dueAt: null, submissionStatus: 'unknown' }, { dueAt: due, submissionStatus: 'unknown' })).item.done, false);
+  const unread = await syncTwice({ ...noDue, publishedDate: '2026-10-01' }, { dueAt: null, dueParseError: true, publishedDate: '2026-10-01', submissionStatus: 'unsubmitted' });
+  assert.equal(unread.item.done, false);
+  assert.equal(unread.item.due, '2026-12-17T14:59:00.000Z', '古い公開日・仮の日付（10/1）を残さず、同期当日にする');
+  assert.equal(unread.item.allDay, true);
+  // 締切なしのまま本文だけ変わったとき・提出済みになったときは、完了のまま
+  assert.equal((await syncTwice(noDue, { ...noDue, bodyText: '差し替え' })).item.done, true);
+  assert.equal((await syncTwice(noDue, { dueAt: due, submissionStatus: 'submitted' })).item.done, true);
+});
+
+test('提出済みで自動完了した項目は、再提出（未提出）に変わったら戻し、提出し直したら再び完了にする（#215）', async () => {
+  const submitted = { submissionStatus: 'submitted' };
+  const again = { submissionStatus: 'unsubmitted', dueAt: '2026-12-27T14:59:00.000Z' };
+  const r = await syncTwice(submitted, again);
+  assert.equal(r.item.done, false);
+  assert.equal(r.item.due, again.dueAt);
+  assert.equal(r.data.completions.length, 0, '取り消した自動完了の記録は残さない');
+
+  r.clock.t += 3600;
+  await r.call('POST', '/api/webclass/sync', { body: r.batch({ ...again, submissionStatus: 'submitted' }) });
+  const doc = await r.getDoc();
+  assert.equal(doc.data.items[0].done, true, '自動で戻した項目は「利用者が戻した」扱いにしない');
+  assert.equal(doc.data.completions.length, 1);
+
+  // 提出状況が読めなくなっただけでは戻さない
+  assert.equal((await syncTwice(submitted, { submissionStatus: 'unknown' })).item.done, true);
+});
+
+test('利用者が編集した項目・自分で完了にした項目は、未提出に変わっても戻さない（#215）', async () => {
+  const again = { submissionStatus: 'unsubmitted', dueAt: '2026-12-27T14:59:00.000Z' };
+  const edited = await syncTwice({ submissionStatus: 'submitted' }, again, (d) => { d.items[0].memo += '\n自分のメモ'; });
+  assert.equal(edited.item.done, true);
+  const own = await syncTwice({ submissionStatus: 'submitted' }, again, (d) => {
+    d.completions.push({ id: 'c1', itemId: d.items[0].id, title: d.items[0].title, cat: '課題', due: d.items[0].due, doneAt: '2026-12-17T00:00:00.000Z', lead: 0, kind: 'early', exp: 10, src: 'manual' });
+  });
+  assert.equal(own.item.done, true, '戻してから自分で完了にし直した項目');
+  assert.equal(own.data.completions.some((c) => c.id === 'c1'), true);
+});
+
+test('前の版で完了のまま隠れた項目は、内容が同じ次の同期で戻す。過ぎた締切は戻さない（#215）', async () => {
+  const hide = async (dueAt) => {
+    const s = await setup();
+    const body = makeBatch({ items: [{ ...makeBatch().items[0], dueAt }] });
+    // 前の版が残した状態を作る：締切あり・未提出なのに、自動完了のまま（ハッシュも完了の状態でそろっている）
+    await s.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...body.items[0], submissionStatus: 'submitted' }] }) });
+    const doneHash = await s.env.DB.prepare('SELECT last_item_hash AS h FROM webclass_item_state').first();
+    const other = await setup();
+    await other.call('POST', '/api/webclass/sync', { body });
+    const auto = await other.env.DB.prepare('SELECT last_auto_hash AS h FROM webclass_item_state').first();
+    await s.env.DB.prepare("UPDATE webclass_item_state SET last_status = 'unsubmitted', last_auto_hash = ?, last_item_hash = ?").bind(auto.h, doneHash.h).run();
+    s.clock.t += 3600;
+    const res = await s.call('POST', '/api/webclass/sync', { body });
+    return { done: (await s.getDoc()).data.items[0].done, summary: res.body.summary };
+  };
+  const future = await hide('2026-12-25T14:59:00.000Z');
+  assert.equal(future.done, false);
+  assert.equal(future.summary.reopened, 1);
+  assert.equal((await hide('2026-12-10T14:59:00.000Z')).done, true);
+});

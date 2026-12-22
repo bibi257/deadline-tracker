@@ -286,6 +286,7 @@ export function checkData(data) {
   if (data.wcConfig !== undefined) checkWcConfig(data.wcConfig);
   if (data.updatedAt !== undefined && typeof data.updatedAt !== 'string') throw new HttpError(400, 'updatedAt は文字列にしてください');
   const ids = new Set();
+  // 1件の項目が原因のときは、文の末尾を「（id の先頭20字）」にする。画面（js/app-sync.js の withItemTitle）が、ここから項目を探して題名を添える
   for (const it of data.items) {
     if (!isObj(it) || typeof it.id !== 'string' || !it.id) throw new HttpError(400, 'id のない締切があります');
     if (ids.has(it.id)) throw new HttpError(400, `id が重複している締切があります（${it.id.slice(0, 20)}）`);

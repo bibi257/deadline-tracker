@@ -511,7 +511,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   const batches = splitPayloads(payload);
   let lastSyncJson = null;
-  const mergedSummary = { added: 0, updated: 0, appended: 0, autoCompleted: 0, missing: 0, unchanged: 0 };
+  const mergedSummary = { added: 0, updated: 0, appended: 0, autoCompleted: 0, reopened: 0, missing: 0, unchanged: 0 };
   let anyDocsChanged = false;
   let anyNearLimit = false;
   for (const batch of batches) {

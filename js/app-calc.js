@@ -203,5 +203,13 @@ function buildDueStart(o){
   return {due:due, start:start};
 }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
+/* 開始が締切（due）より後なら、締切を残して開始を外し、true を返す。
+   こういう項目が1件でもあると、Worker（itemrules.js の startAfterDue）が全体の保存を断り、同期が止まる */
+function dropStartAfterDue(it, due){
+  if(typeof it.start!=="string" || !(new Date(it.start)>new Date(due))) return false;
+  delete it.start;
+  return true;
+}
+
+root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);

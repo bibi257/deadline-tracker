@@ -791,3 +791,39 @@ test('取り込みを始めるのは毎日の自動実行と手動だけ: ログ
   for (let i = 0; i < 50 && !storage.data.dtWcLastRun; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(storage.data.dtWcLastRun?.trigger, 'daily', '毎日の自動実行は動く');
 });
+
+test('締切の読み取り: 年月日・全角・24:00 を読み、読めない形は締切なしにせず解析失敗にする（#216）', () => {
+  const read = (t) => { const p = parsePeriodText(t); return p.parseError ? 'error' : p.dueAt; };
+  const due = '2026-12-20T14:59:00.000Z';
+  for (const t of [
+    '2026/12/20 23:59', '2026-12-20T23:59:00', '2026年12月20日 23:59', '2026年12月20日(日)23時59分', '2026/12/20（日） 23:59',
+    '２０２６/１２/２０ ２３：５９', '2026/12/20 24:00', '締切：2026/12/20 23:59', '2026/12/20 23:59 (Exam)', '2026年12月1日 9時 ～ 2026年12月20日 23時59分',
+  ]) assert.equal(read(t), due, t);
+  assert.equal(read('2026年12月20日 9時'), '2026-12-20T00:00:00.000Z');
+  for (const t of ['', '-', '－', '～', 'なし', '設定なし', '期限：なし', '締切なし', '無期限', '常時公開', '2026/12/01 09:00 -', '2026年12月1日 9時から', '2026/12/01 09:00 - なし']) {
+    assert.equal(read(t), null, `締切なし: ${t}`);
+  }
+  for (const t of [
+    '12/20 23:59', '2026/12/20', '2026年12月20日', '2026/12/20 25:00', '2026年12月20日 午後11:59', '2026/12/20 9:00 午後', '2026/12/20 11:59 PM', '次回の授業まで',
+    '2026/12/01 09:00 - 12/20 23:59', '2026/12/01 09:00 - 2026/12/20', // 開始日時を締切にしない
+    '2026/12/01 09:00 - 未定', '2026/12/01 09:00〜後日', '2026/12/01 09:00 - TBD', '2026/12/01 09:00 - ?', // 未認識の終了側で開始日時を締切にしない
+    '2026/12/20 23:59 (更新 2026/12/01 09:00)', // 前後が逆：あとに並ぶ更新日を締切にしない
+    '2026/12/01 09:00 - 2026/12/20 23:59 (2026/12/25 12:00 採点)', // 3つ以上の日時：どれが締切か決められない
+  ]) assert.equal(read(t), 'error', t);
+});
+
+test('締切の読み取り: 表示の文字が読めなくても data-end-date があれば使い、日付らしいのに読めない値は解析失敗にする（#216）', () => {
+  const parse = (attr, text) => defaultWebclassAdapter.parseCoursePage(parseMiniHtml(`<html><body>
+    <section class="cl-contentsList_listGroupItem" data-contents-id="a1" data-contents-name="架空レポート" ${attr}>
+      <div class="cl-contentsList_categoryLabel">課題</div><div class="cm-contentsList_period">${text}</div>
+    </section></body></html>`, WC_ORIGIN), { origin: WC_ORIGIN, courseId: 'c1', courseName: '架空演習', baseUrl: `${WC_ORIGIN}/webclass/` }).items[0];
+  const unix = String(Date.UTC(2026, 11, 20, 14, 59) / 1000);
+  const viaAttr = parse(`data-end-date="${unix}"`, '12/20 23:59');
+  assert.equal(viaAttr.dueAt, '2026-12-20T14:59:00.000Z');
+  assert.equal(viaAttr.dueParseError, false);
+  const badAttr = parse('data-end-date="12/20 23:59"', '2026/10/01 09:00 -');
+  assert.equal(badAttr.dueParseError, true);
+  assert.equal(badAttr.publishedDate, null, 'data-end-date の解析失敗時は古い公開日を残さない');
+  assert.equal(parse('data-end-date="12/20 23:59"', '').dueParseError, true);
+  for (const none of ['0', '-1', 'null', '0000-00-00 00:00:00']) assert.equal(parse(`data-end-date="${none}"`, '').dueParseError, false, none);
+});
