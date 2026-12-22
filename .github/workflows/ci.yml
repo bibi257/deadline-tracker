@@ -20,3 +20,17 @@ jobs:
           node-version: 22
       - run: npm test
       - run: npm run build
+
+  # 画面を実際に動かすテスト。単体テストを待たせないよう、別のジョブで並列に動かす
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # package.json には書かない（依存 0 を保ち、Cloudflare のビルドで毎回入れないため）。版はここで固定する
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:e2e

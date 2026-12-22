@@ -19,6 +19,7 @@ js/           画面のスクリプト（app-*.js・app.js・theme-boot.js な�
 css/          画面のスタイル（styles.css・privacy.css）
 scripts/      build.mjs（画面のファイルを web/ にそろえる）
 test/unit/    単体テスト（node --test）
+test/e2e/     画面を実際に動かすテスト（Playwright。CI の e2e ジョブ）
 test/support/ テスト用の D1 互換シム（node:sqlite）
 ```
 
@@ -34,6 +35,7 @@ test/support/ テスト用の D1 互換シム（node:sqlite）
 ## 3. テストと完了条件
 
 - `npm test`（単体テスト）と `npm run build` が成功すること
+- 画面の操作（`js/`）を変えたら `npm run test:e2e` も成功すること。Playwright は `package.json` に書かず、CI で版を固定して入れる（手元に無ければ `npm install --no-save playwright@<ci.yml の版>`）。見た目の画像比較は入れない
 - ロジックを変えたら対応するテストを追加・更新する。不具合を直したら再発を検出するテストを足す
 
 ## 4. Git・PR
