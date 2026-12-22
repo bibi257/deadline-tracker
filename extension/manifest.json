@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "期日帳 WebClass 連携",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "ログイン済みの WebClass から今期の課題・小テスト・アンケート・教材資料を抽出し、期日帳（deadline-tracker）へ安全に同期します。別モジュールや別拡張と共存できる拡張設計です。",
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
@@ -9,8 +9,7 @@
   "permissions": [
     "storage",
     "alarms",
-    "offscreen",
-    "scripting"
+    "offscreen"
   ],
   "optional_host_permissions": [
     "https://*/*"

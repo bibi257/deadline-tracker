@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, MSG, STORAGE_KEYS } from './constants.js';
+import { DEFAULT_SETTINGS, STORAGE_KEYS } from './constants.js';
 import { adapterRegistry } from './adapters/index.js';
 
 const form = document.getElementById('optForm');
@@ -29,7 +29,6 @@ async function init() {
   adapterSelect.value = s.adapterId;
   document.getElementById('dailyEnabled').checked = !!s.dailyEnabled;
   document.getElementById('dailyHourJst').value = String(s.dailyHourJst ?? 8);
-  document.getElementById('pageTriggerEnabled').checked = !!s.pageTriggerEnabled;
   document.getElementById('excludedCourseIds').value = (s.excludedCourseIds || []).join('\n');
   const kindSet = new Set(s.detailKinds || []);
   for (const cb of document.querySelectorAll('#detailKinds input[type="checkbox"]')) {
@@ -74,11 +73,9 @@ form.addEventListener('submit', async (e) => {
       detailKinds,
       dailyEnabled: document.getElementById('dailyEnabled').checked,
       dailyHourJst,
-      pageTriggerEnabled: document.getElementById('pageTriggerEnabled').checked,
       excludedCourseIds,
     };
     await chrome.storage.local.set({ [STORAGE_KEYS.settings]: next });
-    await chrome.runtime.sendMessage({ type: MSG.settingsUpdated });
     msg.textContent = '保存しました（2 オリジンへの権限を許可済み）';
   } catch (err) {
     msg.textContent = err?.message || '保存に失敗しました';

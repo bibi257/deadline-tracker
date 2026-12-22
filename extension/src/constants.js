@@ -3,7 +3,6 @@ export const MSG_PREFIX = 'dt-wc:';
 export const SCHEMA_VERSION = 1;
 export const SOURCE_ID = 'webclass-ext';
 export const DAILY_ALARM_NAME = 'dt-wc-daily-check';
-export const CONTENT_SCRIPT_ID = 'dt-wc-page-trigger';
 
 export const STORAGE_KEYS = {
   settings: 'dtWcSettings',
@@ -11,7 +10,6 @@ export const STORAGE_KEYS = {
   lastCounts: 'dtWcLastCounts',
   lastRun: 'dtWcLastRun',
   lastDryRun: 'dtWcLastDryRun',
-  lastPayloadHash: 'dtWcLastPayloadHash',
 };
 
 export const DEFAULT_SETTINGS = {
@@ -26,7 +24,6 @@ export const DEFAULT_SETTINGS = {
   detailKinds: ['課題', '教材資料'],
   dailyEnabled: true,
   dailyHourJst: 8,
-  pageTriggerEnabled: true,
   excludedCourseIds: [],
   // null のときは登録済み全モジュールを有効化（配列を指定すると明示ホワイトリスト）
   enabledModules: null,
@@ -42,16 +39,12 @@ export const RATE_LIMIT = {
   maxRunMs: 8 * 60 * 1000,
   requestTimeoutMs: 15000,
   retryDelaysMs: [3000, 10000],
-  pageCooldownSuccessMs: 60 * 60 * 1000,
-  pageCooldownTryMs: 5 * 60 * 1000,
   dailyRetryCooldownMs: 50 * 60 * 1000,
 };
 
 export const MSG = {
-  pageOpened: `${MSG_PREFIX}page-opened`,
   runSync: `${MSG_PREFIX}run-sync`,
   getState: `${MSG_PREFIX}get-state`,
-  settingsUpdated: `${MSG_PREFIX}settings-updated`,
   parseHtml: `${MSG_PREFIX}parse-html`,
   parsePage: `${MSG_PREFIX}parse-page`,
 };

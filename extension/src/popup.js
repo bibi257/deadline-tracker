@@ -29,9 +29,8 @@ function appendRunSummary(container, run, labelPrefix = '') {
   if (run.ok) {
     line.className = 'ok';
     const s = run.server?.summary || {};
-    const skipNote = run.skippedUnchanged ? '（変更なしのため送信省略）' : '';
     const countText = Array.isArray(run.courses) ? `${run.courses.length}科目・${run.itemCount}件確認` : `${run.itemCount}件確認`;
-    line.textContent = `${labelPrefix}${run.dry ? '[試し実行] ' : ''}成功（${fmtTime(run.at)}）：${countText}（新規${s.added || 0}・更新${s.updated || 0}・追記${s.appended || 0}・完了${s.autoCompleted || 0}）${skipNote}`;
+    line.textContent = `${labelPrefix}${run.dry ? '[試し実行] ' : ''}成功（${fmtTime(run.at)}）：${countText}（新規${s.added || 0}・更新${s.updated || 0}・追記${s.appended || 0}・完了${s.autoCompleted || 0}）`;
   } else {
     line.className = 'err';
     line.textContent = `${labelPrefix}${run.dry ? '[試し実行] ' : ''}失敗（${fmtTime(run.at)}）：${run.error || run.reason}`;
