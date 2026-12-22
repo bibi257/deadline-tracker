@@ -896,7 +896,7 @@ test('時間切れで回れなかった科目があるときは、partialRun を
   const out2 = await d.run();
   assert.equal(out2.budgetExceeded, true);
   assert.equal(d.sent.at(-1).partialRun, undefined, '科目の一覧は全部見られている');
-  assert.equal(d.sent.at(-1).items.filter((it) => it.detailMissing).length > 0, true);
+  assert.ok(d.sent.at(-1).items.some((it) => it.detailMissing), '取れなかった詳細には、未取得の印が付く');
 });
 
 test('詳細の控えは途中でも保存し、止められても次の回は続きから取る。試し実行では保存しない（#225）', async () => {
@@ -912,4 +912,18 @@ test('詳細の控えは途中でも保存し、止められても次の回は�
   w.detail = good;
   assert.equal((await w.run()).ok, true);
   assert.equal(w.details, 5, '残りの5件だけを取る');
+});
+
+test('詳細の控えの途中の保存に失敗しても、取れた詳細はそのまま送り、取得の失敗に数えない（#225）', async () => {
+  const w = fakeWebclass({ itemsPerCourse: 12 });
+  const set = w.storage.set;
+  let failed = 0;
+  w.storage.set = async (v) => {
+    if (!failed && v.dtWcItemCache) { failed += 1; throw new Error('QUOTA_BYTES quota exceeded'); }
+    return set.call(w.storage, v);
+  };
+  const out = await w.run();
+  assert.equal(failed, 1);
+  assert.equal(out.courses[0].status, 'ok');
+  assert.equal(w.sent.at(-1).items.filter((it) => /800字で書く/.test(it.bodyText)).length, 12);
 });

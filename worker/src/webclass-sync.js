@@ -60,7 +60,7 @@ export const FAIL_REASONS = {
 const STATUS_LABEL = { unsubmitted: '未提出', submitted: '提出済み', viewed: '閲覧済み', unknown: '不明' };
 const KIND_CATEGORY = { 課題: '課題', 小テスト: '課題', アンケート: '提出物', 教材資料: '資料' };
 const CTRL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-const CTRL_ALL_RE = new RegExp(CTRL_RE.source, 'g'); // 取り除く用。有無を調べる test() には使わない（g 付きは前回の位置を覚えて、結果が変わるため）
+const CTRL_STRIP_RE = new RegExp(CTRL_RE.source, 'g'); // 取り除く用。有無を調べる test() には使わない（g 付きは前回の位置を覚えて、結果が変わるため）
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SAFE_ID_RE = /^[A-Za-z0-9._:@/-]{1,160}$/;
 
@@ -154,7 +154,7 @@ export function sanitizeBodyText(raw, limit = MAX_BODY_LEN) {
   if (!isStr(raw) || !raw.trim()) return '';
   const cleaned = raw
     .replace(/\r\n?/g, '\n')
-    .replace(CTRL_ALL_RE, '')
+    .replace(CTRL_STRIP_RE, '')
     .split('\n')
     .map((line) => line
       .replace(/^(\s*)[-*]\s*\[([ xX])\]\s+/, '$1・[$2] ')
@@ -217,7 +217,7 @@ function noDueIso(publishedDate, nowSec) {
   return new Date(`${day}T23:59:00+09:00`).toISOString();
 }
 
-/** 備考欄の自動生成ブロックを組み立てる（リンクと終了マーカーは必ず保持し、MAX_AUTO_BLOCK_LEN 以内に収める） */
+/** 備考欄の自動生成ブロックを組み立てる（形を変えるときは、読み戻す savedDetail も合わせる。リンクと終了マーカーは必ず保持し、MAX_AUTO_BLOCK_LEN 以内に収める） */
 export function formatWebclassAutoBlock(item, syncAtText, maxLen = MAX_AUTO_BLOCK_LEN) {
   const head = [WC_AUTO_START];
   if (item.title.length > MAX_TITLE_LEN) head.push(`【完全題名】${item.title.replace(/[\r\n]+/g, ' ').trim().slice(0, 240)}`);
@@ -240,7 +240,7 @@ export function formatWebclassAutoBlock(item, syncAtText, maxLen = MAX_AUTO_BLOC
   const attLines = [];
   let attChars = 0;
   const attBudget = Math.floor(budget * 0.55);
-  let omittedAtts = Math.max(0, (Array.isArray(item.attachments) ? item.attachments.length : 0) - atts.length);
+  let omittedAtts = Math.max(0, (Array.isArray(item.attachments) ? item.attachments.length : 0) - atts.length) + (item.omittedAttachments || 0);
   for (const a of atts) {
     const line = `・${String(a.name || '添付ファイル').slice(0, 80)}: ${a.url}`;
     if (attLines.length > 0 && attChars + line.length + 1 > attBudget) {
@@ -262,7 +262,7 @@ export function formatWebclassAutoBlock(item, syncAtText, maxLen = MAX_AUTO_BLOC
 
 /** 備考欄の自動生成ブロック（formatWebclassAutoBlock の形）から、保存済みの本文と添付を読み戻す。無ければ空 */
 function savedDetail(memo) {
-  const empty = { bodyText: '', attachments: [] };
+  const empty = { bodyText: '', attachments: [], omittedAttachments: 0 };
   if (!isStr(memo)) return empty;
   const start = memo.indexOf(WC_AUTO_START);
   const end = memo.indexOf(WC_AUTO_END, start);
@@ -274,12 +274,14 @@ function savedDetail(memo) {
   const attAt = block.lastIndexOf('\n【添付URL】\n', linkAt);
   const bodyAt = block.indexOf('\n【本文】\n');
   const bodyEnd = attAt >= 0 ? attAt : linkAt;
+  const attText = attAt >= 0 ? block.slice(attAt, linkAt) : '';
   return {
     bodyText: bodyAt >= 0 && bodyAt < bodyEnd ? block.slice(bodyAt + '\n【本文】\n'.length, bodyEnd) : '',
-    attachments: attAt < 0 ? [] : block.slice(attAt, linkAt).split('\n').flatMap((line) => {
+    attachments: attText.split('\n').flatMap((line) => {
       const m = /^・(.*): (https:\/\/\S+)$/.exec(line);
       return m ? [{ name: m[1], url: m[2] }] : [];
     }),
+    omittedAttachments: Number(/\n・ほか (\d+) 件/.exec(attText)?.[1] ?? 0), // 長さの都合で載せなかった添付の数
   };
 }
 
@@ -731,9 +733,12 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
   if ((userModified ? 1 : 0) !== st.user_modified || (reopened ? 1 : 0) !== st.reopened_by_user) stateChanged = true;
 
   const wasMissing = st.missing_notified === 1;
-  // 本文が未取得の回は、編集済みの項目に「本文または添付URLが更新されました」と書かない（一覧で分かる題名・締切・提出状況が変わったときだけ書く）
-  const onlyDetailUnknown = !!inc.detailMissing && userModified
-    && st.last_title === inc.title && (st.last_due || '') === (inc.dueAt || '') && st.last_status === inc.submissionStatus;
+  // 本文が未取得の回は、一覧で分かること（題名・締切・提出状況）が変わったときだけ反映する。
+  // 読み戻した本文・添付は、メモの中で切り詰められていると保存時のハッシュと合わず、変わっていないのに「更新」と見えてしまうため
+  const unreadDue = !inc.dueAt && !!inc.dueParseError;
+  const onlyDetailUnknown = !!inc.detailMissing
+    && st.last_title === inc.title && (st.last_due || '') === (inc.dueAt || '') && st.last_status === inc.submissionStatus
+    && (userModified || String(existing.memo).includes('【締切】解析不可') === unreadDue); // 締切が読めなくなった・読めない締切でなくなったことは、メモの行で見分ける
   const contentChanged = (autoHash !== st.last_auto_hash && !onlyDetailUnknown) || wasMissing;
   const dueConflictsStart = !!(existing.start && inc.dueAt && Date.parse(existing.start) > Date.parse(inc.dueAt));
   const reopenAuto = !dueConflictsStart && shouldReopenAutoDone(data, existing, st, inc, userModified, contentChanged, nowSec);
@@ -862,7 +867,7 @@ function planMerge(data, existingStates, payload, nowSec) {
 
   const incomingKeySet = new Set();
   for (const item of payload.items) {
-    let inc = item;
+    let inc = item; // 詳細を取れなかった回は、下で保存済みの本文・添付を足したものに差し替える
     incomingKeySet.add(inc.wcKey);
     const st = stateByKey.get(inc.wcKey);
     if (st && st.user_deleted === 1) {
@@ -874,7 +879,11 @@ function planMerge(data, existingStates, payload, nowSec) {
     if (existing && inc.detailMissing) {
       // 詳細ページを取れなかった回。保存済みの本文・添付を引き継ぎ、消さない
       const saved = savedDetail(existing.memo);
-      inc = { ...inc, bodyText: saved.bodyText || inc.bodyText, attachments: saved.attachments.length ? saved.attachments : inc.attachments };
+      inc = {
+        ...inc,
+        bodyText: saved.bodyText || inc.bodyText,
+        ...(saved.attachments.length ? { attachments: saved.attachments, omittedAttachments: saved.omittedAttachments } : {}),
+      };
     }
     const autoHash = autoContentHash(inc);
     if (!existing && !st) {
@@ -1008,7 +1017,8 @@ export async function postWebclassSync(env, nowSec, url, body, deps) {
   const nearLimit = savedBytes >= WARN_DATA_BYTES;
   const failedCourses = await syncFailureRecords(env, nowSec, body, nearLimit);
 
-  // 分割送信（skipMissingCheck）では、科目の結果は最後の1通にだけ入る。その1通で判断する
+  // 成功とするのは、全科目を回り（partialRun でない）、失敗した科目が無いとき。
+  // 分割送信では科目の結果（courses）が最後の1通にだけ入るので、courses が空の途中の通では判断しない
   const allOk = failedCourses === 0 && !body.partialRun && body.courses.length > 0;
   const prevMeta = await env.DB.prepare('SELECT last_ok_at FROM webclass_sync_meta WHERE id = 1').first();
   await env.DB.prepare(

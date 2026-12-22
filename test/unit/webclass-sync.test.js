@@ -1002,6 +1002,25 @@ test('詳細を取れなかった回（detailMissing）は、保存済みの本�
   await call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...full.items[0], dueAt, submissionStatus: 'submitted' }] }) });
   assert.deepEqual(await lines(), ['・提出状況：閲覧済み → 提出済み']);
 
+  // 添付が多くてメモに載りきらない項目：変わりが無ければ作り直さず、変わったときも「ほか N 件」を残す
+  const many = await setup();
+  const attachments = Array.from({ length: 10 }, (_, i) => ({ name: `資料${i}.pdf`, url: `https://webclass.example.invalid/webclass/file_down.php?id=${'x'.repeat(200)}${i}` }));
+  const big = { ...full.items[0], attachments, bodyText: '長い指示。'.repeat(150) };
+  await many.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [big] }) });
+  const memo = async () => (await many.getDoc()).data.items[0].memo;
+  const before = await memo();
+  assert.match(before, /・ほか \d+ 件/);
+  const gone = { ...big, attachments: [], bodyText: '', detailMissing: true };
+  many.clock.t += 3600;
+  assert.equal((await many.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [gone] }) })).body.docsChanged, false);
+  await many.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...gone, submissionStatus: 'viewed' }] }) });
+  assert.equal(section(await memo()), section(before));
+  // 締切が読めなくなったときは、本文が未取得でも反映する（隠さない）
+  const noDue = await setup();
+  await noDue.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...full.items[0], dueAt: null }] }) });
+  await noDue.call('POST', '/api/webclass/sync', { body: missing({ dueAt: null, dueParseError: true }) });
+  assert.equal((await noDue.getDoc()).data.items[0].done, false);
+
   const bad = makeBatch();
   bad.items[0].detailMissing = 'yes';
   assert.equal((await call('POST', '/api/webclass/sync', { body: bad })).status, 422);
@@ -1047,7 +1066,9 @@ test('失敗した科目が多くても、D1 への問い合わせは無料プ�
   const { call, env } = await setup();
   let queries = 0;
   const db = env.DB;
-  const counted = (s) => ({ bind: (...p) => counted(s.bind(...p)), _runSync: s._runSync, ...Object.fromEntries(['first', 'all', 'run'].map((k) => [k, (...a) => { queries += 1; return s[k](...a); }])) });
+  const count = (run) => (...args) => { queries += 1; return run(...args); };
+  // 実行（first・all・run）を1回ずつ数える。batch の中の文（_runSync）は、まとめて1回なので数えない
+  const counted = (s) => ({ bind: (...p) => counted(s.bind(...p)), first: count(s.first), all: count(s.all), run: count(s.run), _runSync: s._runSync });
   env.DB = { prepare: (sql) => counted(db.prepare(sql)), batch: (list) => { queries += 1; return db.batch(list); } };
   const courses = Array.from({ length: 60 }, (_, i) => ({ courseId: `c${i}`, courseName: `架空科目${i}`, status: 'partial', reason: 'partial_course' }));
   const items = Array.from({ length: 300 }, (_, i) => ({ ...makeBatch().items[0], wcKey: `v2:webclass.example.invalid:c${i % 60}:m${i}`, courseId: `c${i % 60}`, title: `架空課題${i}` }));

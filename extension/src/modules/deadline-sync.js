@@ -446,15 +446,15 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
         item._detailResolved = true;
         cacheDetail(item);
         unsavedDetails += 1;
-        if (unsavedDetails >= CACHE_SAVE_EVERY) {
-          await saveCache();
-          unsavedDetails = 0;
-        }
       } else {
         target.entry.detailErrors = (target.entry.detailErrors || 0) + 1;
       }
     } catch {
       target.entry.detailErrors = (target.entry.detailErrors || 0) + 1;
+    }
+    if (unsavedDetails >= CACHE_SAVE_EVERY) {
+      unsavedDetails = 0;
+      await saveCache().catch(() => {}); // 途中の保存は、次の回を速くするためだけのもの。失敗しても、取れた詳細はこの回で送れる
     }
   }
 

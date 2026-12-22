@@ -36,7 +36,7 @@ export const RATE_LIMIT = {
   detailDelayMaxMs: 2000,
   maxRequestsPerRun: 350,
   maxDetailFetchesPerRun: 80,
-  // Chrome は、1つのイベントの処理が5分を超えると拡張の Service Worker を止める。最後の通信の待ち時間（やり直しを含め約1分）を足しても
+  // Chrome は、1つのイベントの処理が5分を超えると拡張の Service Worker を止める。最後の通信の待ち時間（長くて約1分：15秒×3回と、やり直しまでの3秒・10秒）を足しても
   // 収まる長さにし、取れた分を自分で送って終わる。残りの詳細は、保存した控えの続きから次の回に取る
   maxRunMs: 4 * 60 * 1000,
   requestTimeoutMs: 15000,
