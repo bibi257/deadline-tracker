@@ -122,11 +122,14 @@ function applyDyn(root){
 }
 function escHtml(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
 
+/* メモのリンク1つの HTML。url は linkParts・memoLinks が返す、https だけのもの */
+function linkHtml(url, text){
+  return '<a class="memo-link" href="'+escHtml(url)+'" target="_blank" rel="noopener noreferrer" title="'+escHtml(url)+'">'+escHtml(text)+'</a>';
+}
 /* メモの文字を HTML にする。https の URL だけを押せるリンクにし、ほかの文字は必ずエスケープする */
 function linkify(text){
   return linkParts(text).map(function(p){
-    return typeof p==="string" ? escHtml(p) :
-      '<a class="memo-link" href="'+escHtml(p.url)+'" target="_blank" rel="noopener noreferrer">'+escHtml(p.text)+'</a>';
+    return typeof p==="string" ? escHtml(p) : linkHtml(p.url, p.text);
   }).join("");
 }
 /* ヘッダー右上の数字・ラベル・補足。
@@ -639,8 +642,7 @@ function cardOf(it, opts){
     foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+"（詳細を表示）");
     var memoView=el.querySelector(".memo-view");
     foldedLabel.onclick=function(){ var open=el.classList.toggle("expanded");
-      // WebClass の自動取得の区切りの行は、読む人には要らないので出さない
-      if(open && memoView && !memoView.firstChild) memoView.innerHTML=linkify(it.memo.replace(/^=== WebClass自動取得.*===\n?/gm,"").trim());
+      if(open && memoView && !memoView.firstChild) memoView.innerHTML=linkify(stripAutoMarks(it.memo));
       foldedLabel.setAttribute("aria-expanded",open?"true":"false"); foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+(open?"（詳細を隠す）":"（詳細を表示）")); };
     el.querySelector(".body").insertBefore(foldedLabel,el.querySelector(".body").firstChild);
     add("戻す","",function(){

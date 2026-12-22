@@ -87,7 +87,8 @@ var WEEK_HOLD_MS=400, WEEK_SLOP=8;
 var weekDrag=null; // いまの押し（つかむ前も含む）。同時に1つだけ
 function wireWeekDrag(wrap){
   // スクロールを止める受け手は最初から付けておく（iOS Safari は、指が触れた時点で止められる受け手があるかを決めるため、つかんだ後に足しても効かない）。
-  // weekTouch は、つかんでいる間だけ止めるので、ふつうのスクロールは妨げない
+  // weekTouch は、つかんでいる間だけ止めるので、ふつうのスクロールは妨げない。
+  // Tab で止まる設定と Enter・Space は、予定を描くとき（pressable）に付けてある。ここでは Alt+↑↓ だけを受ける
   wrap.addEventListener("touchmove", weekTouch, {passive:false});
   Array.prototype.forEach.call(wrap.querySelectorAll(".witem[data-id]"), function(el){
     el.addEventListener("pointerdown", function(e){ weekPress(e, el); });
@@ -373,7 +374,8 @@ function renderRepeat(){
 }
 
 /* 完了の画面。検索とカテゴリの絞り込みは、一覧と同じもの（検索語・選んだカテゴリも共通）を使う。
-   件数が増えても開くのが遅くならないよう、DONE_STEP 件ずつ出す */
+   件数が増えても開くのが遅くならないよう、DONE_STEP 件ずつ出す。
+   doneShown はいま出している件数で、1分ごとの描き直しでは保ち、検索語かカテゴリ（doneCond）が変わったら最初の件数に戻す */
 var DONE_STEP=50, doneShown=DONE_STEP, doneCond="";
 function renderDone(){
   main.appendChild(achievementGrid());
@@ -391,7 +393,7 @@ function renderDoneBody(){
   var all=db.items.filter(function(i){ return i.done; });
   var list=all.filter(function(i){ return (filter==="ALL"||i.cat===filter) && matchesKw(i,searchKw); }).sort(sortByDue).reverse();
   var cond=filter+"\n"+searchKw.trim();
-  if(cond!==doneCond){ doneCond=cond; doneShown=DONE_STEP; } // 絞り込みを変えたら、最初の件数に戻す
+  if(cond!==doneCond){ doneCond=cond; doneShown=DONE_STEP; }
   if(!list.length){ body.appendChild(h('<div class="empty"><b>見つかりません</b>検索の言葉か、カテゴリの絞り込みを変えてください。</div>')); return; }
   if(list.length<all.length) body.appendChild(h('<p class="note" role="status">完了した '+all.length+'件のうち、'+list.length+'件が当てはまります。</p>'));
   function append(from){

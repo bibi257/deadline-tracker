@@ -1312,6 +1312,7 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
   body[data-cols="1"][data-view="list"] #main,body[data-cols="1"][data-view="over"] #main,
   body[data-cols="1"][data-view="rep"] #main,body[data-cols="1"][data-view="done"] #main{
     margin-left:max(0px,calc((100% - 1040px) / 2));margin-right:0}
+  /* #doneBody（完了の画面の一覧）は、#listBody と同じ列の組み方にする */
   #listBody,#doneBody,body[data-view="over"] #main,body[data-view="rep"] #main,body[data-view="done"] #main{
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--spacing-3);align-items:start}
   #listBody>:not(.card):not(.card-pair),
