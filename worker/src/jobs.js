@@ -140,7 +140,7 @@ export async function previewMail(env, nowMs, mode = 'auto', loaded) {
   } catch (e) {
     console.error('WebClass 取り込みの失敗記録を読めませんでした', e.message); // メール本体は止めない
   }
-  return { target, subject, body: buildMailBody(feed, target, { webclassFailures }), warnings };
+  return { target, subject, body: buildMailBody(feed, target, { nowMs, webclassFailures }), warnings };
 }
 
 /** メールを1通送る。Google の認証情報が未設定、またはデータが無いときは何もしない（null） */

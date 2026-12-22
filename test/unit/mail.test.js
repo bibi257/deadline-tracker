@@ -296,3 +296,46 @@ test('メール: 分類・繰り返し・場所・メモに改行があっても
   assert.ok(lines.includes('    場所： 図書 館'), lines.join(' | '));
   assert.ok(lines.includes('    メモ： a b'), lines.join(' | '));
 });
+
+// ---- 前日の夜（20:23）に送る翌日分（#220） ----
+
+const EVENING = parseNow('2026-01-29 20:23');
+const tonightFeed = () => ({
+  ...feed,
+  items: [
+    m('昼に過ぎた課題', '2026-01-29', { category: '課題', due_time: '12:00' }),
+    m('今夜の課題', '2026-01-29', { category: '課題', due_time: '23:59' }),
+    m('今夜の自動完了', '2026-01-29', { category: 'その他', auto_complete: true, due_time: '21:00' }),
+    m('終日の提出', '2026-01-29', { category: 'その他' }),
+    m('翌日の提出', '2026-01-30', { due_time: '09:00' }),
+  ],
+});
+const sectionOf = (body, head) => (body.split(`■ ${head}`)[1] ?? '').split('\n\n')[0];
+
+test('翌日分のメール: まだ間に合う今夜の締切は、期限切れと分けて先頭に出す（#220）', () => {
+  const body = buildMailBody(tonightFeed(), '2026-01-30', { nowMs: EVENING });
+  const tonight = sectionOf(body, '今夜が締切');
+  assert.match(tonight, /^（2件＋自動完了1件）\n/);
+  assert.match(tonight, /- 今夜の課題 ［課題］ 1\/29（木） 23:59（あと3時間）/);
+  assert.match(tonight, /- 今夜の自動完了 .*（あと1時間未満）/);
+  assert.match(tonight, /- 終日の提出 .* 終日$/m);
+  assert.match(sectionOf(body, '期限切れ'), /^（1件）\n- 昼に過ぎた課題 .*（1日超過）$/, '過ぎたものだけを期限切れにする');
+  assert.ok(body.indexOf('■ 今夜が締切') < body.indexOf('■ おすすめの順番'));
+  assert.match(body, /1\. 今夜の課題 ［課題］ … 今夜が締切・あと3時間/);
+  assert.doesNotMatch(body, /今日が締切|明日/, '「今日」がどちらの日か分からないので、日付で書く');
+  assert.match(body, /■ 1\/30（金）が締切（1件）\n- 翌日の提出/);
+});
+
+test('当日分のメール（早朝）は、送る時刻を渡しても1文字も変わらない（ルーティンが見出しの件数を読む。#220）', () => {
+  const f = tonightFeed();
+  for (const now of ['2026-01-29 05:23', '2026-01-29 13:00']) {
+    assert.equal(buildMailBody(f, '2026-01-29', { nowMs: parseNow(now) }), buildMailBody(f, '2026-01-29'));
+  }
+  const body = buildMailBody(f, '2026-01-29', { nowMs: parseNow('2026-01-29 05:23') });
+  assert.match(body, /■ 今日が締切（3件＋自動完了1件）/);
+  assert.match(body, /■ 期限切れ（0件）/);
+});
+
+test('翌日分のメール: 今夜の締切が無ければ、その節は出さない（#220）', () => {
+  assert.doesNotMatch(buildMailBody({ ...feed, items: [m('翌日の提出', '2026-01-30')] }, '2026-01-30', { nowMs: EVENING }), /今夜/);
+});
