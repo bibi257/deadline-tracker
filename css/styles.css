@@ -453,6 +453,11 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
 .card.done:not(.expanded) .done-summary{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card.done.expanded .done-summary{display:block}
 .done-summary{display:none;border:0;background:none;color:var(--color-text-secondary);font:inherit;text-align:left;width:100%;min-height:44px;padding:8px}
+/* メモの中のリンク。カードと、登録画面のメモの欄の下（.memo-links）で使う */
+.memo-link{color:var(--color-accent-ink);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.memo-view{padding:0 8px var(--spacing-2);overflow-wrap:anywhere}
+.memo-links{display:flex;flex-wrap:wrap;gap:0 var(--spacing-3);margin-top:calc(-1 * var(--spacing-2));font-size:var(--font-size-m)}
+.memo-links .memo-link{display:inline-flex;align-items:center;min-height:var(--target-min)}
 .memo-mark{display:inline-block;margin-top:2px;padding:0;border:0;background:none;color:var(--color-text-secondary);font-size:var(--font-size-s);cursor:pointer}
 .card.done .title{text-decoration:line-through;text-decoration-color:var(--color-text-tertiary);color:var(--color-text-secondary)}
 .meta{font-size:var(--font-size-m);color:var(--color-text-secondary);display:flex;flex-wrap:wrap;gap:2px var(--spacing-3);align-items:center}
@@ -592,7 +597,7 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
   /* 見出しの3つの欄の幅（日付・曜日と›・今日／明日）。全行で同じ位置から始める */
   --wk-date:3.9rem;--wk-dow:3.6rem;--wk-tag:3.2rem;--wk-head:calc(var(--wk-date) + var(--wk-dow) + var(--wk-tag) + var(--spacing-2))}
 .wday{display:grid;grid-template-columns:var(--wk-head) 1fr;gap:10px;padding:9px 0 9px 9px;border-bottom:1.5px dotted var(--color-rule-dotted)}
-.wday-head{display:grid;grid-template-columns:var(--wk-date) var(--wk-dow) var(--wk-tag);column-gap:var(--spacing-1);align-items:baseline;align-content:start;white-space:nowrap}
+.wday-head{border:0;padding:0;background:none;text-align:left;display:grid;grid-template-columns:var(--wk-date) var(--wk-dow) var(--wk-tag);column-gap:var(--spacing-1);align-items:baseline;align-content:start;white-space:nowrap}
 .wday-head .w-full{grid-column:1/-1}
 .wcol-dow{display:inline-flex;align-items:baseline;gap:3px}
 .wday-head.tap{cursor:pointer}
@@ -642,7 +647,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .dv-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-regular)}
 .dv-head h2 .num{font-size:var(--font-size-4xl);font-weight:600;margin-right:var(--spacing-1)}
 .dv-allday{display:flex;flex-direction:column;gap:var(--spacing-1);margin-bottom:var(--spacing-2)}
-.dv-band{border:1px solid var(--color-border);background:var(--color-background-surface);border-radius:var(--radius-element);padding:3px var(--spacing-2);font-size:var(--font-size-m);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-band{display:block;width:100%;text-align:left;color:inherit;border:1px solid var(--color-border);background:var(--color-background-surface);border-radius:var(--radius-element);padding:3px var(--spacing-2);font-size:var(--font-size-m);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dv-band.routine{border-color:var(--color-routine);background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
 .dv-band small{color:var(--color-text-tertiary);margin-left:6px}
 .dv-scroll{max-height:62vh;overflow-y:auto;border:1px solid var(--color-border);border-top:1px solid var(--color-text-primary);background:var(--color-background-surface)}
@@ -650,6 +655,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .dv-hour{position:absolute;left:-44px;right:0;height:var(--hh);border-top:1px solid var(--color-border-subtle);font-family:var(--font-family-num);font-size:var(--font-size-xs);color:var(--color-text-tertiary);padding:1px 0 0 6px}
 .dv-hour:first-child{border-top:0}
 .dv-ev{
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;
   position:absolute;box-sizing:border-box;border-radius:var(--radius-element);padding:1px 6px;font-size:var(--font-size-s);line-height:1.35;overflow:hidden;cursor:pointer;
   background:var(--color-background-body);border:1px solid var(--color-text-tertiary);color:var(--color-text-primary)
 }
@@ -657,6 +663,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .dv-ev.soon{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .dv-ev.near{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .dv-ev.routine{border-color:var(--color-routine);background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
+.dv-ev>*{flex:none} /* 短い枠では、題名を縮めずに、はみ出た下を切る */
 .dv-ev b{font-weight:var(--font-weight-bold);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dv-ev .num{font-size:var(--font-size-xs);color:var(--color-text-secondary)}
 .dv-now{position:absolute;left:0;right:0;height:0;border-top:1.5px solid var(--color-accent-ink);z-index:2}
@@ -1185,6 +1192,7 @@ html[data-theme="dark"] .rt-chip[aria-pressed="true"],html[data-theme="dark"] .a
 .icon-chip svg{width:14px;height:14px}
 .icon-chip[aria-expanded="true"]{border-color:transparent;background:var(--color-chip-sel-bg);color:var(--color-accent-ink)}
 html[data-theme="dark"] .icon-chip[aria-expanded="true"]{background:transparent;border-color:var(--color-accent-ink);box-shadow:none}
+#doneBody{margin-top:var(--spacing-3)} /* 検索欄・絞り込みの列と、最初の予定の間 */
 .search-row{display:flex;gap:6px;margin:var(--spacing-3) 0 -2px}
 .search-row input{flex:1;min-width:0}
 .search-row .btn{padding:6px var(--spacing-3);font-size:var(--font-size-m);white-space:nowrap}
@@ -1304,14 +1312,16 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
   body[data-cols="1"][data-view="list"] #main,body[data-cols="1"][data-view="over"] #main,
   body[data-cols="1"][data-view="rep"] #main,body[data-cols="1"][data-view="done"] #main{
     margin-left:max(0px,calc((100% - 1040px) / 2));margin-right:0}
-  #listBody,body[data-view="over"] #main,body[data-view="rep"] #main,body[data-view="done"] #main{
+  /* #doneBody（完了の画面の一覧）は、#listBody と同じ列の組み方にする */
+  #listBody,#doneBody,body[data-view="over"] #main,body[data-view="rep"] #main,body[data-view="done"] #main{
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--spacing-3);align-items:start}
   #listBody>:not(.card):not(.card-pair),
+  #doneBody>:not(.card):not(.card-pair),
   body[data-view="over"] #main>:not(.card):not(.card-pair),
   body[data-view="rep"] #main>:not(.card):not(.card-pair),
   body[data-view="done"] #main>:not(.card):not(.card-pair){grid-column:1/-1}
   /* 設定で「1列」を選んだときは、カードを縦に1列で並べる（幅は今週の画面と同じ） */
-  body[data-cols="1"] #listBody,body[data-cols="1"][data-view="over"] #main,
+  body[data-cols="1"] #listBody,body[data-cols="1"] #doneBody,body[data-cols="1"][data-view="over"] #main,
   body[data-cols="1"][data-view="rep"] #main,body[data-cols="1"][data-view="done"] #main{display:block}
   body[data-cols="1"][data-view="list"] #main,body[data-cols="1"][data-view="over"] #main,
   body[data-cols="1"][data-view="rep"] #main,body[data-cols="1"][data-view="done"] #main{max-width:720px}

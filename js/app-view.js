@@ -122,6 +122,16 @@ function applyDyn(root){
 }
 function escHtml(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
 
+/* メモのリンク1つの HTML。url は linkParts・memoLinks が返す、https だけのもの */
+function linkHtml(url, text){
+  return '<a class="memo-link" href="'+escHtml(url)+'" target="_blank" rel="noopener noreferrer" title="'+escHtml(url)+'">'+escHtml(text)+'</a>';
+}
+/* メモの文字を HTML にする。https の URL だけを押せるリンクにし、ほかの文字は必ずエスケープする */
+function linkify(text){
+  return linkParts(text).map(function(p){
+    return typeof p==="string" ? escHtml(p) : linkHtml(p.url, p.text);
+  }).join("");
+}
 /* ヘッダー右上の数字・ラベル・補足。
    「7日以内」は締切のみを数える（定期予定は常時あるため除く）。数えない定期予定は、補足に「＋定期 N」と添えて、
    すぐ下の一覧の「今週」に並ぶカードと食い違って見えないようにする。
@@ -574,7 +584,9 @@ function cardOf(it, opts){
       (it.rep&&it.rep!=="none"?'<span class="cat">'+({weekly:"毎週",biweekly:"隔週",monthly:"毎月",yearly:"毎年"}[it.rep])+
         (it.repCount>0?" 残"+it.repCount+"回":"")+'</span>':"")+'</div>'+
       // 未確認のあいだは、メモの代わりに AI の根拠などを出す（取り込みのメモは同じ内容なので、二重に出さない）
-      (it.memo&&!aiPending?(checklistProgress(it.memo)?memoChecklistHtml(it.memo,!!it.done||isCopy)+'<div class="chk-prog" aria-label="チェックリスト"></div>':'<button type="button" class="memo-mark" aria-label="メモあり。編集画面を開く" title="メモあり">▤</button>'):"")+
+      (it.memo&&!aiPending?(checklistProgress(it.memo)?memoChecklistHtml(it.memo,!!it.done||isCopy)+'<div class="chk-prog" aria-label="チェックリスト"></div>':
+        it.done?'<div class="memo memo-view"></div>': // 完了したものは編集できないので、読むだけ。中身は、開いたときに入れる
+        '<button type="button" class="memo-mark" aria-label="メモあり。編集画面を開く" title="メモあり">▤</button>'):"")+
       (aiPending?aiInfoHtml(it):"")+
       (isStale(it)&&!it.done?'<p class="stale-note"><b>滞留</b> '+overdueDays(it)+'日が過ぎています。まだ必要ですか？完了か削除をおすすめします。</p>':"")+
       '<div class="rail"><i data-st="width:'+pct+'%"></i></div>'+
@@ -584,7 +596,7 @@ function cardOf(it, opts){
   var titleOpen=el.querySelector(".title-open");
   if(titleOpen) titleOpen.onclick=function(){ openDialog(it); };
   var memoMark=el.querySelector(".memo-mark");
-  if(memoMark) memoMark.onclick=function(){ if(!it.done&&!isCopy) openDialog(it); };
+  if(memoMark) memoMark.onclick=function(){ if(!isCopy) openDialog(it); };
   var acts=el.querySelector(".acts");
   function add(label,cls,fn){ var b=h('<button class="act '+(cls||"")+'">'+label+'</button>'); if(label==="完了にする"||label==="削除"||(techoStyle() && ["今日の一手にする","明日の一手にする","明日に延期","この回は休み","別の日へ"].indexOf(label)>=0)) b.setAttribute("data-sfx","own"); /* 専用の音がある（共通の音は鳴らさない） */ b.onclick=fn; acts.appendChild(b); }
   if(!it.done){
@@ -628,7 +640,10 @@ function cardOf(it, opts){
     var foldedLabel=h('<button type="button" class="done-summary" aria-expanded="false"></button>');
     foldedLabel.textContent="✓ 済　"+it.title;
     foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+"（詳細を表示）");
-    foldedLabel.onclick=function(){ var open=el.classList.toggle("expanded"); foldedLabel.setAttribute("aria-expanded",open?"true":"false"); foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+(open?"（詳細を隠す）":"（詳細を表示）")); };
+    var memoView=el.querySelector(".memo-view");
+    foldedLabel.onclick=function(){ var open=el.classList.toggle("expanded");
+      if(open && memoView && !memoView.firstChild) memoView.innerHTML=linkify(stripAutoMarks(it.memo));
+      foldedLabel.setAttribute("aria-expanded",open?"true":"false"); foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+(open?"（詳細を隠す）":"（詳細を表示）")); };
     el.querySelector(".body").insertBefore(foldedLabel,el.querySelector(".body").firstChild);
     add("戻す","",function(){
       // 完了の記録とEXPも取り消す（同じ締切を何度も完了→戻すでEXPが増えないように）
@@ -668,9 +683,9 @@ function memoChecklistHtml(memo, locked){
     if(r.check){
       n++;
       html='<label class="chk-row"><input type="checkbox" class="chk-in" data-line="'+r.line+'"'+(r.checked?' checked':'')+(locked?' disabled':'')+'>'+
-        '<span class="chk-box" aria-hidden="true"></span><span class="chk-text">'+escHtml(r.text)+'</span></label>';
+        '<span class="chk-box" aria-hidden="true"></span><span class="chk-text">'+linkify(r.text)+'</span></label>';
     } else {
-      html='<div class="memo-line">'+escHtml(r.text)+'</div>';
+      html='<div class="memo-line">'+linkify(r.text)+'</div>';
     }
     if(fold && (n>CHECK_SHOW || (n===CHECK_SHOW && !r.check))){ more+=html; if(r.check) hidden++; } else out+=html;
   });

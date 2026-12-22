@@ -1962,3 +1962,41 @@ test('postpone: 元に戻すとき項目が同期で消えていたら、戻せ�
   assert.equal(calls.save, saves, '保存は増えない');
   assert.match(calls.toasts[1].msg, /元に戻せませんでした/);
 });
+
+test('linkParts: https の URL だけを取り出す。日本語の続き・文末の記号・対になっていない閉じかっこは含めない', () => {
+  const { linkParts } = loadAppFunctions(['linkParts'], { URL });
+  const urls = (t) => plain(linkParts(t)).filter((p) => typeof p !== 'string').map((p) => p.url);
+  assert.deepEqual(urls('資料はhttps://example.com/a?b=1&c=2を見る。'), ['https://example.com/a?b=1&c=2']);
+  assert.deepEqual(urls('（https://example.com/a）と(https://example.com/b)。'), ['https://example.com/a', 'https://example.com/b']);
+  assert.deepEqual(urls('https://example.com/wiki/Foo_(bar), https://example.com/x.'), ['https://example.com/wiki/Foo_(bar)', 'https://example.com/x']);
+  assert.deepEqual(urls('http://example.com/a javascript:alert(1) https:// data:text/html,x'), [], 'https 以外と、壊れた URL はリンクにしない');
+  assert.deepEqual(urls('https://example.com/"onmouseover="x'), ['https://example.com/'], '引用符で切る');
+  assert.deepEqual(urls('[https://example.com/a] https://example.com/x[1] https://example.com/b)).'), ['https://example.com/a', 'https://example.com/x[1]', 'https://example.com/b']);
+  for (const t of ['前 https://example.com/a 後', 'https://', '', '普通の文']) {
+    assert.equal(plain(linkParts(t)).map((p) => (typeof p === 'string' ? p : p.text)).join(''), t, '元の文字を失わない');
+  }
+});
+
+test('memoLinks: 前の文字か、すぐ上の【見出し】を名前にする。同じ URL は1つ。どちらも無ければ URL を短くして出す', () => {
+  const { memoLinks } = loadAppFunctions(['memoLinks'], { URL });
+  const long = `https://example.com/${'x'.repeat(60)}`;
+  const memo = `・要項.pdf: https://example.com/1\n・要項の写し: https://example.com/1\n次回までに読む。参考: https://example.com/3\n【WebClassリンク】\nhttps://example.com/2\n【見出し】\nふつうの行\n${long}`;
+  assert.deepEqual(plain(memoLinks(memo)), [
+    { url: 'https://example.com/1', label: '要項.pdf' },
+    { url: 'https://example.com/3', label: '参考' },
+    { url: 'https://example.com/2', label: 'WebClassリンク' },
+    { url: long, label: `example.com/${'x'.repeat(27)}…` },
+  ]);
+  assert.deepEqual(plain(memoLinks('')), []);
+  assert.equal(plain(memoLinks(`${'長い説明'.repeat(20)}: https://example.com/a`))[0].label.length, 40, '前の文が長ければ省く');
+  // 入力のたびに呼ぶので、上限（4000字）まで閉じかっこが続いても重くならない（1文字ごとに数え直していたときは約90ms）
+  const started = performance.now();
+  memoLinks(`https://example.com/${')'.repeat(3970)}`);
+  assert.ok(performance.now() - started < 40);
+});
+
+test('stripAutoMarks: Worker が書く、自動取得の区切りの行だけを除く', async () => {
+  const { WC_AUTO_END, WC_AUTO_START } = await import('../../worker/src/webclass-sync.js');
+  const { stripAutoMarks } = loadAppFunctions(['stripAutoMarks']);
+  assert.equal(stripAutoMarks(`自分のメモ\n${WC_AUTO_START}\n【科目】架空\n${WC_AUTO_END}\n追記`), '自分のメモ\n【科目】架空\n追記');
+});

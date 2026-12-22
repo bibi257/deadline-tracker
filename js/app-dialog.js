@@ -174,8 +174,16 @@ function dlgMoreActive(){
     (document.getElementById("fRep").value!=="none" && !document.getElementById("fCalShow").checked);
 }
 
+/* メモの欄の下に、メモに書かれたリンクを並べる（入力欄の中の URL は押せないため） */
+function syncMemoLinks(){
+  var box=document.getElementById("fMemoLinks"), links=memoLinks(document.getElementById("fMemo").value);
+  box.hidden=!links.length;
+  box.innerHTML=links.map(function(l){ return linkHtml(l.url, l.label); }).join("");
+}
+document.getElementById("fMemo").addEventListener("input", syncMemoLinks);
 /* チェックや選択に応じて、関係のある入力欄だけを出す */
 function syncDialogRows(){
+  syncMemoLinks();
   // 「詳しい設定」は閉じておく。ただし、設定済みのものが中にあるときは開いて、見えないまま効いていることがないようにする
   if(dlgMoreActive()) document.getElementById("dlgMore").open=true;
   var span=document.getElementById("fSpan").checked;

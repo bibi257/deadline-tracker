@@ -211,5 +211,65 @@ function dropStartAfterDue(it, due){
   return true;
 }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
+/* URL の末尾から、文の記号と、対になっていない閉じかっこを外す。
+   「（https://a.example/x）」の「)」は外し、「https://a.example/Foo_(bar)」の「)」は残す */
+function trimUrlEnd(raw){
+  var extra={")":0, "]":0}, end=raw.length, i, c; // extra：開きかっこより多い、閉じかっこの数
+  for(i=0;i<raw.length;i++){
+    c=raw.charAt(i);
+    if(c==="(") extra[")"]--; else if(c==="[") extra["]"]--;
+    else if(c===")" || c==="]") extra[c]++;
+  }
+  for(;end>0;end--){
+    c=raw.charAt(end-1);
+    if(".,;:!?".indexOf(c)>=0) continue;
+    if((c===")" || c==="]") && extra[c]>0){ extra[c]--; continue; }
+    break;
+  }
+  return raw.slice(0,end);
+}
+/* メモの文字を、https の URL とそれ以外に分ける。[文字列 か {url, text}] を順に返す。text は元の文字のまま、url は正規化したもの。
+   URL とみなすのは半角文字の続きだけ（日本語の文に続けて書いた URL の後ろを巻き込まない）。文末の句読点・閉じかっこは含めない */
+function linkParts(text){
+  // 使える文字は、空白・引用符（" '）・山かっこ・波かっこ・` を除いた半角の英数字と記号
+  var out=[], last=0, re=/https:\/\/[!#-&(-;=?-_a-z|~]+/gi, m;
+  text=String(text||"");
+  while((m=re.exec(text))){
+    var raw=trimUrlEnd(m[0]);
+    var url=null;
+    try{ url=new URL(raw); }catch(e){}
+    re.lastIndex=m.index+raw.length;
+    if(!url || url.protocol!=="https:" || !url.hostname) continue;
+    if(m.index>last) out.push(text.slice(last,m.index));
+    out.push({url:url.href, text:raw});
+    last=m.index+raw.length;
+  }
+  if(last<text.length) out.push(text.slice(last));
+  return out;
+}
+/* メモの中のリンクの一覧 [{url, label}]。同じ URL は1つにまとめる。label は「資料.pdf: https://…」の前の文字（文が続くときは、直前の一文だけ）、
+   無ければすぐ上の行の【見出し】、どちらも無ければ URL。長ければ40字で省く */
+function memoLinks(memo){
+  function shorten(t){ return t.length>40?t.slice(0,39)+"…":t; }
+  var out=[], seen=Object.create(null), heading="";
+  String(memo||"").split("\n").forEach(function(line){
+    var before="", found=false;
+    linkParts(line).forEach(function(p){
+      if(typeof p==="string"){ before=p.replace(/^.*[。！？]/,"").replace(/^[\s・\-*]+|[\s:：]+$/g,""); return; }
+      found=true;
+      if(!seen[p.url]){
+        seen[p.url]=true;
+        out.push({url:p.url, label:shorten(before||heading||p.text.replace(/^https:\/\//i,""))});
+      }
+      before="";
+    });
+    if(!found && line.trim()){ var h=/^【(.+)】$/.exec(line.trim()); heading=h?h[1]:""; }
+    else if(found) heading="";
+  });
+  return out;
+}
+/* WebClass の自動取得の区切りの行を除く（読む人には要らないため）。区切りの文字は worker/src/webclass-sync.js の WC_AUTO_START・WC_AUTO_END と合わせる */
+function stripAutoMarks(memo){ return String(memo||"").replace(/^=== WebClass自動取得.*===\n?/gm,"").trim(); }
+
+root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, linkParts, memoLinks, stripAutoMarks, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);
