@@ -901,7 +901,10 @@ test('自動で完了にした項目は、あとから締切が付いたら未�
 
   // 提出状況が分からない教材でも、新しく登録するときと同じく未完了にする。読めない締切も同じ
   assert.equal((await syncTwice({ dueAt: null, submissionStatus: 'unknown' }, { dueAt: due, submissionStatus: 'unknown' })).item.done, false);
-  assert.equal((await syncTwice(noDue, { dueAt: null, dueParseError: true, submissionStatus: 'unsubmitted' })).item.done, false);
+  const unread = await syncTwice({ ...noDue, publishedDate: '2026-10-01' }, { dueAt: null, dueParseError: true, publishedDate: null, submissionStatus: 'unsubmitted' });
+  assert.equal(unread.item.done, false);
+  assert.equal(unread.item.due, '2026-12-17T14:59:00.000Z', '古い仮の日付（10/1）を残さず、新しく登録するときと同じ当日にする');
+  assert.equal(unread.item.allDay, true);
   // 締切なしのまま本文だけ変わったとき・提出済みになったときは、完了のまま
   assert.equal((await syncTwice(noDue, { ...noDue, bodyText: '差し替え' })).item.done, true);
   assert.equal((await syncTwice(noDue, { dueAt: due, submissionStatus: 'submitted' })).item.done, true);

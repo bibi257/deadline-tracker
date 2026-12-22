@@ -531,7 +531,7 @@ function renderSettings(){
         var check=adoptIncoming(d,{settings:true});
         delete db.settings.theme; // テーマは端末ごとの設定で、データには入れない
         save(); render();
-        toast("読み込みました"+(check.quarantined.length?"（"+check.quarantined.length+"件は形式が不正のため隔離）":"")+(check.startDropped?"（"+check.startDropped+"件は開始が締切より後のため、開始を外しました）":""));
+        toast("読み込みました"+(check.quarantined.length?"（"+check.quarantined.length+"件は形式が不正のため隔離）":"")+(check.startDropped.length?"。"+startDropNote(check.startDropped):""));
       }catch(e){ toast("このファイルは読み込めません。書き出したJSONを選んでください"); }
       file.value="";
     };

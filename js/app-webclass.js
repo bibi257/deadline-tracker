@@ -225,7 +225,7 @@ function openWebclassPreview(parsed){
     var out=webclassApply(rows, sel, now);
     dlg.close();
     toast("WebClass から "+out.added+"件を登録"+(out.updated?"・"+out.updated+"件の締切を更新":"")+"しました"+(out.skipped?"。"+out.skipped+"件は他の端末ですでに登録・削除済みのため飛ばしました":"")+
-      (out.startDropped.length?"。「"+out.startDropped[0]+"」"+(out.startDropped.length>1?"など"+out.startDropped.length+"件":"")+"は、開始が新しい締切より後になるため開始を外しました":""));
+      (out.startDropped.length?"。"+startDropNote(out.startDropped):""));
   };
   dlg.addEventListener("close",function(){ dlg.remove(); runDeferredRefresh(); });
   document.body.appendChild(dlg);
@@ -241,8 +241,7 @@ function wcRemain(due,now){
 function webclassApply(rows, sel, now){
   var added=0, updated=0, startDropped=[], plan=WC.wcApplyPlan(rows,sel,db.items,db.wcExcluded,toLocalISO(now));
   plan.update.forEach(function(u){var it=db.items.find(function(x){return x.id===u.id;}); if(it){
-    // 開始が新しい締切より後になるなら、開始を外す（そのままだと、Worker が全体の保存を断って同期が止まる）
-    if(it.start && new Date(it.start)>new Date(u.due)){ delete it.start; startDropped.push(it.title); }
+    if(dropStartAfterDue(it, u.due)) startDropped.push(it.title);
     it.due=u.due;it.wcDue=u.wcDue;it.seq=(it.seq||0)+1;updated++;
   }else plan.skipped++;});
   plan.add.forEach(function(e){var id="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+added.toString(36);db.items.push(WC.wcToItem(e,id,now));added++;});

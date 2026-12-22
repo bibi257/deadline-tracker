@@ -532,21 +532,26 @@ function pushAutoCompletion(data, it, nowIso) {
 }
 
 /**
- * 自動で「完了」にした項目を、未完了に戻すべきか（あとから締切が付いた・再提出になった）。
- * 利用者が編集した項目と、利用者が自分で完了にした項目は戻さない。
+ * 自動で「完了」にした項目を、未完了に戻すべきか。
+ *   戻す：未提出（再提出を含む）に変わり、締切がある
+ *   戻す：締切なしで完了にしていた項目に、締切が付いた（提出済みは除く。新しく登録するときと同じ基準）
+ *   戻す：内容は同じでも、前の版が完了のまま隠した項目（未提出で、締切がこれから）
+ *   戻さない：締切なしのまま／利用者が編集した／利用者が自分で完了にした
+ * 読めない締切（dueParseError）は「締切あり」に数える。開始が新しい締切より後の項目は、呼び出し側が先に除く。
  */
 function shouldReopenAutoDone(data, existing, st, inc, userModified, contentChanged, nowSec) {
   if (st.auto_done !== 1 || existing.done !== true || userModified) return false;
-  if (!inc.dueAt && !inc.dueParseError) return false; // 締切なしは、完了のままにする
-  // 戻したあと自分で完了にし直した項目は、itemHash では元と区別できない。自分で完了にした記録（自動以外）で見分ける
-  if (Array.isArray(data.completions) && data.completions.some((c) => c && c.itemId === existing.id && c.kind !== 'auto')) return false;
+  if (!inc.dueAt && !inc.dueParseError) return false;
+  const unsubmitted = inc.submissionStatus === 'unsubmitted';
   if (!contentChanged) {
-    // 前の版が完了のまま隠した項目（状態は「未提出・締切あり・自動完了」）を拾い直す。過ぎた締切まで一度に出さないよう、これからのものだけ
-    return inc.submissionStatus === 'unsubmitted' && !!inc.dueAt && Date.parse(inc.dueAt) > nowSec * 1000;
+    // 2026-12 より前の版が隠した項目の拾い直し。戻した項目は auto_done が 0 になるので、全科目の同期が1回済めば、この分岐は消してよい
+    if (!unsubmitted || !inc.dueAt || Date.parse(inc.dueAt) <= nowSec * 1000) return false;
+  } else if (!unsubmitted) {
+    const wasNoDue = !st.last_due && st.last_status !== 'submitted';
+    if (!wasNoDue || inc.submissionStatus === 'submitted') return false;
   }
-  if (inc.submissionStatus === 'unsubmitted') return true;
-  // 締切なしという理由だけで完了にしていた項目は、新しく登録するときと同じ基準（提出済みでなければ未完了）にそろえる
-  return !st.last_due && st.last_status !== 'submitted' && inc.submissionStatus !== 'submitted';
+  // 未完了に戻したあと自分で完了にし直した項目は、itemHash では元と区別できない。自動以外の完了の記録で見分ける（最大500件の走査なので最後に見る）
+  return !(Array.isArray(data.completions) && data.completions.some((c) => c && c.itemId === existing.id && c.kind !== 'auto'));
 }
 
 /** 自動完了を取り消す。自動完了の記録も消す（残すと、同じ締切で提出し直したときの完了が記録されない） */
@@ -737,6 +742,8 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
     if (inc.dueAt) {
       existing.due = new Date(inc.dueAt).toISOString();
       delete existing.allDay;
+    } else if (reopenAuto && !st.last_due) {
+      existing.due = noDueIso(inc.publishedDate, nowSec); // 締切が読めない。前の仮の日付のままだと大幅な期限切れに見えるため、新しく登録するときと同じ日付にする
     }
     existing.memo = formatWebclassAutoBlock(inc, syncAtText);
     existing.seq = (existing.seq || 0) + 1;

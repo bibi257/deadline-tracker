@@ -157,7 +157,7 @@ test('app.js 取り込み: 開始が締切より後の項目は、締切を残�
   const r = sanitize([bad, { ...base, id: 'ok', start: '2026-02-01T00:00:00.000Z', due: '2026-02-02T00:00:00.000Z' }]);
   assert.equal(r.kept.length, 2);
   assert.equal(r.quarantined.length, 0);
-  assert.equal(r.startDropped, 1);
+  assert.deepEqual([...r.startDropped], [base.title]);
   assert.equal('start' in r.kept[0], false);
   assert.equal(r.kept[0].due, bad.due);
   assert.equal(r.kept[1].start, '2026-02-01T00:00:00.000Z', '正しい開始は残す');
@@ -166,10 +166,31 @@ test('app.js 取り込み: 開始が締切より後の項目は、締切を残�
   assert.equal((await put({ items: JSON.parse(JSON.stringify(r.kept)) })).status, 201);
 });
 
-test('保存が断られた理由には、原因の項目の題名を添える（#217）', () => {
-  const { withItemTitle } = loadAppFunctions(['withItemTitle'], { db: { items: [{ id: 'd'.repeat(25), title: '架空の予定' }] } });
-  const msg = `締切の値が正しくありません：start が due より後（${'d'.repeat(20)}）`;
-  assert.equal(withItemTitle(msg), `${msg}「架空の予定」`);
+test('起動時に開始を外したときも、画面で知らせて保存し直す（#217）', () => {
+  const said = [];
+  let written = 0;
+  const raw = JSON.stringify({ items: [{ ...base, start: '2026-02-05T00:00:00.000Z' }, { ...base, id: 'b', title: '正しい予定', start: '2026-02-01T00:00:00.000Z' }] });
+  const ctx = loadAppFunctions(['load', 'normalizeItemTypes', 'startDropNote', 'cleanCatReminders', 'cleanCatColors', 'adoptCompletions', 'cleanCompletions', 'tidyTrash', 'normalizeTrash'], {
+    KEY: 'k', store: { get: (k) => (k === 'k' ? raw : '0'), set() {} }, toast: (m) => said.push(m), writeDb: () => { written += 1; },
+    db: { items: [], trash: [], completions: [], settings: {} }, WC: { wcCleanExcluded: () => [] }, TT: { clean: () => ({}) },
+  });
+  ctx.load();
+  assert.deepEqual(said, [`「${base.title}」は、開始が締切より後だったため開始を外しました`]);
+  assert.equal(written, 1);
+  assert.equal('start' in ctx.db.items[0], false);
+  assert.equal(ctx.db.items[1].start, '2026-02-01T00:00:00.000Z');
+});
+
+test('保存が断られた理由には、原因の項目の題名を添える。Worker の実際の応答で確かめる（#217）', async () => {
+  const bad = { ...base, id: 'd'.repeat(25), title: '架空の予定' };
+  const { withItemTitle } = loadAppFunctions(['withItemTitle'], { db: { items: [base, bad] } });
+  const { put } = setup();
+  for (const wrong of [{ start: '2026-02-05T00:00:00.000Z' }, { memo: 5 }, { seq: 1.5 }]) {
+    const res = await put({ items: [base, { ...bad, ...wrong }] });
+    assert.equal(res.status, 400);
+    const { error } = res.body;
+    assert.equal(withItemTitle(error), `${error}「架空の予定」`);
+  }
   assert.equal(withItemTitle('HTTP 502'), 'HTTP 502');
 });
 

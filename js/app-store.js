@@ -4,7 +4,7 @@
 
 
 /* 画面に依存しない計算は app-calc.js（index.html で先に読む）。今までどおりの名前で受け取る */
-var pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, shiftToDay=DTCalc.shiftToDay, shiftDateKey=DTCalc.shiftDateKey, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth, isTimeBlock=DTCalc.isTimeBlock, buildDueStart=DTCalc.buildDueStart,
+var pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, shiftToDay=DTCalc.shiftToDay, shiftDateKey=DTCalc.shiftDateKey, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth, isTimeBlock=DTCalc.isTimeBlock, buildDueStart=DTCalc.buildDueStart, dropStartAfterDue=DTCalc.dropStartAfterDue,
     WC=DTWebClass,
     ICON_PX=DTCalc.ICON_PX, isIconData=DTCalc.isIconData, cleanCatIcons=DTCalc.cleanCatIcons, iconCropRect=DTCalc.iconCropRect, encodeIcon=DTCalc.encodeIcon,
     dcCleanDropped=DTCalc.dcCleanDropped, dcDropAdd=DTCalc.dcDropAdd, dcDropUndo=DTCalc.dcDropUndo,
@@ -151,13 +151,15 @@ function load(){
     // 壊れたデータの検証は、外部由来のCloudflareからの取り込み口(proceedPull / autoPullWith)で行う
     if(d&&Array.isArray(d.items)){
       // 型だけは、保存（Worker）の検査に通る形にそろえる（項目は消さない・隔離しない）。変えたときだけ保存し直す（updatedAt は変えない）
-      var typeFixed=false;
+      var typeFixed=false, startDropped=[];
       db.items=d.items.map(function(it){
         if(!it || typeof it!=="object" || Array.isArray(it)) return it;
         var f=normalizeItemTypes(it);
         if(JSON.stringify(f)!==JSON.stringify(it)) typeFixed=true;
+        if(it.start && !f.start) startDropped.push(it.title);
         return f;
       });
+      if(startDropped.length) toast(startDropNote(startDropped)); // 入れてあった値が消えるので、黙って直さない
     }
     // templates は後から追加した項目。古いデータには無いので空配列で補う
     if(d&&Array.isArray(d.templates)) db.templates=d.templates;
@@ -291,6 +293,10 @@ function totalExp(){
   return (db.expCarry||0)+db.completions.reduce(function(a,c){ return a+(c.exp||0); },0);
 }
 
+/* 開始を外した項目（題名の配列）を知らせる文 */
+function startDropNote(titles){
+  return "「"+titles[0]+"」"+(titles.length>1?"など"+titles.length+"件":"")+"は、開始が締切より後だったため開始を外しました";
+}
 /* 項目1件の型を、保存（Worker）の検査に通る形にそろえた新しいオブジェクトを返す。隔離はしない（id・title は見ない。due は開始との前後だけを見て、値は変えない）。
    取り込み（sanitizeIncomingItems）と、起動時の端末内データ（load）の両方で使う。端末内に古い型の項目が残っていると、
    Worker が全体の保存を 400 で断り、自動同期が止まるため */
@@ -313,8 +319,7 @@ function normalizeItemTypes(it){
   ["repCount","repDay","seq"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && !(typeof fixed[k]==="number" && isFinite(fixed[k]) && Math.floor(fixed[k])===fixed[k])) delete fixed[k]; });
   ["allDay","autoComplete","calHide"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && typeof fixed[k]!=="boolean") delete fixed[k]; });
   if(fixed.pick!==undefined && (typeof fixed.pick!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(fixed.pick))) delete fixed.pick; // 今日の一手の印は "YYYY-MM-DD" だけ
-  // 開始が締切より後の項目が1件でもあると、Worker が全体の保存を断る。締切を残して、開始を外す
-  if(typeof fixed.start==="string" && typeof fixed.due==="string" && new Date(fixed.start)>new Date(fixed.due)) delete fixed.start;
+  if(typeof fixed.due==="string") dropStartAfterDue(fixed, fixed.due);
   if(typeof fixed.done!=="boolean") fixed.done=!!fixed.done;
   return fixed;
 }
@@ -322,7 +327,7 @@ function normalizeItemTypes(it){
    必須(id・title・有効なdue)が壊れている項目は隔離し、それ以外の軽微な不正値は
    既定値に補正して使い続けられるようにする */
 function sanitizeIncomingItems(rawItems){
-  var kept=[], quarantined=[], startDropped=0; // startDropped：開始が締切より後だったため、開始を外した件数
+  var kept=[], quarantined=[], startDropped=[]; // startDropped：開始が締切より後だったため、開始を外した項目の題名
   var keptIds=Object.create(null); // 採用した id。同じ id の2件目以降は隔離する（Worker の重複検査で同期が止まるのを防ぐ）
   (rawItems||[]).forEach(function(it){
     if(!it || typeof it!=="object"){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"項目の形式が不正", raw:it}); return; }
@@ -333,7 +338,7 @@ function sanitizeIncomingItems(rawItems){
     if(keptIds[it.id]){ quarantined.push({qid:"q"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), reason:"idが重複している", raw:it}); return; }
     // ここから先は軽微な不正。項目ごと隔離せず、既定値に補正して使う
     var fixed=normalizeItemTypes(it);
-    if(typeof it.start==="string" && new Date(it.start)>due) startDropped++;
+    if(it.start && !fixed.start) startDropped.push(it.title);
     // Z の無い日時は、この端末では端末の時刻（JST）として読まれる。Worker も同じ時刻に読めるよう、Z の付いた形で残す
     fixed.due=due.toISOString();
     if(fixed.start){
