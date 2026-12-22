@@ -31,6 +31,9 @@ function withAcsParam(url, acs) {
   }
 }
 
+// ログインしただけでは取り込みは始まらないので、ログイン切れの表示には次の操作を必ず添える
+const LOGIN_HINT = 'ログインしてから「今すぐ同期」を押してください';
+
 function jitter(minMs, maxMs, rand = Math.random) {
   return Math.floor(minMs + rand() * Math.max(0, maxMs - minMs));
 }
@@ -273,7 +276,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
   );
   if (topParsed.loginRequired) {
     await reportFail('auth_expired');
-    const out = { ok: false, reason: 'auth_expired', error: 'WebClass のログインが切れています' };
+    const out = { ok: false, reason: 'auth_expired', error: `WebClass のログインが切れています。${LOGIN_HINT}` };
     await saveRunSummary(out);
     return out;
   }
@@ -363,7 +366,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   if (abortedAuth) {
     await reportFail('auth_expired');
-    const out = { ok: false, reason: 'auth_expired', error: '取得途中で WebClass のログインが切れました' };
+    const out = { ok: false, reason: 'auth_expired', error: `取得途中で WebClass のログインが切れました。${LOGIN_HINT}` };
     await saveRunSummary(out);
     return out;
   }
@@ -439,7 +442,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   if (abortedAuth) {
     await reportFail('auth_expired');
-    const out = { ok: false, reason: 'auth_expired', error: '取得途中で WebClass のログインが切れました' };
+    const out = { ok: false, reason: 'auth_expired', error: `取得途中で WebClass のログインが切れました。${LOGIN_HINT}` };
     await saveRunSummary(out);
     return out;
   }

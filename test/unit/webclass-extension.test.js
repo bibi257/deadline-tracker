@@ -130,7 +130,7 @@ test('拡張ポイント: アダプターレジストリとモジュールレジ
   modules.register({
     id: 'deadline-sync',
     onAlarm: () => order.push('sync'),
-    onMessage: (msg) => ({ handled: msg.type === 'ping' }),
+    onMessage: (ctx) => ({ handled: ctx.opts.message.type === 'ping' }),
   });
   modules.register({ id: 'extra-helper', onAlarm: () => order.push('extra') });
 
@@ -140,7 +140,7 @@ test('拡張ポイント: アダプターレジストリとモジュールレジ
   assert.deepEqual(order, ['sync', 'extra']);
 
   // onMessage フックの応答も受け取れる
-  const msgRes = await modules.dispatch('onMessage', { type: 'ping' }, ['deadline-sync']);
+  const msgRes = await modules.dispatch('onMessage', { opts: { message: { type: 'ping' } } }, ['deadline-sync']);
   assert.equal(msgRes[0].result.handled, true);
 });
 
@@ -744,8 +744,8 @@ test('公開リポジトリ保護: extension/ と docs/WEBCLASS-IMPORT.md に固
   }
 });
 
-test('自動で取り込みを始めるのは毎日の自動実行だけ: ログイン・ページを開いた通知では WebClass へ一切アクセスしない', async (t) => {
-  const manifest = JSON.parse(readFileSync('extension/manifest.json', 'utf8'));
+test('取り込みを始めるのは毎日の自動実行と手動だけ: ログイン・ページを開いた通知では WebClass へ一切アクセスせず、手動の同期と毎日の自動実行は動く', async (t) => {
+  const manifest = JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url), 'utf8'));
   assert.equal(manifest.content_scripts, undefined, 'WebClass のページにスクリプトを入れない');
   assert.ok(!manifest.permissions.includes('scripting'), 'ページへスクリプトを登録する権限を持たない');
 
@@ -764,6 +764,7 @@ test('自動で取り込みを始めるのは毎日の自動実行だけ: ログ
     storage: { local: storage },
     alarms: { get: async () => null, create: async () => {}, onAlarm: on('alarm') },
     permissions: { contains: async () => true },
+    // 権限は外したが、登録が呼ばれないことを確かめるために代用品を残す（無いと、登録の処理が戻っても例外で気づけない）
     scripting: { unregisterContentScripts: async () => {}, registerContentScripts: async (list) => { registered.push(...list); } },
     runtime: { onInstalled: on('installed'), onStartup: on('startup'), onMessage: on('message'), getURL: (p) => p, getContexts: async () => [{}], sendMessage: async () => ({ ok: true, loginRequired: true }) },
     offscreen: { closeDocument: async () => {} },
@@ -783,6 +784,8 @@ test('自動で取り込みを始めるのは毎日の自動実行だけ: ログ
   await send({ type: 'dt-wc:run-sync' });
   assert.ok(fetched.some((u) => u.startsWith(`${WC_ORIGIN}/webclass/`)), '「今すぐ同期」は動く');
   assert.equal(storage.data.dtWcLastRun.trigger, 'manual');
+  assert.match(storage.data.dtWcLastRun.error, /ログインしてから「今すぐ同期」/, 'ログイン切れの表示に、次の操作を添える');
+  assert.equal((await send({ type: 'dt-wc:get-state' })).dailyEnabled, true, '自動の取り込みのオン・オフをポップアップに渡す');
   delete storage.data.dtWcLastRun;
   listeners.alarm({ name: 'dt-wc-daily-check' });
   for (let i = 0; i < 50 && !storage.data.dtWcLastRun; i++) await new Promise((r) => setTimeout(r, 10));

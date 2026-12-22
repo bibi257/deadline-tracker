@@ -96,9 +96,11 @@ function renderState(st, immediateResult = null) {
     return;
   }
   setBusy(!!st.running);
+  // 項目が無いのは、更新のあとに拡張を再読み込みしておらず、裏側で古い版が動いているとき（「オフ」と間違えて出さない）
+  const auto = st.dailyEnabled === undefined ? '不明（拡張の一覧で再読み込みしてください）' : (st.dailyEnabled ? '毎日' : 'オフ');
   const head = document.createElement('div');
   head.className = 'meta';
-  head.textContent = `対象学期：${st.term} ／ アダプター：${st.adapterId}`;
+  head.textContent = `対象学期：${st.term} ／ アダプター：${st.adapterId} ／ 自動取り込み：${auto}`;
   statusBox.appendChild(head);
 
   if (st.running) {

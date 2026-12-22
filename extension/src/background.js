@@ -170,6 +170,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         running,
         configured: !!(settings.webclassOrigin && settings.trackerOrigin && settings.syncToken && settings.term),
         term: settings.term,
+        dailyEnabled: !!settings.dailyEnabled,
         adapterId: settings.adapterId,
         adapters: adapterRegistry.list(),
         modules: moduleRegistry.list(),

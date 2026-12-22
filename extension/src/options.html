@@ -67,9 +67,10 @@
       </div>
     </div>
     <div class="checks">
-      <label><input type="checkbox" id="dailyEnabled"> 毎日自動実行（PC 起動中のみ）</label>
+      <label><input type="checkbox" id="dailyEnabled"> 毎日自動実行（PC とブラウザの起動中のみ）</label>
       <label>開始時刻（JST）<input type="number" id="dailyHourJst" min="0" max="23" style="width:72px"> 時以降</label>
     </div>
+    <small class="hint">その日に1回成功するまで（「今すぐ同期」での成功も含む）、約1時間おきに試します。WebClass へのログインが必要です。ログインした・ページを開いただけでは始まりません。</small>
     <label class="field">
       <span>除外するコース ID（任意・1行1件）</span>
       <textarea id="excludedCourseIds" rows="3" placeholder="取り込み不要なコースIDがあれば1行ずつ記入"></textarea>
