@@ -1,6 +1,5 @@
 import { HttpError } from './http.js';
-import { postDiscord } from './digest.js';
-import { splitLines } from './digest.js';
+import { postDiscord, splitLines } from './digest.js';
 import { withRecordRetry } from './discord-import.js';
 import { SECRET_TEXT } from './itemrules.js';
 import { dateStr, jstParts } from './time.js';

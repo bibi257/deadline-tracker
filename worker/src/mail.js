@@ -33,18 +33,18 @@ export const subjectFor = (target) => `${SUBJECT_PREFIX}${jp(target)}の予定�
 // 題名に改行があると、1件の行が崩れるため空白にする（場所・メモと同じ扱い）
 const oneLine = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ');
 
-/** 送る時点でまだ間に合う、今夜の締切か（前日の夜に送る翌日分のメールだけで使う） */
+/** 送る時点でまだ間に合う、今夜の締切か（前日の夜に送る翌日分のメールだけで使う）。時刻の無い終日の締切は、その日の終わり（23:59）まで間に合うので入れる */
 const isTonight = (e, nowMs) => e.due_date === dateStr(nowMs) && (!e.due_time || e.due_time > timeStr(nowMs));
 
-/** 「あと3時間」。時刻の無い終日の締切には付けない */
+/** 「あと3時間」。時刻の無い終日の締切は、残りの時間を書かないので空文字 */
 function hoursLeft(e, nowMs) {
   if (!e.due_time) return '';
   const h = Math.floor((Date.parse(`${e.due_date}T${e.due_time}:00+09:00`) - nowMs) / 3600000);
   return h >= 1 ? `あと${h}時間` : 'あと1時間未満';
 }
 
-/** 締切1件の行。left を渡すと、末尾の（N日超過）（あとN日）の代わりに書く */
-function line(e, today, left) {
+/** 締切1件の行。末尾に（N日超過）（あとN日）を付ける。remaining を渡すと、代わりにそれを付ける（空文字なら何も付けない） */
+function line(e, today, remaining) {
   let when = jp(e.due_date) + (e.due_time ? ` ${e.due_time}` : ' 終日');
   if (e.start_date === e.due_date && e.start_time && e.due_time) {
     when = `${jp(e.due_date)} ${e.start_time}〜${e.due_time}`; // 同じ日の時間帯は日付を1つにする
@@ -53,7 +53,7 @@ function line(e, today, left) {
   }
   const mark = e.recurring ? '🔁 ' : '';
   let extra = '';
-  if (left !== undefined) extra = left && `（${left}）`;
+  if (remaining !== undefined) extra = remaining && `（${remaining}）`;
   else if (today && e.due_date < today) extra = `（${diffDays(today, e.due_date)}日超過）`;
   else if (today && e.due_date > today) extra = `（あと${diffDays(e.due_date, today)}日）`;
   let s = `- ${mark}${oneLine(e.title)} ［${oneLine(e.category)}］ ${when}${extra}`;
@@ -63,13 +63,16 @@ function line(e, today, left) {
   return s;
 }
 
-/** おすすめの順番の点数と理由。nowMs は、前日の夜に送る翌日分のときだけ渡す */
+/**
+ * おすすめの順番の点数と理由（null は順番に出さない）。基本の点：今夜が締切 200 ＞ 期限切れ 105〜150 ＞ 当日 80〜90 ＞ 3日以内 30〜50 ＞ 7日以内 13〜16。
+ * これに、カテゴリの重みと定期予定の減点を足す。nowMs は、前日の夜に送る翌日分のときだけ渡す
+ */
 function score(e, target, nowMs) {
   const d = diffDays(e.due_date, target);
   let s;
   let why;
   if (nowMs !== undefined && isTonight(e, nowMs)) {
-    s = 200; // 期限切れ（最大165）より先に。まだ間に合うのは今夜だけのため
+    s = 200; // まだ間に合うのは今夜だけなので、期限切れより先に出す
     why = ['今夜が締切', hoursLeft(e, nowMs)].filter(Boolean).join('・');
   } else if (d < 0) {
     s = 100 + Math.min(-d * 5, 50);
@@ -121,7 +124,7 @@ function prioritySection(items, target, nowMs) {
 
 /**
  * メール本文。feed は buildFeed の結果、target は "YYYY-MM-DD"。feed.items は buildFeed の順（締切日順）で並んでいること（節の並びがそれに頼っている）。
- * opts.nowMs（送る時刻）が対象日より前の日なら、翌日分とみなす：まだ間に合う今夜の締切を期限切れと分けて先頭に出し、「今日」を日付で書く。
+ * opts.nowMs は送る時刻。対象日より前の日のときだけ使い（翌日分）、当日分では渡しても本文は変わらない。翌日分では、まだ間に合う今夜の締切を期限切れと分けて先頭に出し、「今日」を日付で書く。
  * opts.webclassFailures（未解消かつ3回以上の WebClass 取り込み失敗の配列）があるときだけ末尾に節を足す（空なら従来と1文字も変わらない）。
  */
 export function buildMailBody(feed, target, opts = {}) {
