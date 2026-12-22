@@ -19,13 +19,19 @@
    - **試し実行**：WebClass から抽出し、期日帳 Worker へ `?dry=1` で検査だけ行います（D1 は変更せず、日次実行クールダウンにも影響しません）。
    - **今すぐ同期**：通常の差分同期を実行します（詳細取得済みの既知教材はキャッシュを利用します）。
    - **詳細も再取得**：キャッシュを無視してホワイトリスト対象の詳細ページを取り直します。
+6. 自動で取り込むのは「毎日自動実行」だけです（設定でオフにできます）。
+   - PC とブラウザの起動中に、指定した時刻以降、その日に1回成功するまで（「今すぐ同期」での成功も含む）約1時間おきに試します。
+   - WebClass へのログインが必要です。ログインした・ページを開いただけでは始まりません。すぐ取り込みたいときは、ログインしてから「今すぐ同期」を押します。
+   - 一部の科目だけ失敗した回と、1回の上限に達した回も、その日は成功として扱います。続きは翌日の自動実行か「今すぐ同期」で取り込みます（失敗した科目はポップアップに出ます）。
+   - ログインしていない状態で3回続けて失敗すると、締切メールの末尾に「ログイン切れ」と出ます。ログインして「今すぐ同期」が成功すると消えます。
+7. このフォルダを新しい版に更新したら、`chrome://extensions` でこの拡張の「再読み込み」を押します（ブラウザの再起動だけでは、古い処理が動き続けることがあります）。設定はそのまま残ります。
 
 ## 別の WebClass 拡張機能との共存・拡張方法
 
 本拡張は次の 3 層で拡張性・共存性を確保しています。
 
 1. **他の WebClass 拡張機能との共存**:
-   - `src/content-trigger.js` は WebClass の DOM・CSS・グローバル変数を一切変更しません（ログイン画面では発火しません）。
+   - WebClass のページにはスクリプトを入れません（DOM・CSS・グローバル変数に触れません）。
    - 内部メッセージは `dt-wc:`、ストレージキーは `dtWc` プレフィックスで分離しています。
 2. **サイトアダプターの差し替え・追加（`src/adapters/`）**:
    - 大学ごとの HTML 構造に合わせる場合、`src/adapters/default-webclass.js` と同じ 5 メソッドを実装し、`adapterRegistry.register(customAdapter)` を呼ぶファイルを作成して `src/adapters/index.js` から `import` すると、設定画面の選択肢に追加されます。
@@ -36,6 +42,6 @@
      - `parseCoursePage(doc, { origin, baseUrl?, courseId, courseName, courseRaw? }) -> { candidateCount, parsedCount, parseErrors, items }`
      - `parseDetailPage(doc, { origin, baseUrl? }) -> { bodyText, attachments: [{ name, url }] }`
 3. **別機能モジュールの追加（`src/modules/`）**:
-   - `{ id, name, onAlarm?(ctx), onPageOpened?(ctx), onManualRun?(ctx), onMessage?(ctx) }` を実装して `moduleRegistry.register(...)` し、`src/modules/index.js` から読み込むことで、期日帳同期と疎結合な別機能を同居させられます。
+   - `{ id, name, onAlarm?(ctx), onManualRun?(ctx), onMessage?(ctx) }` を実装して `moduleRegistry.register(...)` し、`src/modules/index.js` から読み込むことで、期日帳同期と疎結合な別機能を同居させられます。
    - 設定の `enabledModules` が `null`（既定）のときは登録済みの全モジュールが有効になります（配列を指定するとその ID のみ実行されます）。`dt-wc:` プレフィックスのカスタムメッセージは `onMessage(ctx)`（`ctx.opts.message`・`ctx.opts.sender`）へ中継されます。
    - また、別の WebClass 拡張機能から期日帳の `POST /api/webclass/sync`（`schemaVersion: 1`、仕様は `docs/WEBCLASS-IMPORT.md` §8）を直接呼び出すこともできます。

@@ -1,6 +1,7 @@
-// MV3 Background Service Worker：スケジュール管理・モジュール実行・Offscreen 解析仲介・Content Script 動的登録。
+// MV3 Background Service Worker：スケジュール管理・モジュール実行・Offscreen 解析仲介。
+// 取り込みを始めるのは、毎日の自動実行（alarms）とポップアップのボタンだけ。WebClass のページを開いたこと・ログインしたことでは始めない。
 import {
-  CONTENT_SCRIPT_ID, DAILY_ALARM_NAME, DEFAULT_SETTINGS, MSG, MSG_PREFIX, RATE_LIMIT, STORAGE_KEYS,
+  DAILY_ALARM_NAME, DEFAULT_SETTINGS, MSG, MSG_PREFIX, RATE_LIMIT, STORAGE_KEYS,
 } from './constants.js';
 import { adapterRegistry } from './adapters/index.js';
 import { moduleRegistry } from './modules/index.js';
@@ -30,23 +31,6 @@ async function ensureAlarm() {
   if (!existing) {
     await chrome.alarms.create(DAILY_ALARM_NAME, { periodInMinutes: 60 });
   }
-}
-
-async function syncContentScriptRegistration() {
-  const s = await loadSettings();
-  try {
-    await chrome.scripting.unregisterContentScripts({ ids: [CONTENT_SCRIPT_ID] });
-  } catch { /* 未登録なら無視 */ }
-  const pattern = originPattern(s.webclassOrigin);
-  if (!s.pageTriggerEnabled || !pattern) return;
-  const granted = await chrome.permissions.contains({ origins: [pattern] });
-  if (!granted) return;
-  await chrome.scripting.registerContentScripts([{
-    id: CONTENT_SCRIPT_ID,
-    matches: [pattern],
-    js: ['src/content-trigger.js'],
-    runAt: 'document_idle',
-  }]);
 }
 
 async function ensureOffscreen() {
@@ -153,26 +137,15 @@ async function buildModuleContext(opts = {}) {
       }
       return executeSync({ trigger: 'daily' });
     },
-    async runIfPageCooldownOk() {
-      if (!settings.pageTriggerEnabled) return { skipped: true, reason: 'page_trigger_disabled' };
-      const nowMs = Date.now();
-      if (lastRun) {
-        const wait = lastRun.ok ? RATE_LIMIT.pageCooldownSuccessMs : RATE_LIMIT.pageCooldownTryMs;
-        if ((nowMs - lastRun.at) < wait) return { skipped: true, reason: 'cooldown' };
-      }
-      return executeSync({ trigger: 'page-opened' });
-    },
   };
 }
 
 chrome.runtime.onInstalled.addListener(() => {
   ensureAlarm().catch(console.error);
-  syncContentScriptRegistration().catch(console.error);
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensureAlarm().catch(console.error);
-  syncContentScriptRegistration().catch(console.error);
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -183,13 +156,6 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message.type !== 'string' || !message.type.startsWith(MSG_PREFIX)) return false;
 
-  if (message.type === MSG.pageOpened) {
-    buildModuleContext({ url: sender?.url || message.url })
-      .then((ctx) => moduleRegistry.dispatch('onPageOpened', ctx, ctx.settings.enabledModules))
-      .then((results) => sendResponse({ ok: true, results }))
-      .catch((e) => sendResponse({ ok: false, error: e?.message || String(e) }));
-    return true;
-  }
   if (message.type === MSG.runSync) {
     buildModuleContext({ trigger: 'manual', dry: !!message.dry, forceDetail: !!message.forceDetail })
       .then((ctx) => moduleRegistry.dispatch('onManualRun', ctx, ctx.settings.enabledModules))
@@ -204,18 +170,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         running,
         configured: !!(settings.webclassOrigin && settings.trackerOrigin && settings.syncToken && settings.term),
         term: settings.term,
+        dailyEnabled: !!settings.dailyEnabled,
         adapterId: settings.adapterId,
         adapters: adapterRegistry.list(),
         modules: moduleRegistry.list(),
         lastRun: d[STORAGE_KEYS.lastRun] || null,
         lastDryRun: d[STORAGE_KEYS.lastDryRun] || null,
       }))
-      .catch((e) => sendResponse({ ok: false, error: e?.message || String(e) }));
-    return true;
-  }
-  if (message.type === MSG.settingsUpdated) {
-    syncContentScriptRegistration()
-      .then(() => sendResponse({ ok: true }))
       .catch((e) => sendResponse({ ok: false, error: e?.message || String(e) }));
     return true;
   }

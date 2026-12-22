@@ -31,21 +31,11 @@ function withAcsParam(url, acs) {
   }
 }
 
+// ログインしただけでは取り込みは始まらないので、ログイン切れの表示には次の操作を必ず添える
+const LOGIN_HINT = 'ログインしてから「今すぐ同期」を押してください';
+
 function jitter(minMs, maxMs, rand = Math.random) {
   return Math.floor(minMs + rand() * Math.max(0, maxMs - minMs));
-}
-
-function fnvHex(str) {
-  let h1 = 0x811c9dc5;
-  let h2 = 0x01000193 ^ str.length;
-  for (let i = 0; i < str.length; i++) {
-    const c = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 0x01000193);
-    h2 = Math.imul(h2 ^ c, 0x85ebca6b);
-    h2 ^= h2 >>> 13;
-  }
-  const hex = (v) => (`0000000${(v >>> 0).toString(16)}`).slice(-8);
-  return hex(h1) + hex(h2);
 }
 
 // 詳細ページ取得前のコース一覧項目だけで指紋を作る（詳細本文でキャッシュ判定が崩れないようにするため）
@@ -286,7 +276,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
   );
   if (topParsed.loginRequired) {
     await reportFail('auth_expired');
-    const out = { ok: false, reason: 'auth_expired', error: 'WebClass のログインが切れています' };
+    const out = { ok: false, reason: 'auth_expired', error: `WebClass のログインが切れています。${LOGIN_HINT}` };
     await saveRunSummary(out);
     return out;
   }
@@ -299,7 +289,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   const courses = topParsed.data;
   const saved = storage && typeof storage.get === 'function'
-    ? await storage.get([STORAGE_KEYS.cache, STORAGE_KEYS.lastCounts, STORAGE_KEYS.lastPayloadHash])
+    ? await storage.get([STORAGE_KEYS.cache, STORAGE_KEYS.lastCounts])
     : {};
   const itemCache = { ...(saved[STORAGE_KEYS.cache] || {}) };
   const prevCounts = saved[STORAGE_KEYS.lastCounts] || null;
@@ -376,7 +366,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   if (abortedAuth) {
     await reportFail('auth_expired');
-    const out = { ok: false, reason: 'auth_expired', error: '取得途中で WebClass のログインが切れました' };
+    const out = { ok: false, reason: 'auth_expired', error: `取得途中で WebClass のログインが切れました。${LOGIN_HINT}` };
     await saveRunSummary(out);
     return out;
   }
@@ -452,7 +442,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
 
   if (abortedAuth) {
     await reportFail('auth_expired');
-    const out = { ok: false, reason: 'auth_expired', error: '取得途中で WebClass のログインが切れました' };
+    const out = { ok: false, reason: 'auth_expired', error: `取得途中で WebClass のログインが切れました。${LOGIN_HINT}` };
     await saveRunSummary(out);
     return out;
   }
@@ -519,21 +509,6 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     items: extractedItems,
   };
 
-  const payloadHash = fnvHex(JSON.stringify(payload));
-  if (!dry && !forceDetail && trigger === 'page-opened' && allCoursesOk && saved[STORAGE_KEYS.lastPayloadHash] === payloadHash) {
-    if (storage && typeof storage.set === 'function') {
-      const cacheEntries = Object.entries(itemCache).slice(-1000);
-      await storage.set({ [STORAGE_KEYS.cache]: Object.fromEntries(cacheEntries) });
-    }
-    const out = {
-      ok: true, dry: false, skippedUnchanged: true,
-      courses: courseResults, itemCount: extractedItems.length, requests, budgetExceeded,
-      server: { ok: true, docsChanged: false, summary: { unchanged: extractedItems.length } },
-    };
-    await saveRunSummary(out);
-    return out;
-  }
-
   const batches = splitPayloads(payload);
   let lastSyncJson = null;
   const mergedSummary = { added: 0, updated: 0, appended: 0, autoCompleted: 0, missing: 0, unchanged: 0 };
@@ -575,7 +550,6 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     const toSave = { [STORAGE_KEYS.cache]: Object.fromEntries(cacheEntries) };
     if (allCoursesOk) {
       toSave[STORAGE_KEYS.lastCounts] = { term: settings.term, courses: courses.length, items: extractedItems.length, at: now() };
-      toSave[STORAGE_KEYS.lastPayloadHash] = payloadHash;
     }
     await storage.set(toSave);
   }
@@ -599,9 +573,6 @@ export const deadlineSyncModule = {
   description: '今期の課題・小テスト・アンケート・教材資料を抽出し、期日帳へ同期します。',
   async onAlarm(ctx) {
     return ctx.runIfDailyDue();
-  },
-  async onPageOpened(ctx) {
-    return ctx.runIfPageCooldownOk();
   },
   async onManualRun(ctx) {
     return ctx.runNow(ctx.opts);

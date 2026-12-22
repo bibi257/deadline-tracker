@@ -129,18 +129,18 @@ test('拡張ポイント: アダプターレジストリとモジュールレジ
   const order = [];
   modules.register({
     id: 'deadline-sync',
-    onPageOpened: () => order.push('sync'),
-    onMessage: (msg) => ({ handled: msg.type === 'ping' }),
+    onAlarm: () => order.push('sync'),
+    onMessage: (ctx) => ({ handled: ctx.opts.message.type === 'ping' }),
   });
-  modules.register({ id: 'extra-helper', onPageOpened: () => order.push('extra') });
+  modules.register({ id: 'extra-helper', onAlarm: () => order.push('extra') });
 
   // enabledModules: null なら全登録モジュールが実行される
-  const resAll = await modules.dispatch('onPageOpened', {}, null);
+  const resAll = await modules.dispatch('onAlarm', {}, null);
   assert.equal(resAll.length, 2);
   assert.deepEqual(order, ['sync', 'extra']);
 
   // onMessage フックの応答も受け取れる
-  const msgRes = await modules.dispatch('onMessage', { type: 'ping' }, ['deadline-sync']);
+  const msgRes = await modules.dispatch('onMessage', { opts: { message: { type: 'ping' } } }, ['deadline-sync']);
   assert.equal(msgRes[0].result.handled, true);
 });
 
@@ -742,4 +742,52 @@ test('公開リポジトリ保護: extension/ と docs/WEBCLASS-IMPORT.md に固
     assert.doesNotMatch(text, /\b\d{2}[A-Z]{2}\d{3}\b/, `${file} に実在学籍番号形式が含まれない`);
     assert.doesNotMatch(text, /\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{10,}/, `${file} に秘密トークンが含まれない`);
   }
+});
+
+test('取り込みを始めるのは毎日の自動実行と手動だけ: ログイン・ページを開いた通知では WebClass へ一切アクセスせず、手動の同期と毎日の自動実行は動く', async (t) => {
+  const manifest = JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.content_scripts, undefined, 'WebClass のページにスクリプトを入れない');
+  assert.ok(!manifest.permissions.includes('scripting'), 'ページへスクリプトを登録する権限を持たない');
+
+  const listeners = {};
+  const on = (name) => ({ addListener: (fn) => { listeners[name] = fn; } });
+  // 以前の版で「WebClass を開いたときに実行」をオンにして保存した設定が残っている端末
+  const storage = memoryStorage({
+    dtWcSettings: { webclassOrigin: WC_ORIGIN, trackerOrigin: TR_ORIGIN, syncToken: WC_TOKEN, term: '2026-fall', dailyHourJst: 0, pageTriggerEnabled: true },
+  });
+  const registered = [];
+  const fetched = [];
+  const saved = { chrome: globalThis.chrome, fetch: globalThis.fetch };
+  t.after(() => { globalThis.chrome = saved.chrome; globalThis.fetch = saved.fetch; });
+  globalThis.fetch = async (url) => { fetched.push(String(url)); return new Response('unauthorized', { status: 401 }); };
+  globalThis.chrome = {
+    storage: { local: storage },
+    alarms: { get: async () => null, create: async () => {}, onAlarm: on('alarm') },
+    permissions: { contains: async () => true },
+    // 権限は外したが、登録が呼ばれないことを確かめるために代用品を残す（無いと、登録の処理が戻っても例外で気づけない）
+    scripting: { unregisterContentScripts: async () => {}, registerContentScripts: async (list) => { registered.push(...list); } },
+    runtime: { onInstalled: on('installed'), onStartup: on('startup'), onMessage: on('message'), getURL: (p) => p, getContexts: async () => [{}], sendMessage: async () => ({ ok: true, loginRequired: true }) },
+    offscreen: { closeDocument: async () => {} },
+    action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
+  };
+  await import('../../extension/src/background.js');
+  const send = (message) => new Promise((resolve) => { if (!listeners.message(message, { url: `${WC_ORIGIN}/webclass/` }, resolve)) resolve(null); });
+
+  listeners.installed();
+  listeners.startup();
+  await send({ type: 'dt-wc:page-opened', url: `${WC_ORIGIN}/webclass/` });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(registered, [], 'ページにスクリプトを登録しない');
+  assert.deepEqual(fetched, [], 'ログイン後のページ表示では何も取りに行かない');
+
+  // 対照：手動の同期と毎日の自動実行は、今までどおり動く
+  await send({ type: 'dt-wc:run-sync' });
+  assert.ok(fetched.some((u) => u.startsWith(`${WC_ORIGIN}/webclass/`)), '「今すぐ同期」は動く');
+  assert.equal(storage.data.dtWcLastRun.trigger, 'manual');
+  assert.match(storage.data.dtWcLastRun.error, /ログインしてから「今すぐ同期」/, 'ログイン切れの表示に、次の操作を添える');
+  assert.equal((await send({ type: 'dt-wc:get-state' })).dailyEnabled, true, '自動の取り込みのオン・オフをポップアップに渡す');
+  delete storage.data.dtWcLastRun;
+  listeners.alarm({ name: 'dt-wc-daily-check' });
+  for (let i = 0; i < 50 && !storage.data.dtWcLastRun; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(storage.data.dtWcLastRun?.trigger, 'daily', '毎日の自動実行は動く');
 });

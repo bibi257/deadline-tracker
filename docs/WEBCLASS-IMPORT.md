@@ -28,11 +28,11 @@
 別の WebClass 拡張機能を併用したり、将来この基盤へ追加機能を組み込んだりできるよう、以下の 3 層で拡張性を確保する。
 
 1. **他拡張との非干渉（共存保証）**
-   - Content Script（`extension/src/content-trigger.js`）は **WebClass ページの DOM・CSS・グローバル変数を一切変更しない**（読み取り・通知専用、ログイン画面では発火しない）。
+   - **WebClass のページにスクリプトを入れない**（Content Script なし・`scripting` 権限なし。DOM・CSS・グローバル変数に触れない）。
    - 内部メッセージは `dt-wc:` プレフィックス、ストレージキーは `dtWc` プレフィックスで名前空間を分離し、未知メッセージは無視する。
 2. **拡張内のプラグイン構造（アダプター層＋モジュール層）**
    - **サイトアダプター・レジストリ（`extension/src/adapters/registry.js`）**: ログイン判定・コース一覧抽出・コースページ抽出・詳細ページ抽出・URL サニタイズを共通インターフェースに分離。大学ごとの HTML 差異や別拡張向けパーサーを `adapterRegistry.register(...)` で差し替え・追加登録できる（Offscreen 内で同期・非同期の両方に対応）。
-   - **機能モジュール・レジストリ（`extension/src/modules/registry.js`）**: Background Service Worker が `{ id, name, onAlarm, onPageOpened, onManualRun, onMessage }` を持つモジュール群を管理する。`enabledModules` が `null`（既定）の場合は登録済み全モジュールが有効になり、期日帳同期（`deadline-sync.js`）と別機能を疎結合に追加・共存できる。
+   - **機能モジュール・レジストリ（`extension/src/modules/registry.js`）**: Background Service Worker が `{ id, name, onAlarm, onManualRun, onMessage }` を持つモジュール群を管理する。`enabledModules` が `null`（既定）の場合は登録済み全モジュールが有効になり、期日帳同期（`deadline-sync.js`）と別機能を疎結合に追加・共存できる。
 3. **バージョン付き同期契約（Worker API）**
    - `POST /api/webclass/sync` は `schemaVersion: 1` と任意の `source` / `adapter` 識別子を受け付ける。別の WebClass 拡張機能から同じスキーマで同期 API を利用することもできる（仕様は §8）。
 
@@ -40,19 +40,24 @@
 
 ## 3. 全体構成とデータの流れ
 
+**取り込みを始めるきっかけ**は、次の2つだけ。ログインやページを開いたことをきっかけに始める動作は、意図しないときに動く事故を避けるため、2026-12-22 に廃止した。
+
+- 毎日の自動実行（`chrome.alarms`、約1時間おき）：指定した時刻以降、その日に1回成功するまで試す。手動での成功も数える。一部の科目の失敗・1回の上限への到達も「成功」に含まれ、続きは翌日か手動で取り込む
+- ポップアップのボタン（今すぐ同期・試し実行・詳細も再取得）
+
 ```mermaid
 flowchart LR
   WC["WebClass（ログイン済みセッション）"]
-  CS["Content Script（非破壊・表示検知のみ）"]
   BG["Background Service Worker（モジュール管理・alarms・直列実行）"]
   AD["Site Adapter（登録式パーサー）"]
   OS["Offscreen Document（DOMParser専用・1回解析）"]
+  TRG["毎日の自動実行・ポップアップのボタン"]
   API["期日帳 Worker（/api/webclass/sync, /failure, /status）"]
   D1["D1（docs + webclass_item_state + webclass_sync_fail + webclass_sync_meta）"]
   MAIL["既存締切メール（未解消かつ3回以上の失敗のみ掲載）"]
   PWA["期日帳 PWA（PC / スマホ自動同期）"]
 
-  CS -->|"dt-wc:page-opened"| BG
+  TRG --> BG
   BG -->|"GETのみ・直列・間隔待機"| WC
   WC -->|"HTML"| BG
   BG -->|"HTML文字列（1パス解析）"| OS
@@ -128,10 +133,10 @@ https://webclass.example.ac.jp/webclass/do_contents.php?course=dummy2026a&conten
 2. **`docs` 1.9MB 上限・CPU 10ms 超過**: 本文 800 字・添付 10 件・自動生成ブロック 2,400 字・備考合計 4,000 字上限、軽量同期ハッシュ（非同期 WebCrypto 連打廃止）、`?dry=1` 複製廃止、同期メタデータの D1 別テーブル分離、実 UTF-8 バイト数での 75% `payload_limit` 警戒、差分 0 時の書き込み省略。
 3. **締切なし教材資料による一覧・メール汚染**: 仮日付・完了登録方式（仮日付＋初回から `done: true`）で既存バリデーションとメールを保全し、日時解析失敗項目は未完了のまま保護。
 4. **HTML 変更・JS 動的描画による 0 件誤消滅**: 件数急減検知（0 件／前回比 50% 減）で同期中止＋`termLabel` 不一致時の全学期フォールバック禁止＋アダプター差し替え可能な設計。
-5. **短い SSO セッション・対象外科目エラーのメールノイズ**: 同一失敗の集約＋3 回以上未解消のみメール掲載＋履修外れ/理由変化時の旧エラー解消＋WebClass 表示時の自動リカバリ（ログイン画面では発火させない）。
+5. **短い SSO セッション・対象外科目エラーのメールノイズ**: 同一失敗の集約＋3 回以上未解消のみメール掲載＋履修外れ/理由変化時の旧エラー解消＋毎日の自動実行の再試行と、ログイン後の「今すぐ同期」での復旧（きっかけは §3）。
 6. **チェックリスト操作・`start` 編集の見落としと競合**: 編集可能項目を含む軽量ハッシュ比較＋永続 `user_modified = 1` フラグ＋`start > due` 競合時は非上書きへ退避。
 7. **過剰アクセスによる WAF 遮断**: 完全直列（並列 1）・コース間 1.5〜2.5 秒／詳細間 1.0〜2.0 秒のランダム待機・既知項目の詳細再取得スキップ・未提出優先＆1回あたり詳細上限（80 件）・`429`/`503` 即停止・タイムアウト制御。
-8. **他拡張機能との競合**: 非破壊 Content Script・`dt-wc:` / `dtWc` 名前空間分離・プラグイン式レジストリ。
+8. **他拡張機能との競合**: WebClass のページにスクリプトを入れない・`dt-wc:` / `dtWc` 名前空間分離・プラグイン式レジストリ。
 
 ---
 
