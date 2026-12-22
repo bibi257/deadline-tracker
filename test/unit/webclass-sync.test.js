@@ -1089,3 +1089,28 @@ test('失敗した科目が多くても、D1 への問い合わせは無料プ�
   assert.ok(queries <= 30, `${queries} 回`);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM webclass_sync_fail').first()).n, 60);
 });
+
+test('詳細が未取得の項目（detailMissing）が残っているときは、一部失敗を解消にせず last_ok_at も進めない（#225）', async () => {
+  const { call, env, clock } = await setup();
+  const base = makeBatch();
+  const c1 = base.courses[0];
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ courses: [{ ...c1, status: 'partial', reason: 'partial_course' }] }) });
+  assert.deepEqual(await openFailures(call), [[c1.courseId, 'partial_course', 1]]);
+  assert.equal((await metaOf(env)).last_ok_at, null);
+
+  clock.t += 3600;
+  await call('POST', '/api/webclass/sync', {
+    body: makeBatch({
+      courses: [c1],
+      items: [{ ...base.items[0], bodyText: '', attachments: [], detailMissing: true }],
+    }),
+  });
+  assert.deepEqual(await openFailures(call), [[c1.courseId, 'partial_course', 1]]);
+  assert.equal((await metaOf(env)).last_ok_at, null);
+
+  clock.t += 3600;
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ courses: [c1] }) });
+  assert.deepEqual(await openFailures(call), []);
+  assert.equal((await metaOf(env)).last_ok_at, clock.t);
+});
+

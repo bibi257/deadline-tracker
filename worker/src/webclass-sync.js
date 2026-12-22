@@ -933,6 +933,7 @@ async function syncFailureRecords(env, nowSec, body, nearLimit) {
 
   const resolvePairs = [];
   const activeCourseIds = new Set(body.courses.map((c) => c.courseId));
+  const missingDetailCourses = new Set(body.items.filter((it) => it.detailMissing).map((it) => it.courseId));
   const courseReason = new Map();
   let failedCourses = 0;
 
@@ -955,6 +956,7 @@ async function syncFailureRecords(env, nowSec, body, nearLimit) {
       continue;
     }
     const curReason = courseReason.get(row.scope);
+    if (curReason === null && row.reason === 'partial_course' && missingDetailCourses.has(row.scope)) continue; // 時間切れ等で詳細が未取得のままなら、一部失敗を解消扱いにしない
     if (curReason === null || curReason !== row.reason) resolvePairs.push([row.scope, row.reason]);
   }
 
@@ -1018,9 +1020,9 @@ export async function postWebclassSync(env, nowSec, url, body, deps) {
   const nearLimit = savedBytes >= WARN_DATA_BYTES;
   const failedCourses = await syncFailureRecords(env, nowSec, body, nearLimit);
 
-  // 成功とするのは、全科目を回り（partialRun でない）、失敗した科目が無いとき。
+  // 成功とするのは、全科目を回り（partialRun でない）、失敗した科目が無く、詳細が未取得の項目も無いとき。
   // 分割送信では科目の結果（courses）が最後の1通にだけ入るので、courses が空の途中の通では判断しない
-  const allOk = failedCourses === 0 && !body.partialRun && body.courses.length > 0;
+  const allOk = failedCourses === 0 && !body.partialRun && body.courses.length > 0 && !body.items.some((it) => it.detailMissing);
   const prevMeta = await env.DB.prepare('SELECT last_ok_at FROM webclass_sync_meta WHERE id = 1').first();
   await env.DB.prepare(
     'INSERT OR REPLACE INTO webclass_sync_meta (id, term, last_try_at, last_ok_at, last_items_count, last_source, last_adapter) '
