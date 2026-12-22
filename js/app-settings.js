@@ -144,12 +144,15 @@ function notifyLogSection(){
   el.querySelector(".row").appendChild(cfCheckButton("前回届いた日時を確かめる", "/notify-log", out, function(j){
     var fails=(j && Array.isArray(j.failures)) ? j.failures : [];
     var label={}; NOTIFY_ROWS.forEach(function(r){ label[r[0]]=r[1]; });
-    return NOTIFY_ROWS.map(function(r){
+    var rows=NOTIFY_ROWS.map(function(r){
       var at=j && j.last ? j.last[r[0]] : null;
       return {text:r[1]+"："+(at ? fmtNotifyAt(at) : "記録なし")};
-    }).concat(fails.length
-      ? {cls:"notify-fail", text:"届いていない通知（直近7日）："+fails.map(function(x){ var p=String(x.day).split("-"); return Number(p[1])+"/"+Number(p[2])+" "+(label[x.kind]||x.kind); }).join("、")}
+    });
+    var missed=fails.map(function(x){ var p=String(x.day).split("-"); return Number(p[1])+"/"+Number(p[2])+" "+(label[x.kind]||x.kind); });
+    rows.push(missed.length
+      ? {cls:"notify-fail", text:"届いていない通知（直近7日）："+missed.join("、")}
       : {cls:"note", text:"直近7日で、届かなかった通知はありません。"});
+    return rows;
   }));
   return el;
 }

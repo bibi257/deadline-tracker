@@ -493,8 +493,8 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
 .ai-hint{margin:4px 0 0;font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
 .wc-due{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spacing-1) var(--spacing-2);margin:6px 0 0;padding:var(--spacing-2);border:1px dashed var(--color-danger);border-radius:var(--radius-element);font-size:var(--font-size-s);line-height:1.5}
 .wc-due p{margin:0}
-.wc-due-acts{display:flex;gap:var(--spacing-1)}
-.wc-due .act{border:1px solid var(--color-text-tertiary)}
+.wc-due-acts{display:flex;flex-wrap:wrap;gap:var(--spacing-1)}
+.wc-due .act{border:1px solid var(--color-text-tertiary);white-space:nowrap}
 @media (pointer:coarse){ .wc-due .act{min-height:var(--target-min);padding-inline:var(--spacing-3)} }
 .stale-note{font-size:var(--font-size-s);color:var(--color-status-overdue-text);margin:6px 0 0;line-height:1.5}
 /* 「おすすめしま／す。」のように末尾だけ割れないよう、文節で折り返す（効かないブラウザでは今までどおり）。

@@ -230,3 +230,10 @@ test('startDropNote: 題名が空でも「（無題）」で知らせ、noteAuto
   assert.equal(said.length, 1);
   assert.ok(said[0].includes('「長い題名のテスト」'), '150字超のエラー文でも先に題名を抽出して末尾に残す');
 });
+
+test('取り込みの検証: WebClass で変わった締切（wcNewDue）は、日時として読める文字列だけを残す（#227）', () => {
+  const { sanitizeIncomingItems } = loadAppFunctions(['sanitizeIncomingItems', 'normalizeItemTypes'], { Date, Math, Object, Array });
+  const ok = '2026-12-18T14:59:00.000Z';
+  const items = [ok, 'あした', 5, null].map((wcNewDue, i) => ({ id: `i${i}`, title: '架空の課題', due: '2026-12-20T14:59:00.000Z', wcNewDue }));
+  assert.deepEqual(Array.from(sanitizeIncomingItems(items).kept, (i) => i.wcNewDue), [ok, undefined, undefined, undefined]);
+});

@@ -75,7 +75,7 @@ flowchart LR
 
 - **重複キー**: `wcKey = "v2:<host>:<courseId>:<contentsId>"`（文字種/長さ超過時は `v2h:`、ID 不明時は正規化 URL またはタイトル等からのハッシュ `v2u:`）。現行 CSV 由来項目（`item.wc`）とは初回のみ正規化コース名＋教材名で突合し、二重登録を防ぐ。
 - **未編集／変更あり判定**: D1 の `webclass_item_state` に編集可能属性を含む項目ハッシュ（`last_item_hash`: `title`, `due`, `start`, `place`, `cat`, `rep`, `repCount`, `classId`, `allDay`, `done`, `memo` の軽量 64bit FNV ハッシュ）と永続保護フラグ **`user_modified`** を保持する。チェックリスト切替（`seq` を増やさない操作）を含め、1度でも期日帳側で変更を検知したら `user_modified = 1` に固定し、以後ずっと上書き禁止・備考末尾追記（`【WebClass更新 YYYY/MM/DD HH:MM】`）とする。
-- **上書きしない項目の締切変更**: WebClass の締切が前回の同期から変わったときは、期日帳の締切を変えずに、新しい締切を項目の `wcNewDue` に残す。カードに「WebClass の締切が早まりました（延びました）」と出し、「反映する」か「このまま」を選んでもらう（どちらも `wcNewDue` を消す。`js/app-items.js` の `settleWcDue`）。同じ締切を2度は知らせない。早まったものは、朝の一覧の先頭でも知らせる。完了した項目・繰り返しにした項目には付けない。
+- **上書きしない項目の締切変更**: WebClass の締切が前回の同期から変わったときは、期日帳の締切を変えずに、新しい締切を項目の `wcNewDue` に残す。カードに「WebClass の締切が早まりました（変わりました）」と出し、「この締切にする」か「このまま」を選んでもらう（どちらも `wcNewDue` を消す。`js/app-items.js` の `settleWcDue`）。同じ締切を2度は知らせない。早まったものは、朝の一覧の先頭でも知らせる。完了した項目・繰り返しにした項目には付けない。
 - **自動完了と競合保護**:
   - `未提出` → `提出済み` で自動完了（`done: true`, `completions` に `src: 'webclass-auto', exp: 0`）。
   - 手動で完了にした項目が WebClass で未提出でも **未完了へ戻さない**。

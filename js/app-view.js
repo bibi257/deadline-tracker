@@ -525,8 +525,8 @@ function aiInfoHtml(it){
 function wcDueHtml(it){
   var nd=wcNewDueOf(it);
   if(!nd) return "";
-  return '<div class="wc-due"><p>WebClass の締切が'+(nd<new Date(it.due)?"早まりました":"延びました")+'：<b class="num">'+escHtml(fmtDue(nd,false))+'</b></p>'+
-    '<div class="wc-due-acts"><button type="button" class="act primary" data-apply="1">反映する</button><button type="button" class="act">このまま</button></div></div>';
+  return '<div class="wc-due"><p>WebClass の締切が'+(nd<new Date(it.due)?"早まりました":"変わりました")+'：<b class="num">'+escHtml(fmtDue(nd,false))+'</b></p>'+
+    '<div class="wc-due-acts"><button type="button" class="act primary" data-act="apply">この締切にする</button><button type="button" class="act" data-act="keep">このまま</button></div></div>';
 }
 /* 「別の日へ」：カードの中に日付の入力を出す（対応する端末では、すぐ日付の選択を開く）。選んだ日へ moveToDay で移す */
 function openMoveRow(el, it){
@@ -602,7 +602,7 @@ function cardOf(it, opts){
     '</div></article>');
   wireChecklist(el, it);
   var wcDue=el.querySelector(".wc-due");
-  if(wcDue) wcDue.querySelectorAll(".act").forEach(function(b){ b.onclick=function(){ settleWcDue(it.id, !!b.dataset.apply); }; });
+  if(wcDue) wcDue.querySelectorAll(".act").forEach(function(b){ b.onclick=function(){ settleWcDue(it.id, b.dataset.act==="apply"); }; });
   var titleOpen=el.querySelector(".title-open");
   if(titleOpen) titleOpen.onclick=function(){ openDialog(it); };
   var memoMark=el.querySelector(".memo-mark");

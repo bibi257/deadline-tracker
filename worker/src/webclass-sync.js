@@ -715,10 +715,11 @@ function createNewWebclassItem(data, items, categories, itemByWcKey, itemById, s
 }
 
 /**
- * 上書きしない項目で WebClass の締切が変わったとき、新しい締切を wcNewDue に残す（画面のカードで「反映する」「このまま」を選ぶため。朝の一覧にも使う）。
+ * 上書きしない項目で WebClass の締切が変わったとき、新しい締切（ISO の日時）を wcNewDue に残す（画面のカードで「この締切にする」「このまま」を選ぶため。朝の一覧にも使う）。
+ * CSV の取り込みの wcDue（前回の CSV に書いてあった締切の文字）とは別のもの。
  * 締切がなくなった・期日帳の締切と同じになった・完了している・繰り返しにしてあるときは、選ぶことがないので消す
  */
-function noteNewDue(existing, inc) {
+function updateNewDue(existing, inc) {
   const open = !existing.done && (existing.rep || 'none') === 'none';
   if (open && inc.dueAt && Date.parse(inc.dueAt) !== Date.parse(existing.due)) existing.wcNewDue = new Date(inc.dueAt).toISOString();
   else delete existing.wcNewDue;
@@ -798,7 +799,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
     if (dueConflictsStart) userModified = true;
     const diffs = buildDiffLines(st, inc, wasMissing);
     existing.memo = appendWebclassUpdate(existing.memo, syncAtText, diffs);
-    if ((st.last_due || '') !== (inc.dueAt || '')) noteNewDue(existing, inc);
+    if ((st.last_due || '') !== (inc.dueAt || '')) updateNewDue(existing, inc);
     existing.seq = (existing.seq || 0) + 1;
     summary.appended += 1;
   }
@@ -1074,22 +1075,23 @@ export async function postWebclassFailure(env, nowSec, body) {
   return { status: 200, body: { ok: true, scope, reason: body.reason, count: res.count, mailThreshold: FAIL_MAIL_THRESHOLD } };
 }
 
-// 取り込み全体が止まっている失敗（ログイン切れなど）。容量の警告は、取り込めたうえで出るので含めない。同期が1回届くと解消になる（syncFailureRecords）
-const BLOCKED_WHERE = "scope = 'global' AND reason != 'payload_limit' AND resolved_at IS NULL";
+/**
+ * 取り込み全体が止まっている失敗（ログイン切れなど）のうち、最も早く始まったもの。無ければ undefined。failures は getWebclassStatus の結果。
+ * 容量の警告は、取り込めたうえで出るので含めない。同期が1回届くと全部解消になるので（syncFailureRecords）、最も早い始まりが「止まり始めた時刻」になる
+ */
+const blockingFailure = (failures) => failures.filter((f) => f.scope === 'global' && f.reason !== 'payload_limit').sort((a, b) => a.firstAt - b.firstAt)[0];
 
 /**
  * 取り込みが止まっていれば、朝の一覧と締切メールに添える1行（文字列）。止まっていない・使っていない・長く止まったままのときは null。
  * last_ok_at では決めない。詳細がそろうまでの数日は進まず、締切を読めていても止まって見えるため
  */
 export async function webclassStaleNote(env, nowSec) {
-  const row = await env.DB.prepare(
-    'SELECT m.last_try_at AS tried, f.first_at AS blocked, f.reason AS reason FROM webclass_sync_meta m '
-      + `LEFT JOIN (SELECT first_at, reason FROM webclass_sync_fail WHERE ${BLOCKED_WHERE} ORDER BY first_at LIMIT 1) f ON 1 WHERE m.id = 1`,
-  ).first();
-  const since = row?.blocked ?? row?.tried;
+  const { meta, failures } = await getWebclassStatus(env);
+  const blocked = blockingFailure(failures);
+  const since = blocked?.firstAt ?? meta?.last_try_at;
   if (!since || nowSec - since <= SYNC_STALE_SEC || nowSec - since > SYNC_STALE_MAX_SEC) return null;
   const at = fmtJstShort(since * 1000);
-  const why = row.blocked ? `${at} から：${FAIL_REASONS[row.reason] || row.reason}` : `最後の取り込み：${at}`;
+  const why = blocked ? `${at} から：${FAIL_REASONS[blocked.reason] || blocked.reason}` : `最後の取り込み：${at}`;
   return `⚠️ WebClass の取り込みが${SYNC_STALE_SEC / DAY_S}日以上できていません（${why}）。PC で拡張機能を確かめてください`;
 }
 
@@ -1101,10 +1103,12 @@ export async function getWebclassSummary(env) {
   const { meta, failures } = await getWebclassStatus(env);
   if (!meta) return { ok: true, state: 'none', failures: [] };
   const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM webclass_item_state WHERE term = ? AND user_deleted = 0').bind(meta.term ?? '').first();
-  const blocked = failures.some((f) => f.scope === 'global' && f.reason !== 'payload_limit');
+  let state = 'partial';
+  if (blockingFailure(failures)) state = 'failed';
+  else if (meta.last_ok_at === meta.last_try_at) state = 'ok'; // すべて読めた回だけ last_ok_at が進むので、最後に試した回と同じ時刻なら、その回で全部読めた
   return {
     ok: true,
-    state: blocked ? 'failed' : meta.last_ok_at === meta.last_try_at ? 'ok' : 'partial',
+    state,
     lastTryAt: meta.last_try_at,
     lastOkAt: meta.last_ok_at,
     items: count.n,

@@ -313,7 +313,7 @@ function normalizeItemTypes(it, meta){
   if(fixed.fromRepKey!==undefined && typeof fixed.fromRepKey!=="string") delete fixed.fromRepKey;
   if(fixed.classId!==undefined && typeof fixed.classId!=="string") delete fixed.classId; // 時間割の授業とのつながり（文字列だけ。Worker の検査と同じ）
   if(typeof fixed.place==="string" && fixed.place.length>100) fixed.place=fixed.place.slice(0,100); // 登録の画面の上限（100字）に切り詰める。Worker の検査（itemrules.js）と同じ上限
-  if(fixed.wcNewDue!==undefined && typeof fixed.wcNewDue!=="string") delete fixed.wcNewDue; // WebClass で変わった締切（文字列だけ。Worker の検査と同じ）
+  if(fixed.wcNewDue!==undefined && (typeof fixed.wcNewDue!=="string" || isNaN(new Date(fixed.wcNewDue)))) delete fixed.wcNewDue; // WebClass で変わった締切（日時の文字列だけ。文字列でないと、Worker が保存を断る）
   if(fixed.rep!==undefined && typeof fixed.rep!=="string") fixed.rep="none";
   if(fixed.rep && ["weekly","biweekly","monthly","yearly"].indexOf(fixed.rep)<0) fixed.rep="none";
   if(fixed.rep && fixed.rep!=="none" && typeof fixed.repCount!=="number") fixed.repCount=0;

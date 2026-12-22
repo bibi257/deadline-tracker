@@ -10,13 +10,13 @@ after(async () => { await app?.close(); });
 const item = (id, title, due, extra = {}) => ({ id, title, due: at(due), cat: '課題', rep: 'none', done: false, ...extra });
 const first = (page) => page.evaluate(() => { const { due, start, wcNewDue, seq } = db.items[0]; return { due, start, wcNewDue, seq }; });
 
-test('締切が早まったことがカードに出る。「反映する」で締切が変わり、「元に戻す」で戻る（#227）', async () => {
+test('締切が早まったことがカードに出る。「この締切にする」で締切が変わり、「元に戻す」で戻る（#227）', async () => {
   const { page, card, done } = await app.open({
     items: [item('a', '架空レポート', '12-28 23:59', { wcNewDue: at('12-26 23:59'), start: at('12-27 09:00') }), item('b', 'ふつうの課題', '12-29 10:00')],
   });
   assert.match(await card('架空レポート').locator('.wc-due').innerText(), /WebClass の締切が早まりました：12\/26.* 23:59/);
   assert.equal(await card('ふつうの課題').locator('.wc-due').count(), 0);
-  await card('架空レポート').getByRole('button', { name: '反映する' }).click();
+  await card('架空レポート').getByRole('button', { name: 'この締切にする' }).click();
   assert.deepEqual(await first(page), { due: at('12-26 23:59'), start: undefined, wcNewDue: undefined, seq: 1 }, '新しい締切より後の開始は外す（残すと同期が止まる）');
   assert.equal(await page.locator('.wc-due').count(), 0);
   assert.equal(await page.evaluate(() => store.get('sync-dirty')), '1', '他の端末へ送る変更として記録する');
@@ -27,7 +27,7 @@ test('締切が早まったことがカードに出る。「反映する」で�
 
 test('「このまま」は締切を変えずに、お知らせだけを消す（#227）', async () => {
   const { page, card, done } = await app.open({ items: [item('a', '架空レポート', '12-26 23:59', { wcNewDue: at('12-28 23:59') })] });
-  assert.match(await card('架空レポート').locator('.wc-due').innerText(), /延びました/);
+  assert.match(await card('架空レポート').locator('.wc-due').innerText(), /WebClass の締切が変わりました：12\/28/);
   await card('架空レポート').getByRole('button', { name: 'このまま' }).click();
   assert.deepEqual(await first(page), { due: at('12-26 23:59'), wcNewDue: undefined, start: undefined, seq: 1 });
   assert.equal(await page.locator('.wc-due').count(), 0);

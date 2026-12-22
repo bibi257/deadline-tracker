@@ -2005,7 +2005,7 @@ test('wcNewDueOf: 知らせる締切があるときだけ Date を返す（#227�
   const { wcNewDueOf } = loadAppFunctions(['wcNewDueOf'], {});
   const base = { due: '2026-12-20T14:59:00.000Z', done: false, wcNewDue: '2026-12-18T14:59:00.000Z' };
   assert.equal(wcNewDueOf(base).toISOString(), base.wcNewDue);
-  for (const other of [{ done: true }, { wcNewDue: undefined }, { wcNewDue: 'あした' }, { wcNewDue: 5 }, { wcNewDue: base.due }]) {
+  for (const other of [{ done: true }, { rep: 'weekly' }, { wcNewDue: undefined }, { wcNewDue: 'あした' }, { wcNewDue: 5 }, { wcNewDue: base.due }]) {
     assert.equal(wcNewDueOf({ ...base, ...other }), null, JSON.stringify(other));
   }
   assert.equal(wcNewDueOf(undefined), null);

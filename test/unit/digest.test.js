@@ -367,7 +367,7 @@ test('朝の一覧: オフセット付きの締切も、日本時間の日付で
   assert.match(content, /毎週[\s\S]*?次は 2\/6（金） 10:00/, '取りやめた回（1/30）を飛ばす');
 });
 
-test('朝の一覧: WebClass の締切が早まった予定だけを先頭で知らせる。延びたもの・完了したもの・読めない値は出さない（#227）', () => {
+test('朝の一覧: WebClass の締切が早まった予定だけを先頭で知らせる。延びたもの・完了したもの・期限切れ・繰り返し・読めない値は出さない（#227）', () => {
   const now = parseNow('2026-01-30 06:47');
   const it = (id, title, due, wcNewDue, extra = {}) => ({ id, title, due, cat: '課題', rep: 'none', done: false, wcNewDue, ...extra });
   const items = [
@@ -375,10 +375,12 @@ test('朝の一覧: WebClass の締切が早まった予定だけを先頭で知
     it('b', '延びた課題', '2026-02-01T14:59:00.000Z', '2026-02-05T14:59:00.000Z'),
     it('c', '済んだ課題', '2026-02-20T14:59:00.000Z', '2026-02-18T14:59:00.000Z', { done: true }),
     it('d', '壊れた値', '2026-02-20T14:59:00.000Z', 'あした'),
+    it('e', '両方過ぎた課題', '2026-01-29T14:59:00.000Z', '2026-01-28T14:59:00.000Z'), // 「期限切れ」に出る
+    it('f', '繰り返しにした課題', '2026-02-20T14:59:00.000Z', '2026-02-18T14:59:00.000Z', { rep: 'weekly' }),
   ];
   const { content } = buildDigest({ items }, { now, ...cfg });
   const section = content.split('\n## ').find((s) => s.startsWith('⚠️ WebClass'));
-  assert.equal(section, '⚠️ WebClass の締切が早まりました（1件）\n- **架空レポート**\n  2/18（水） 23:59（期日帳は 2/20（金） 23:59 のまま）\n-# アプリのカードで「反映する」か「このまま」を選ぶと消えます\n');
+  assert.equal(section, '⚠️ WebClass の締切が早まりました（1件）\n- **架空レポート**\n  2/18（水） 23:59（期日帳は 2/20（金） 23:59 のまま）\n-# アプリのカードで「この締切にする」か「このまま」を選ぶと消えます\n');
   assert.ok(content.indexOf('⚠️ WebClass') < content.indexOf('日以内の締切'));
   const without = buildDigest({ items: items.map(({ wcNewDue, ...rest }) => rest) }, { now, ...cfg }).content;
   assert.equal(content.replace(`\n## ${section}`, ''), without, 'ほかの節は変わらない');

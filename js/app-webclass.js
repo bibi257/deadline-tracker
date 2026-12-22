@@ -37,14 +37,14 @@ function webclassSection(){
   el.querySelector(".wc-ex-note").appendChild(clr);
   return el;
 }
-/* 取り込みの状況（Worker の /api/webclass/summary）を、設定に出す行にする。形は cfCheckButton の lines */
+/* 取り込みの状況（Worker の /api/webclass/summary）を、設定に出す行 [{text, cls}] にする（app-settings.js の cfCheckButton に渡す） */
 function wcSummaryLines(j){
   if(!j || !j.state || j.state==="none") return [{text:"まだ取り込んでいません。"}];
-  var last=j.lastTryAt ? fmtNotifyAt(j.lastTryAt) : "記録なし", ok=j.lastOkAt ? fmtNotifyAt(j.lastOkAt) : "まだありません";
+  var last=j.lastTryAt ? fmtNotifyAt(j.lastTryAt) : "記録なし", lastFull=j.lastOkAt ? fmtNotifyAt(j.lastOkAt) : "まだありません";
   var out=[];
   if(j.state==="failed") out.push({cls:"notify-fail", text:"取り込めていません（最後に試した日時："+last+"）"});
   else out.push({text:"最後の取り込み："+last+(j.state==="partial" ? "（一部だけ。残りは次の回に読み取ります）" : "（すべて読み取れました）")});
-  if(j.state!=="ok") out.push({text:"最後にすべて読み取れた日時："+ok});
+  if(j.state!=="ok") out.push({text:"最後にすべて読み取れた日時："+lastFull});
   out.push({text:"今学期の取り込み済み："+(j.items||0)+"件"});
   (Array.isArray(j.failures) ? j.failures : []).forEach(function(f){
     out.push({cls:"notify-fail", text:f.text+"（"+fmtNotifyAt(f.since)+" から "+f.count+"回）"});

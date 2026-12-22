@@ -107,7 +107,7 @@ export async function importStaleNote(env, nowSec) {
 }
 
 /** WebClass の取り込みが止まっていれば、朝の一覧と締切メールに添える1行。確かめられなかったときは null（通知そのものは止めない） */
-async function webclassNote(env, nowSec) {
+async function safeWebclassStaleNote(env, nowSec) {
   try {
     return await webclassStaleNote(env, nowSec);
   } catch (e) {
@@ -150,7 +150,7 @@ export async function previewMail(env, nowMs, mode = 'auto', loaded) {
   } catch (e) {
     console.error('WebClass 取り込みの失敗記録を読めませんでした', e.message); // メール本体は止めない
   }
-  const webclassStale = await webclassNote(env, Math.floor(nowMs / 1000));
+  const webclassStale = await safeWebclassStaleNote(env, Math.floor(nowMs / 1000));
   return { target, subject, body: buildMailBody(feed, target, { nowMs, webclassFailures, webclassStale }), warnings };
 }
 
@@ -208,7 +208,7 @@ export async function runScheduled(cron, env, nowSec) {
     // 朝の一覧の末尾には、届かなかった通知の1行に加えて、Discord・WebClass の取り込みが止まっていることの1行も添える
     const importNote = await importStaleNote(env, nowSec);
     const notesNote = await notesStaleNote(env, nowSec);
-    const wcNote = await webclassNote(env, nowSec);
+    const wcNote = await safeWebclassStaleNote(env, nowSec);
     const withImportNote = (failedNote) => [failedNote, importNote, wcNote, notesNote].filter(Boolean).join('\n') || null;
     return { digest: await notified(env, 'morning', nowSec, (failedNote) => sendDigest(env, nowMs, 'morning', undefined, withImportNote(failedNote))) };
   }

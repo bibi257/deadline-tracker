@@ -212,9 +212,10 @@ function dropStartAfterDue(it, due){
 }
 
 /* WebClass で変わった新しい締切（wcNewDue。Worker の webclass-sync.js が、編集済みで上書きしない項目に付ける）を Date で返す。
-   知らせるものが無い（付いていない・読めない・完了した・いまの締切と同じ）ときは null */
+   wcNewDue は保存の形（ISO）の日時。CSV の取り込みの wcDue（前回の CSV に書いてあった締切の文字）とは別のもの。
+   知らせるものが無い（付いていない・読めない・完了した・繰り返しにした・いまの締切と同じ）ときは null */
 function wcNewDueOf(it){
-  if(!it || it.done || typeof it.wcNewDue!=="string") return null;
+  if(!it || it.done || isRepeating(it) || typeof it.wcNewDue!=="string") return null;
   var d=new Date(it.wcNewDue);
   return isNaN(d) || +d===+new Date(it.due) ? null : d;
 }
