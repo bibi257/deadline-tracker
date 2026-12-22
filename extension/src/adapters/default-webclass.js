@@ -8,7 +8,15 @@ const COURSE_URL_RE = /\/course\.php\/([A-Za-z0-9_-]{2,100})(?:\/|$|\?)/;
 const CONTENTS_ID_QUERY_RE = /[?&](?:set_contents_id|contents_id|contents|id)=([A-Za-z0-9_-]{1,100})/;
 const STRIP_QUERY_KEYS = new Set(['phpsessid', 'sid', 'token', 'acs_', 'session_id', 'jsessionid', 'nonce']);
 const ATTACHMENT_EXT_RE = /\.(?:pdf|docx?|pptx?|xlsx?|csv|txt|md|zip|png|jpe?g|gif|webp)(?:$|\?)/i;
-const DATETIME_RE = /(\d{4})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::\d{2})?/g;
+// 「2026/12/20 23:59」「2026-12-20T23:59」「2026年12月20日(日) 23時59分」など（全角は、読む前に半角へそろえる）
+const DATETIME_RE = /(\d{4})\s*[/.年-]\s*(\d{1,2})\s*[/.月-]\s*(\d{1,2})(?:\s*日)?(?:\s*\([^()]{1,4}\))?(?:(?<=[日)])\s*|\s+|T)(\d{1,2})(?::(\d{2})(?::\d{2})?|\s*時(?:\s*(\d{1,2})\s*分)?)/g;
+const NO_DUE_WORDS = '(?:設定)?(?:なし|無し)|無期限|無制限|未設定|常時(?:公開|開放|利用可能?)?|none|n/a';
+// 締切が無いとみなす文字：空欄・区切り線・「なし」など（「期限：なし」のように見出しが付いていてもよい）
+const NO_DUE_RE = new RegExp(`^(?:(?:利用可能|提出|実施|回答|公開|開放)?(?:期間|期限)|締切(?:日時?)?)?[\\s:]*(?:[-ー―–—~〜\\s]*|${NO_DUE_WORDS})$`, 'i');
+// 開始日時のあとが「-」「から」だけで、終了側が空か「なし」（締切なしの開放期間）
+const OPEN_END_RE = new RegExp(`^\\s*(?:[-ー―–—~〜]|から|以降)+\\s*(?:${NO_DUE_WORDS})?$`, 'i');
+// 読み取れた日時のほかに残った、日付・時刻らしい文字（年の無い「12/20 23:59」、時刻の無い終了日など）
+const DATE_LEFTOVER_RE = /\d{1,2}\s*[/:]\s*\d{1,2}|\d{4}-\d|\d\s*月|\d\s*時(?!間)/;
 const CTRL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const SAFE_ID_RE = /^[A-Za-z0-9._:@/-]{1,160}$/;
 const MAX_BODY_LEN = 800;
@@ -110,9 +118,11 @@ export function normalizeSubmissionStatus(raw) {
   return 'unknown';
 }
 
-/** JST の「YYYY/MM/DD HH:MM」または「YYYY-MM-DD HH:MM」を厳密に ISO 文字列へ変換 */
+/** JST の年月日と時分を厳密に ISO 文字列へ変換（「24:00」は、日付が翌日に見えないよう、その日の 23:59 にする） */
 export function parseJstDateTime(y, mo, d, hh, mi) {
-  const yy = Number(y), mm = Number(mo), dd = Number(d), h = Number(hh), m = Number(mi);
+  const yy = Number(y), mm = Number(mo), dd = Number(d);
+  let h = Number(hh), m = Number(mi);
+  if (h === 24 && m === 0) { h = 23; m = 59; }
   if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || h < 0 || h > 23 || m < 0 || m > 59) return null;
   const t = new Date(Date.UTC(yy, mm - 1, dd, h - 9, m));
   const j = new Date(t.getTime() + 9 * 3600000);
@@ -122,17 +132,19 @@ export function parseJstDateTime(y, mo, d, hh, mi) {
   return t.toISOString();
 }
 
-/** 期間文字列（例「2026/12/01 09:00 - 2026/12/20 23:59」）または単一日時から締切と公開日を抽出 */
+/**
+ * 期間文字列（例「2026/12/01 09:00 - 2026/12/20 23:59」）または単一日時から締切と公開日を抽出。
+ * 「締切なし」は完了として登録され一覧に出ないため、「なし」「-」・空欄などと分かるときだけにする。
+ * 読めない文字が残るときは parseError にして、未完了のまま登録させる。
+ */
 export function parsePeriodText(text) {
-  const s = clean(text);
-  if (!s || /^[-ー―なし設定なし]+$/.test(s)) return { dueAt: null, publishedDate: null, parseError: false };
+  const s = clean(typeof text === 'string' ? text.normalize('NFKC') : text);
+  if (NO_DUE_RE.test(s)) return { dueAt: null, publishedDate: null, parseError: false };
   const matches = [...s.matchAll(DATETIME_RE)];
-  if (!matches.length) {
-    // 日時らしい数字があるのに解析できない場合だけ parseError とする
-    return { dueAt: null, publishedDate: null, parseError: /\d{4}[/-]\d{1,2}[/-]\d{1,2}/.test(s) };
-  }
+  // 午前・午後の別は読めないので、12時間ずれた締切を作らずに解析失敗にする
+  if (!matches.length || /[ap]\.?m\b/i.test(s)) return { dueAt: null, publishedDate: null, parseError: true };
   const parsed = matches.map((m) => ({
-    iso: parseJstDateTime(m[1], m[2], m[3], m[4], m[5]),
+    iso: parseJstDateTime(m[1], m[2], m[3], m[4], m[5] ?? m[6] ?? 0),
     date: `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`,
   }));
   if (parsed.some((p) => !p.iso)) return { dueAt: null, publishedDate: null, parseError: true };
@@ -140,8 +152,14 @@ export function parsePeriodText(text) {
     return { dueAt: parsed[parsed.length - 1].iso, publishedDate: parsed[0].date, parseError: false };
   }
   // 「2026/12/01 09:00 -」のように開始日時のみで終了側が空の開放期間は締切なしとして扱う
-  if (/(?:\d{1,2}:\d{2}(?::\d{2})?)\s*[-ー―~〜～から以降]+\s*$/.test(s)) {
+  const [only] = matches;
+  const tail = s.slice(only.index + only[0].length);
+  if (OPEN_END_RE.test(tail)) {
     return { dueAt: null, publishedDate: parsed[0].date, parseError: false };
+  }
+  // 片側しか読めない期間では、読めた方が開始か締切か決められない（開始日時を締切にしない）
+  if (DATE_LEFTOVER_RE.test(s.slice(0, only.index)) || DATE_LEFTOVER_RE.test(tail)) {
+    return { dueAt: null, publishedDate: null, parseError: true };
   }
   return { dueAt: parsed[0].iso, publishedDate: null, parseError: false };
 }
@@ -398,7 +416,7 @@ export function parseCoursePage(doc, { origin, baseUrl, courseId, courseName, co
       }
     }
     let period = parsePeriodText(dueRaw);
-    if (period.dueAt === null && !period.parseError) {
+    if (period.dueAt === null) { // 表示の文字が読めなかったときも、属性の終了日時があればそれを使う
       const endAttr = clean(node.getAttribute('data-end-date')).slice(0, 120);
       if (endAttr && endAttr !== '0' && !/^null$/i.test(endAttr)) {
         if (/^\d{10}$/.test(endAttr)) {
@@ -411,6 +429,10 @@ export function parseCoursePage(doc, { origin, baseUrl, courseId, courseName, co
           const endParsed = parsePeriodText(endAttr);
           if (endParsed.dueAt) {
             period = { dueAt: endParsed.dueAt, publishedDate: period.publishedDate || endParsed.publishedDate, parseError: false };
+            if (!dueRaw) dueRaw = endAttr;
+          } else if (endParsed.parseError && /[1-9]/.test(endAttr) && !/^-?\d+$/.test(endAttr)) {
+            // 「0000-00-00」や番号だけの値は「終了なし」の印とみなし、日付らしいのに読めない値だけを解析失敗にする
+            period = { ...period, parseError: true };
             if (!dueRaw) dueRaw = endAttr;
           }
         }
