@@ -2,6 +2,7 @@
 //   POST /api/webclass/sync     拡張機能（または互換クライアント）から抽出したバッチを検証・マージ保存する（?dry=1 は検査と差分計算のみ）
 //   POST /api/webclass/failure  ログイン切れ・取得失敗・件数急減などの失敗メタデータのみを記録する
 //   GET  /api/webclass/status   最新の同期状態と未解消エラーの一覧を返す
+//   GET  /api/webclass/summary  取り込みの状況を、期日帳の設定画面に出す形で返す（これだけは APP_KEY）
 // 認証は専用シークレット WEBCLASS_SYNC_TOKEN。締切データ全体の直接読み書き（APP_KEY）とは分離する。
 // 失敗は webclass_sync_fail に記録し、未解消かつ FAIL_MAIL_THRESHOLD（3回）以上続いたものだけを既存の締切メールへ載せる。
 import { HttpError } from './http.js';
@@ -44,6 +45,10 @@ const MAX_COURSES_PER_SYNC = 100;
 const MAX_LABEL_LEN = 40;
 const WARN_DATA_BYTES = Math.floor(MAX_DATA_BYTES * 0.75);
 const DAY_S = 86400;
+// 取り込めていない日がこれより続いたら、朝の一覧と締切メールで知らせる。拡張は PC を開いた日に1回動くので、土日に PC を開かないだけでは出ない長さにする
+export const SYNC_STALE_SEC = 3 * DAY_S;
+// これより長く続いたら、使うのをやめたか長期休暇とみなして知らせない（設定の画面では、いつでも確かめられる）
+export const SYNC_STALE_MAX_SEC = 14 * DAY_S;
 
 const ALLOWED_KINDS = ['課題', '小テスト', 'アンケート', '教材資料', 'その他'];
 const ALLOWED_STATUSES = ['unsubmitted', 'submitted', 'viewed', 'unknown'];
@@ -709,6 +714,16 @@ function createNewWebclassItem(data, items, categories, itemByWcKey, itemById, s
   return createdState;
 }
 
+/**
+ * 上書きしない項目で WebClass の締切が変わったとき、新しい締切を wcNewDue に残す（画面のカードで「反映する」「このまま」を選ぶため。朝の一覧にも使う）。
+ * 締切がなくなった・期日帳の締切と同じになった・完了している・繰り返しにしてあるときは、選ぶことがないので消す
+ */
+function noteNewDue(existing, inc) {
+  const open = !existing.done && (existing.rep || 'none') === 'none';
+  if (open && inc.dueAt && Date.parse(inc.dueAt) !== Date.parse(existing.due)) existing.wcNewDue = new Date(inc.dueAt).toISOString();
+  else delete existing.wcNewDue;
+}
+
 /** 2c. 既存項目の更新判定（放置なら上書き、期日帳側に変更があれば永続保護し差分のみ追記） */
 function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHash, syncAtText, nowIso, nowSec, term, cfg, summary) {
   let stateChanged = false;
@@ -783,6 +798,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
     if (dueConflictsStart) userModified = true;
     const diffs = buildDiffLines(st, inc, wasMissing);
     existing.memo = appendWebclassUpdate(existing.memo, syncAtText, diffs);
+    if ((st.last_due || '') !== (inc.dueAt || '')) noteNewDue(existing, inc);
     existing.seq = (existing.seq || 0) + 1;
     summary.appended += 1;
   }
@@ -1056,6 +1072,46 @@ export async function postWebclassFailure(env, nowSec, body) {
     prevMeta?.last_items_count ?? null, prevMeta?.last_source ?? null, prevMeta?.last_adapter ?? null,
   ).run();
   return { status: 200, body: { ok: true, scope, reason: body.reason, count: res.count, mailThreshold: FAIL_MAIL_THRESHOLD } };
+}
+
+// 取り込み全体が止まっている失敗（ログイン切れなど）。容量の警告は、取り込めたうえで出るので含めない。同期が1回届くと解消になる（syncFailureRecords）
+const BLOCKED_WHERE = "scope = 'global' AND reason != 'payload_limit' AND resolved_at IS NULL";
+
+/**
+ * 取り込みが止まっていれば、朝の一覧と締切メールに添える1行（文字列）。止まっていない・使っていない・長く止まったままのときは null。
+ * last_ok_at では決めない。詳細がそろうまでの数日は進まず、締切を読めていても止まって見えるため
+ */
+export async function webclassStaleNote(env, nowSec) {
+  const row = await env.DB.prepare(
+    'SELECT m.last_try_at AS tried, f.first_at AS blocked, f.reason AS reason FROM webclass_sync_meta m '
+      + `LEFT JOIN (SELECT first_at, reason FROM webclass_sync_fail WHERE ${BLOCKED_WHERE} ORDER BY first_at LIMIT 1) f ON 1 WHERE m.id = 1`,
+  ).first();
+  const since = row?.blocked ?? row?.tried;
+  if (!since || nowSec - since <= SYNC_STALE_SEC || nowSec - since > SYNC_STALE_MAX_SEC) return null;
+  const at = fmtJstShort(since * 1000);
+  const why = row.blocked ? `${at} から：${FAIL_REASONS[row.reason] || row.reason}` : `最後の取り込み：${at}`;
+  return `⚠️ WebClass の取り込みが${SYNC_STALE_SEC / DAY_S}日以上できていません（${why}）。PC で拡張機能を確かめてください`;
+}
+
+/**
+ * GET /api/webclass/summary。state は、none（まだ取り込んでいない）・ok（すべて読めた）・partial（一部だけ読めた）・failed（取り込めていない）。
+ * items は、いまの学期の取り込みの対象になっている件数（期日帳で消した項目は数えない）
+ */
+export async function getWebclassSummary(env) {
+  const { meta, failures } = await getWebclassStatus(env);
+  if (!meta) return { ok: true, state: 'none', failures: [] };
+  const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM webclass_item_state WHERE term = ? AND user_deleted = 0').bind(meta.term ?? '').first();
+  const blocked = failures.some((f) => f.scope === 'global' && f.reason !== 'payload_limit');
+  return {
+    ok: true,
+    state: blocked ? 'failed' : meta.last_ok_at === meta.last_try_at ? 'ok' : 'partial',
+    lastTryAt: meta.last_try_at,
+    lastOkAt: meta.last_ok_at,
+    items: count.n,
+    failures: failures.map((f) => ({
+      text: `${f.scope !== 'global' && f.courseLabel ? `「${f.courseLabel}」：` : ''}${FAIL_REASONS[f.reason] || f.reason}`, since: f.firstAt, count: f.count,
+    })),
+  };
 }
 
 /** GET /api/webclass/status */

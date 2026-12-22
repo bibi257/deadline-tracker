@@ -125,7 +125,7 @@ function prioritySection(items, target, nowMs) {
 /**
  * メール本文。feed は buildFeed の結果、target は "YYYY-MM-DD"。feed.items は buildFeed の順（締切日順）で並んでいること（節の並びがそれに頼っている）。
  * opts.nowMs は送る時刻。対象日より前の日のときだけ使い（翌日分）、当日分では渡しても本文は変わらない。翌日分では、まだ間に合う今夜の締切を期限切れと分けて先頭に出し、「今日」を日付で書く。
- * opts.webclassFailures（未解消かつ3回以上の WebClass 取り込み失敗の配列）があるときだけ末尾に節を足す（空なら従来と1文字も変わらない）。
+ * opts.webclassFailures（未解消かつ3回以上の WebClass 取り込み失敗の配列）・opts.webclassStale（取り込みが止まっていることの1行）は、あるときだけ末尾に足す（無ければ従来と1文字も変わらない）。
  */
 export function buildMailBody(feed, target, opts = {}) {
   const items = feed.items ?? [];
@@ -190,6 +190,7 @@ export function buildMailBody(feed, target, opts = {}) {
     out.push('※ 原因が解消して正常に同期されると、この表示は自動で消えます（容量警告の場合は不要な完了項目の整理等が必要です）。');
     out.push('');
   }
+  if (opts.webclassStale) out.push(opts.webclassStale, '');
   out.push('-- ');
   out.push(`この日付： ${target} ／ データ更新： ${feed.source_updated_at || '不明'}`);
   out.push('このメールは deadline-tracker の Cloudflare Worker が自動で送っています。返信不要です。');

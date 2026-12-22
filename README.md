@@ -127,6 +127,8 @@
 * **開始日時との食い違い**：新しい締切が、自分で付けた開始より前になった場合は、開始を外して画面で知らせます（そのままだと保存先が受け付けず、同期が止まるため。JSON の読み込みと起動時も同じ）。
 * **ローカル処理**：CSV ファイルは端末のブラウザ内のみで解析し、サーバーへは一切送信しません（実物 CSV は `.gitignore` で除外済み）。
 * **自動取り込み（拡張機能）**：ブラウザ拡張機能からログイン済み WebClass を読み取り自動同期したい場合は [`extension/`](extension/README.md) と [docs/WEBCLASS-IMPORT.md](docs/WEBCLASS-IMPORT.md) を参照してください（手動 CSV 取り込みと併用可能）。
+* **取り込みの状況**：設定の「WebClass 自動取り込みの設定」の「取り込みの状況を確かめる」で、最後に取り込んだ時刻・件数・続いている失敗を見られます。3日を超えて止まると、朝の一覧と締切メールの末尾に1行出ます（14日を超えたら、長期休暇とみなして出しません）。
+* **締切の変更**：自分で編集した予定は上書きしません。WebClass の締切が変わったときは、カードに新しい締切が出るので「反映する」か「このまま」を選びます。早まったものは、朝の一覧の先頭でも知らせます。
 
 ### 2.5 端末間同期とデータ保護
 
@@ -465,6 +467,7 @@ deadline-tracker（Public）
 | `POST /api/webclass/sync` | WebClass 拡張機能向け：取得した課題・資料データを差分マージ保存する（`WEBCLASS_SYNC_TOKEN` で認証。`?dry=1` は比較のみ、詳細は [docs/WEBCLASS-IMPORT.md](docs/WEBCLASS-IMPORT.md)） |
 | `POST /api/webclass/failure` | WebClass 拡張機能向け：失敗ログの記録（3回以上未解消のみ締切メールへ掲載、`WEBCLASS_SYNC_TOKEN` で認証） |
 | `GET /api/webclass/status` | WebClass 拡張機能向け：最終同期状態と未解消失敗件数の取得（`WEBCLASS_SYNC_TOKEN` で認証） |
+| `GET /api/webclass/summary` | 設定の画面向け：WebClass の取り込みの状況（最後に取り込んだ時刻・件数・続いている失敗）の取得（`APP_KEY` で認証） |
 | `GET /api/notes/weekly` / `POST /api/notes/weekly` | claude-notes 週次まとめ通知の状態取得／受け付け（`NOTES_DIGEST_TOKEN` で認証。詳細は [docs/NOTES-WEEKLY.md](docs/NOTES-WEEKLY.md)） |
 | `GET /api/discord/preview` | Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。保存・投稿はしない）。`?hours=48` で直近 N 時間分、`?raw=1` で API 応答の項目名も返す |
 

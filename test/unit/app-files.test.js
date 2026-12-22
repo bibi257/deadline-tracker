@@ -42,7 +42,7 @@ test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券�
     h, DOW:['日','月','火','水','木','金','土'], cardStateOf:(it)=>({cls:it.done?'done':(Math.round((new Date(it.due).setHours(0,0,0,0)-new Date(2026,11,17))/86400000)<=3?'soon':'near'),badge:null}), remainText:(it)=>it.remain||({n:3,u:'日後',w:'水曜'}), daysBetween:(a,b)=>Math.round((new Date(b.getFullYear(),b.getMonth(),b.getDate())-new Date(2026,11,17))/86400000),
     tileNumClass:()=>'', progressOf:()=>20, isRepeating:()=>false, isStale:()=>false, parseItemDate:(it)=>new Date(it.due),
     escHtml:(x)=>String(x), fmtDay:(d)=>`${d.getMonth()+1}/${d.getDate()}`, isTimeBlock:()=>false, fmtTime:()=>'', fmtDue:()=> '締切',
-    aiTagHtml:()=>'', itemColor:()=> '#123456', swatch:()=>'', catIcon:()=>'', classTagHtml:()=>'', wireChecklist(){}, techoStyle:()=>false,
+    aiTagHtml:()=>'', itemColor:()=> '#123456', swatch:()=>'', catIcon:()=>'', classTagHtml:()=>'', wcDueHtml:()=>'', wireChecklist(){}, techoStyle:()=>false,
     toLocalISO:()=> '2026-12-17', tomorrowKey:()=> '2026-12-18', isRepeating:()=>false, isStale:()=>false,
     openDialog(){}, saveAsTemplate(){}, downloadICS(){}, complete(){}, confirm:()=>false, animateCardOut(){}, deleteItem(){},
     db:{completions:[],items:[]}, save(){}, render(){}, scheduleAutoSync(){}, unnotePickDone(){},

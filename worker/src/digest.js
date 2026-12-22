@@ -189,6 +189,16 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
     }
   }
 
+  // WebClass で締切が早まったのに、期日帳では自分の編集を守って前の締切のままの予定（wcNewDue は webclass-sync.js の noteNewDue が付ける）。
+  // 出し忘れにつながるので、対象の日数に関わらず先頭で知らせる。遅くなったものは、カードだけに出す
+  const earlier = rows.filter((r) => r.rep === 'none' && parsable(r.it.wcNewDue) && ep(r.it.wcNewDue) < r.epoch).sort((a, b) => ep(a.it.wcNewDue) - ep(b.it.wcNewDue));
+  let topSection = pickSection;
+  if (earlier.length) {
+    topSection = `\n## ⚠️ WebClass の締切が早まりました（${earlier.length}件）\n`;
+    for (const r of earlier) topSection += `- **${clean(alt(r.it.title, ''))}**\n  ${fmtWhen(Date.parse(r.it.wcNewDue), false)}（期日帳は ${fmtWhen(r.epoch * 1000, r.it.allDay === true)} のまま）\n`;
+    topSection += `-# アプリのカードで「反映する」か「このまま」を選ぶと消えます\n${pickSection}`;
+  }
+
   const todayJst = `${jstParts(nowS * 1000).mo}月${jstParts(nowS * 1000).d}日（${DOW[jstDow(nowS * 1000)]}）`;
   // リンクは <> で囲む（囲まないと Discord がリンク先のプレビューカードを表示する）
   const linkSection = appUrl
@@ -197,7 +207,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
 
   if (!main.length) {
     return {
-      content: `# 📋 ${APP_NAME}\n### ${todayJst}の連絡\n${pickSection}\n## ⏳ ${windowDays}日以内の締切\n-# 予定はありません\n${repSection}${laterSection}${linkSection}`,
+      content: `# 📋 ${APP_NAME}\n### ${todayJst}の連絡\n${topSection}\n## ⏳ ${windowDays}日以内の締切\n-# 予定はありません\n${repSection}${laterSection}${linkSection}`,
       warnings,
     };
   }
@@ -244,7 +254,7 @@ export function buildDigest(data, { now, windowDays = 7, appUrl = '', doneLinks 
     }
   }
 
-  let content = `# 📋 ${APP_NAME}\n### ${todayJst}の連絡\n${pickSection}`;
+  let content = `# 📋 ${APP_NAME}\n### ${todayJst}の連絡\n${topSection}`;
   if (stale > 0) {
     content += `\n## ⚠️ 長く残っています（${stale}件）\n${staleLines}`;
     if (stale > 3) content += `-# ほか ${stale - 3}件 · ${dueRange(staleHidden)}\n`;

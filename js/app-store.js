@@ -4,7 +4,7 @@
 
 
 /* 画面に依存しない計算は app-calc.js（index.html で先に読む）。今までどおりの名前で受け取る */
-var pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, shiftToDay=DTCalc.shiftToDay, shiftDateKey=DTCalc.shiftDateKey, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth, isTimeBlock=DTCalc.isTimeBlock, buildDueStart=DTCalc.buildDueStart, dropStartAfterDue=DTCalc.dropStartAfterDue, linkParts=DTCalc.linkParts, memoLinks=DTCalc.memoLinks, stripAutoMarks=DTCalc.stripAutoMarks,
+var pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, shiftToDay=DTCalc.shiftToDay, shiftDateKey=DTCalc.shiftDateKey, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth, isTimeBlock=DTCalc.isTimeBlock, buildDueStart=DTCalc.buildDueStart, dropStartAfterDue=DTCalc.dropStartAfterDue, wcNewDueOf=DTCalc.wcNewDueOf, linkParts=DTCalc.linkParts, memoLinks=DTCalc.memoLinks, stripAutoMarks=DTCalc.stripAutoMarks,
     WC=DTWebClass,
     ICON_PX=DTCalc.ICON_PX, isIconData=DTCalc.isIconData, cleanCatIcons=DTCalc.cleanCatIcons, iconCropRect=DTCalc.iconCropRect, encodeIcon=DTCalc.encodeIcon,
     dcCleanDropped=DTCalc.dcCleanDropped, dcDropAdd=DTCalc.dcDropAdd, dcDropUndo=DTCalc.dcDropUndo,
@@ -313,6 +313,7 @@ function normalizeItemTypes(it, meta){
   if(fixed.fromRepKey!==undefined && typeof fixed.fromRepKey!=="string") delete fixed.fromRepKey;
   if(fixed.classId!==undefined && typeof fixed.classId!=="string") delete fixed.classId; // 時間割の授業とのつながり（文字列だけ。Worker の検査と同じ）
   if(typeof fixed.place==="string" && fixed.place.length>100) fixed.place=fixed.place.slice(0,100); // 登録の画面の上限（100字）に切り詰める。Worker の検査（itemrules.js）と同じ上限
+  if(fixed.wcNewDue!==undefined && typeof fixed.wcNewDue!=="string") delete fixed.wcNewDue; // WebClass で変わった締切（文字列だけ。Worker の検査と同じ）
   if(fixed.rep!==undefined && typeof fixed.rep!=="string") fixed.rep="none";
   if(fixed.rep && ["weekly","biweekly","monthly","yearly"].indexOf(fixed.rep)<0) fixed.rep="none";
   if(fixed.rep && fixed.rep!=="none" && typeof fixed.repCount!=="number") fixed.repCount=0;

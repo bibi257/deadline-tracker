@@ -4,9 +4,9 @@ import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import worker from '../../worker/src/index.js';
-import { previewMail } from '../../worker/src/jobs.js';
+import { CRON_DIGEST, previewMail, runScheduled } from '../../worker/src/jobs.js';
 import { runMaintenance } from '../../worker/src/maintenance.js';
-import { FAIL_MAIL_THRESHOLD, WC_AUTO_END, WC_AUTO_START, sanitizeBodyText, summarizeWebclassMemoForMail } from '../../worker/src/webclass-sync.js';
+import { FAIL_MAIL_THRESHOLD, SYNC_STALE_MAX_SEC, SYNC_STALE_SEC, WC_AUTO_END, WC_AUTO_START, sanitizeBodyText, summarizeWebclassMemoForMail, webclassStaleNote } from '../../worker/src/webclass-sync.js';
 import { parseNow } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
 
@@ -1114,3 +1114,141 @@ test('詳細が未取得の項目（detailMissing）が残っているときは�
   assert.equal((await metaOf(env)).last_ok_at, clock.t);
 });
 
+/** 1回取り込んで、期日帳でメモに1行足した（以後は上書きされない）状態にする */
+async function editedOnce(t) {
+  await t.call('POST', '/api/webclass/sync', { body: makeBatch() });
+  const doc = await t.getDoc();
+  doc.data.items[0].memo = `自分のメモ\n\n${doc.data.items[0].memo}`;
+  await t.putDoc(doc.data, doc.rev);
+}
+/** 締切だけを変えて取り込み、その項目を返す */
+async function syncDue(t, dueAt, extra = {}) {
+  t.clock.t += 3600;
+  const b = makeBatch();
+  Object.assign(b.items[0], { dueAt }, extra);
+  assert.equal((await t.call('POST', '/api/webclass/sync', { body: b })).status, 200);
+  return (await t.getDoc()).data.items[0];
+}
+const DUE = '2026-12-20T14:59:00.000Z'; // makeBatch の締切
+
+test('編集済みの項目で WebClass の締切が変わったら、締切は変えずに wcNewDue へ残す。「このまま」のあとは、また変わるまで付けない（#227）', async () => {
+  const t = await setup();
+  await editedOnce(t);
+  let it = await syncDue(t, '2026-12-18T14:59:00.000Z');
+  assert.equal(it.due, DUE);
+  assert.equal(it.wcNewDue, '2026-12-18T14:59:00.000Z');
+
+  const doc = await t.getDoc();
+  delete doc.data.items[0].wcNewDue; // 画面で「このまま」を選んだ
+  assert.equal((await t.putDoc(doc.data, doc.rev)).status, 200);
+  it = await syncDue(t, '2026-12-18T14:59:00.000Z', { title: '第5回 設計レポート（改）' }); // 締切は前回と同じで、題名だけ変わった
+  assert.match(it.memo, /題名変更/);
+  assert.equal(it.wcNewDue, undefined);
+
+  it = await syncDue(t, '2026-12-19T14:59:00.000Z', { title: '第5回 設計レポート（改）' });
+  assert.equal(it.wcNewDue, '2026-12-19T14:59:00.000Z', '次に変わったら、また知らせる');
+  it = await syncDue(t, DUE, { title: '第5回 設計レポート（改）' });
+  assert.equal(it.wcNewDue, undefined, '期日帳の締切と同じに戻ったら、知らせを消す');
+});
+
+test('wcNewDue は、上書きできる項目・完了した項目・締切がなくなった項目には付けない（#227）', async () => {
+  const plain = await setup();
+  await plain.call('POST', '/api/webclass/sync', { body: makeBatch() });
+  let it = await syncDue(plain, '2026-12-18T14:59:00.000Z');
+  assert.deepEqual([it.due, it.wcNewDue], ['2026-12-18T14:59:00.000Z', undefined], '編集していなければ、締切が変わる');
+
+  const t = await setup();
+  await editedOnce(t);
+  await syncDue(t, '2026-12-18T14:59:00.000Z');
+  it = await syncDue(t, null);
+  assert.equal(it.wcNewDue, undefined, '締切がなくなった');
+  const doc = await t.getDoc();
+  doc.data.items[0].done = true;
+  await t.putDoc(doc.data, doc.rev);
+  it = await syncDue(t, '2026-12-19T14:59:00.000Z');
+  assert.equal(it.wcNewDue, undefined, '完了している');
+});
+
+const DAY = 86400;
+const stale = (t) => webclassStaleNote(t.env, t.clock.t);
+
+test('取り込みが3日を超えて止まったら1行で知らせる。使っていない・14日を超えて止まったままのときは知らせない（#226）', async () => {
+  const t = await setup();
+  assert.equal(await stale(t), null, '一度も取り込んでいない');
+  await t.call('POST', '/api/webclass/sync', { body: makeBatch() }); // 12/17 8:30
+  t.clock.t += SYNC_STALE_SEC;
+  assert.equal(await stale(t), null, 'ちょうど3日');
+  t.clock.t += 60;
+  const note = '⚠️ WebClass の取り込みが3日以上できていません（最後の取り込み：12/17 08:30）。PC で拡張機能を確かめてください';
+  assert.equal(await stale(t), note);
+  const { body } = await previewMail(t.env, t.clock.t * 1000, 'today');
+  assert.ok(body.includes(`\n\n${note}\n\n-- \n`), 'メールは末尾に1行');
+  t.clock.t = BASE_NOW + SYNC_STALE_MAX_SEC;
+  assert.equal(await stale(t), note);
+  t.clock.t += 60;
+  assert.equal(await stale(t), null, '使うのをやめた・長期休暇とみなす');
+});
+
+test('ログイン切れが続くときは、試していても知らせる。一部だけ読めた回が続くとき・容量の警告だけのときは知らせない（#226）', async () => {
+  const t = await setup();
+  await t.call('POST', '/api/webclass/sync', { body: makeBatch() });
+  t.clock.t += DAY;
+  const from = t.clock.t;
+  for (let i = 0; i < 4; i++) {
+    await t.call('POST', '/api/webclass/failure', { body: { reason: 'auth_expired' } });
+    t.clock.t += DAY;
+  }
+  assert.equal(await stale(t), '⚠️ WebClass の取り込みが3日以上できていません（12/18 08:30 から：ログイン切れのため取り込めませんでした）。PC で拡張機能を確かめてください');
+  assert.equal(t.clock.t - from, 4 * DAY);
+
+  // 詳細がそろうまでの回：締切は読めているので、last_ok_at が進まなくても止まってはいない
+  for (let i = 0; i < 5; i++) {
+    await t.call('POST', '/api/webclass/sync', { body: makeBatch({ items: [{ ...makeBatch().items[0], detailMissing: true }] }) });
+    t.clock.t += DAY;
+    assert.equal(await stale(t), null);
+  }
+  await t.env.DB.prepare("INSERT OR REPLACE INTO webclass_sync_fail (scope, reason, first_at, last_at) VALUES ('global', 'payload_limit', 1, 1)").run();
+  assert.equal(await stale(t), null);
+});
+
+test('朝の一覧に、WebClass の取り込みが止まっている1行を添える。記録を読めなくても一覧は送る（#226）', async () => {
+  const posts = [];
+  const t = await setup(undefined, {
+    DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/x', SLEEP: async () => {},
+    FETCH: async (_url, init) => { posts.push(JSON.parse(init.body).content); return new Response('{}', { status: 200 }); },
+  });
+  await t.call('POST', '/api/webclass/sync', { body: makeBatch() });
+  await runScheduled(CRON_DIGEST, t.env, t.clock.t + DAY);
+  assert.doesNotMatch(posts.join('\n'), /WebClass の取り込み/);
+  posts.length = 0;
+  await runScheduled(CRON_DIGEST, t.env, t.clock.t + 4 * DAY);
+  assert.match(posts.at(-1), /^⚠️ WebClass の取り込みが3日以上できていません/);
+  posts.length = 0;
+  await t.env.DB.prepare('DROP TABLE webclass_sync_meta').run();
+  await runScheduled(CRON_DIGEST, t.env, t.clock.t + 5 * DAY);
+  assert.match(posts[0], /締切/);
+});
+
+test('取り込みの状況（summary）は APP_KEY で読める。取り込み専用の鍵・鍵なしでは読めない（#226）', async () => {
+  const t = await setup();
+  const get = async (key = APP_KEY) => t.call('GET', '/api/webclass/summary', { key });
+  assert.equal((await get(WC_TOKEN)).status, 401);
+  assert.equal((await get(null)).status, 401);
+  assert.deepEqual((await get()).body, { ok: true, state: 'none', failures: [] });
+
+  await t.call('POST', '/api/webclass/sync', { body: makeBatch() });
+  const at = t.clock.t;
+  assert.deepEqual((await get()).body, { ok: true, state: 'ok', lastTryAt: at, lastOkAt: at, items: 1, failures: [] });
+
+  t.clock.t += DAY;
+  await t.call('POST', '/api/webclass/sync', { body: makeBatch({ courses: [{ ...makeBatch().courses[0], status: 'partial', reason: 'partial_course' }] }) });
+  let { body } = await get();
+  assert.deepEqual([body.state, body.lastTryAt, body.lastOkAt], ['partial', at + DAY, at]);
+  assert.deepEqual(body.failures, [{ text: '「架空情報システム概論」：一部の教材を読み取れませんでした', since: at + DAY, count: 1 }]);
+
+  t.clock.t += DAY;
+  await t.call('POST', '/api/webclass/failure', { body: { reason: 'auth_expired' } });
+  ({ body } = await get());
+  assert.equal(body.state, 'failed');
+  assert.equal(body.failures[0].text, 'ログイン切れのため取り込めませんでした');
+});

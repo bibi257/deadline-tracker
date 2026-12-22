@@ -2000,3 +2000,13 @@ test('stripAutoMarks: Worker が書く、自動取得の区切りの行だけを
   const { stripAutoMarks } = loadAppFunctions(['stripAutoMarks']);
   assert.equal(stripAutoMarks(`自分のメモ\n${WC_AUTO_START}\n【科目】架空\n${WC_AUTO_END}\n追記`), '自分のメモ\n【科目】架空\n追記');
 });
+
+test('wcNewDueOf: 知らせる締切があるときだけ Date を返す（#227）', () => {
+  const { wcNewDueOf } = loadAppFunctions(['wcNewDueOf'], {});
+  const base = { due: '2026-12-20T14:59:00.000Z', done: false, wcNewDue: '2026-12-18T14:59:00.000Z' };
+  assert.equal(wcNewDueOf(base).toISOString(), base.wcNewDue);
+  for (const other of [{ done: true }, { wcNewDue: undefined }, { wcNewDue: 'あした' }, { wcNewDue: 5 }, { wcNewDue: base.due }]) {
+    assert.equal(wcNewDueOf({ ...base, ...other }), null, JSON.stringify(other));
+  }
+  assert.equal(wcNewDueOf(undefined), null);
+});

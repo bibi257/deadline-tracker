@@ -37,17 +37,33 @@ function webclassSection(){
   el.querySelector(".wc-ex-note").appendChild(clr);
   return el;
 }
+/* 取り込みの状況（Worker の /api/webclass/summary）を、設定に出す行にする。形は cfCheckButton の lines */
+function wcSummaryLines(j){
+  if(!j || !j.state || j.state==="none") return [{text:"まだ取り込んでいません。"}];
+  var last=j.lastTryAt ? fmtNotifyAt(j.lastTryAt) : "記録なし", ok=j.lastOkAt ? fmtNotifyAt(j.lastOkAt) : "まだありません";
+  var out=[];
+  if(j.state==="failed") out.push({cls:"notify-fail", text:"取り込めていません（最後に試した日時："+last+"）"});
+  else out.push({text:"最後の取り込み："+last+(j.state==="partial" ? "（一部だけ。残りは次の回に読み取ります）" : "（すべて読み取れました）")});
+  if(j.state!=="ok") out.push({text:"最後にすべて読み取れた日時："+ok});
+  out.push({text:"今学期の取り込み済み："+(j.items||0)+"件"});
+  (Array.isArray(j.failures) ? j.failures : []).forEach(function(f){
+    out.push({cls:"notify-fail", text:f.text+"（"+fmtNotifyAt(f.since)+" から "+f.count+"回）"});
+  });
+  return out;
+}
 /* WebClass 自動取り込み（拡張機能 → Worker API）で取り込む種類・ジャンル・条件をページ側で調整する */
 function webclassSyncSettingsSection(){
   var cfg=cleanWcConfig(db.wcConfig);
   db.wcConfig=cfg;
   var el=h('<div class="sec"><h3>WebClass 自動取り込みの設定</h3>'+
     '<p class="note-m mb-10">ブラウザ拡張から同期するときに取り込む種類・ジャンル（カテゴリ）・条件を調整できます（変更後に同期すると、次回の取り込みから反映されます）。</p>'+
+    (CF===true?'<div class="wc-cfg-sub">取り込みの状況</div><div class="row wc-sum-row"></div><div class="notify-log mb-10" role="status"></div>':'')+
     '<div class="wc-cfg-sub">取り込む種類と割り当てジャンル</div>'+
     '<div class="wc-cfg-kinds"></div>'+
     '<div class="wc-cfg-sub">取り込む条件</div>'+
     '<div class="wc-cfg-opts"></div>'+
-    '<div class="row mt-10"></div></div>');
+    '<div class="row mt-10 wc-cfg-reset"></div></div>');
+  if(CF===true) el.querySelector(".wc-sum-row").appendChild(cfCheckButton("取り込みの状況を確かめる", "/webclass/summary", el.querySelector(".notify-log"), wcSummaryLines));
 
   var catChoices=db.categories.slice();
   ["課題","提出物","資料"].forEach(function(c){ if(catChoices.indexOf(c)<0) catChoices.push(c); });
@@ -111,7 +127,7 @@ function webclassSyncSettingsSection(){
     db.wcConfig=defaultWcConfig();
     save(); scheduleAutoSync(); render(); toast("初期設定に戻しました");
   };
-  el.querySelector(".row").appendChild(resetBtn);
+  el.querySelector(".wc-cfg-reset").appendChild(resetBtn);
   return el;
 }
 var WC_FILTERS=[["all","すべて"],["open","期限内"],["over","期限切れ"],["done","提出済み"],["self","自習用"],["nodue","締切なし"]];
