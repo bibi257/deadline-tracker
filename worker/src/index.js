@@ -42,6 +42,7 @@ import { HttpError, readJson } from './http.js';
 import { DISCORD_SCHEMA, collect } from './discord.js';
 import { DISCORD_IMPORT_SCHEMA, getPending, postImport } from './discord-import.js';
 import { NOTES_WEEKLY_SCHEMA, getNotesWeekly, postNotesWeekly } from './notes-weekly.js';
+import { getPhotoSample } from './photo-sample.js';
 import { WEBCLASS_SYNC_SCHEMA, getWebclassStatus, getWebclassSummary, postWebclassFailure, postWebclassSync } from './webclass-sync.js';
 
 const MIN_KEY_LENGTH = 24;
@@ -610,6 +611,11 @@ async function route(env, request) {
     await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
     const r = await postImport(env, now(env), url, await readJson(request, 200_000), { appendItems: (build) => appendItems(env, build), loadDoc: () => loadRaw(env) });
     return json(r, r.valid === false ? 422 : 200); // 形が合わないときは 422（ジョブは problems を見て1回だけ作り直す）
+  }
+  if (path === '/api/discord/photo-sample' && method === 'GET') {
+    await authorize(env, request, 'DISCORD_IMPORT_TOKEN');
+    const image = getPhotoSample(url);
+    return image instanceof Uint8Array ? text(image, 'image/png') : json(image);
   }
   if (path === '/api/notes/weekly' && ['GET', 'POST'].includes(method)) {
     const token = secret(env, 'NOTES_DIGEST_TOKEN');
