@@ -20,6 +20,7 @@
 //   POST /api/webclass/sync     WebClass 自動取り込みバッチを受け取り、差分マージ保存する（WEBCLASS_SYNC_TOKEN）。?dry=1 は検査と計算だけ
 //   POST /api/webclass/failure  WebClass 自動取り込みの失敗記録（WEBCLASS_SYNC_TOKEN）
 //   GET  /api/webclass/status   WebClass 自動取り込みの最新状態と未解消エラー一覧（WEBCLASS_SYNC_TOKEN）
+//   GET  /api/discord/photo-sample  写真からの取り込みの試作：架空の画像（DISCORD_IMPORT_TOKEN）
 //   GET  /api/webclass/summary  WebClass 自動取り込みの状況（設定の画面に出す。APP_KEY）
 //   GET  /api/usage             AI 使用量の取得（USAGE_TOKEN）
 //   PUT  /api/usage             AI 使用量の保存（USAGE_TOKEN）

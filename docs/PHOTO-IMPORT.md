@@ -24,6 +24,8 @@
 
 ## 段階1の試し方
 
+Muse は、毎晩の取り込みのジョブを動かしている AI サービスです。`dt_api.py` は、Worker を鍵つきで呼ぶための Muse 側のコマンドです（どちらも [DISCORD-IMPORT.md](DISCORD-IMPORT.md) の「定期実行と運用」）。
+
 次の文を Muse に貼ります。毎晩のジョブの文は変えません。この試作は、受付番号も予定も作らず、毎晩の取り込みに影響しません。
 
 ```
@@ -39,4 +41,6 @@
 使ってよいのは、上の URL への dt_api.py と、画像の保存・変換だけです。
 ```
 
-正しい答えは `test/unit/photo-sample.test.js` の先頭にあります（AI には見せません）。
+答え合わせは、元の画像と見比べて行います。このリポジトリは公開なので、正しい答えはここに書きません。
+
+段階2を作るときに、試作の API（`/api/discord/photo-sample`）、`worker/src/photo-sample.js` とそのテスト、README の2行を消します。
