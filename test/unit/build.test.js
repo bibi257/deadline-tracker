@@ -15,14 +15,6 @@ test('build: 画面のファイルと privacy.html を web/ にそろえる', ()
   }
 });
 
-test('移行用の写し（2026年12月中旬に削除予定）: web/app.js と web/styles.css は、移す前の場所を取りに来る古い画面のため。中身は新しい場所と同じで、ルートには置かない', () => {
-  execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: root.pathname, stdio: 'pipe' });
-  assert.equal(read('web/app.js'), read('js/app.js'), 'web/app.js は js/app.js と同じ中身');
-  assert.equal(read('web/styles.css'), read('css/styles.css'), 'web/styles.css は css/styles.css と同じ中身');
-  assert.equal(existsSync(new URL('app.js', root)), false, 'ルートに app.js を置かない');
-  assert.equal(existsSync(new URL('styles.css', root)), false, 'ルートに styles.css を置かない');
-});
-
 test('プライバシーポリシー: 使う権限・目的・第三者に渡さないこと・Google の限定的な使用・連絡先を書いている。個人情報は書かない', () => {
   const html = read('privacy.html');
   assert.match(html, /<title>プライバシーポリシー/);

@@ -95,10 +95,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const f of files) await cp(`${root}${f}`, `${out}${f}`);
   for (const d of dirs) await cp(`${root}${d}`, `${out}${d}`, { recursive: true });
   await cp(`${root}assets`, `${out}assets`, { recursive: true });
-  // 移行用。2026年12月中旬に削除予定：開きっぱなしの古い画面は、移す前の /app.js と /styles.css を取りに行く。
-  // ここに写しが無いと 404 になり、古い画面は更新を検知できない。写しは web/ だけに出し、ルートには置かない
-  await cp(`${root}js/app.js`, `${out}app.js`);
-  await cp(`${root}css/styles.css`, `${out}styles.css`);
   const text = (f) => readFile(`${root}${f}`, 'utf8');
   const [index, css, sw, boot, ...scriptTexts] = await Promise.all(['index.html', 'css/styles.css', 'service-worker.js', 'js/theme-boot.js', ...APP_SCRIPTS].map(text));
   // ルートのファイルは `dev` のまま（手で版番号を更新しない）。web/ には、内容のハッシュと日時を自動で入れる
