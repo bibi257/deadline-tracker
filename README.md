@@ -419,6 +419,7 @@ deadline-tracker（Public）
 │   ├── discord.js                        Discord の転送用チャンネルの読み取り（取り込みのフェーズ2）
 │   ├── discord-import.js                 取り込みのジョブとのやり取り・AI 出力の検査（フェーズ3）
 │   ├── discord-sample.js                 取り込みの確認用の架空データ
+│   ├── photo-sample.js                   写真からの取り込みの試作用の架空の画像
 │   └── webclass-sync.js                  WebClass 自動取り込み拡張機能向け同期・失敗記録 API
 ├── extension/                            WebClass 自動取り込み Chrome 拡張（MV3・[`extension/README.md`](extension/README.md)）
 ├── widgets/scriptable/                   iPhone ウィジェット（締切・AI 使用量）
@@ -469,6 +470,7 @@ deadline-tracker（Public）
 | `GET /api/webclass/status` | WebClass 拡張機能向け：最終同期状態と未解消失敗件数の取得（`WEBCLASS_SYNC_TOKEN` で認証） |
 | `GET /api/webclass/summary` | 設定の画面向け：WebClass の取り込みの状況（最後に取り込んだ時刻・件数・続いている失敗）の取得（`APP_KEY` で認証） |
 | `GET /api/notes/weekly` / `POST /api/notes/weekly` | claude-notes 週次まとめ通知の状態取得／受け付け（`NOTES_DIGEST_TOKEN` で認証。詳細は [docs/NOTES-WEEKLY.md](docs/NOTES-WEEKLY.md)） |
+| `GET /api/discord/photo-sample` | 写真からの取り込みの試作：架空の画像を返す（`DISCORD_IMPORT_TOKEN` で認証。`?name=shift` か `notice`、`&as=json` で base64。詳細は [docs/PHOTO-IMPORT.md](docs/PHOTO-IMPORT.md)） |
 | `GET /api/discord/preview` | Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。保存・投稿はしない）。`?hours=48` で直近 N 時間分、`?raw=1` で API 応答の項目名も返す |
 
 ### 定時処理（Cron Triggers）
