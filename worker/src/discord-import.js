@@ -12,7 +12,7 @@ import { HttpError } from './http.js';
 import { collect, fetchImage, saveCursors } from './discord.js';
 import { postDiscord, splitLines } from './digest.js';
 import { readConfig } from './jobs.js';
-import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
+import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_FIXED_SHIFTS, SAMPLE_IMAGES, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
 import { PHOTO_SAMPLES } from './photo-sample.js';
 import { dateStr, jstDow, timeStr } from './time.js';
 import { APP_NAME } from './brand.js';
@@ -31,6 +31,7 @@ const RECORD_RETRIES = 3; // 記録の書き込みの再試行の上限（最初
 const RECORD_RETRY_MS = 500; // 再試行の間隔（ミリ秒）
 const MAX_DEADLINES = 50;
 const MAX_TEXT = 300;
+const MAX_SUMMARY = 50; // 振り返りの要点・対応が必要・情報のみの、それぞれの件数の上限（投稿が何通にも分かれて、途中で失敗しないように）
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CONF = ['high', 'medium', 'low'];
@@ -79,13 +80,30 @@ export function categoriesOf(data) {
   return list.length ? list : DEFAULT_CATEGORIES;
 }
 
+/**
+ * 固定シフト（シークレット DISCORD_FIXED_SHIFTS）。「水 17:00-21:00,土 9:00-13:00」の形を [{ weekday, start_time, end_time }] に。
+ * シフトの写真に時刻が出ていない日の、時刻の補いに使う（docs/PHOTO-IMPORT.md）。勤務の予定は個人の情報なので、リポジトリに書かない
+ */
+export function parseFixedShifts(text) {
+  const shifts = [];
+  const warnings = [];
+  for (const part of String(text || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    const m = /^([日月火水木金土])曜?\s*(\d{1,2}:\d{2})\s*[-〜~]\s*(\d{1,2}:\d{2})$/.exec(part);
+    const [start, end] = m ? [m[2], m[3]].map((t) => t.padStart(5, '0')) : [];
+    if (m && HHMM.test(start) && HHMM.test(end) && start < end) shifts.push({ weekday: m[1], start_time: start, end_time: end });
+    else warnings.push('DISCORD_FIXED_SHIFTS に、読めない書き方があります（例：水 17:00-21:00,土 9:00-13:00）');
+  }
+  return { shifts, warnings };
+}
+
 /** GET /api/discord/pending。loadDoc は保存してある締切データ（なければ null）を返す */
 export async function getPending(env, nowSec, url, loadDoc = async () => null) {
   const categories = categoriesOf(await loadDoc());
   // ?sample=1 は架空のテストデータ（フェーズ3の確認用）。記録はせず、import でも dry=1 でしか受け付けない
   if (url.searchParams.get('sample') === '1') {
-    return { ok: true, batch: SAMPLE_BATCH, sample: true, ...runDate(SAMPLE_NOW), categories, count: SAMPLE_MESSAGES.length, more: false, messages: SAMPLE_MESSAGES.map(forAi), warnings: [] };
+    return { ok: true, batch: SAMPLE_BATCH, sample: true, ...runDate(SAMPLE_NOW), categories, fixed_shifts: parseFixedShifts(SAMPLE_FIXED_SHIFTS).shifts, count: SAMPLE_MESSAGES.length, more: false, messages: SAMPLE_MESSAGES.map(forAi), warnings: [] };
   }
+  const fixed = parseFixedShifts(env.DISCORD_FIXED_SHIFTS);
   let r;
   try {
     r = await collect(env, nowSec * 1000);
@@ -115,7 +133,7 @@ export async function getPending(env, nowSec, url, loadDoc = async () => null) {
     env.DB.prepare("INSERT INTO discord_batch (id, created_at, status, ids, cursors) VALUES (?, ?, 'pending', ?, ?)")
       .bind(batch, nowSec, JSON.stringify(ids), JSON.stringify(cursors)),
   ]);
-  return { ok: true, batch, ...runDate(nowSec * 1000), categories, count: picked.length, more, messages: picked, warnings: r.warnings };
+  return { ok: true, batch, ...runDate(nowSec * 1000), categories, fixed_shifts: fixed.shifts, count: picked.length, more, messages: picked, warnings: [...r.warnings, ...fixed.warnings] };
 }
 
 /** バイト列を base64 に。まとめて文字にすると引数が多すぎて落ちるので、区切って変換する */
@@ -128,13 +146,13 @@ function toBase64(bytes) {
 /**
  * GET /api/discord/image?batch=&message_id=&n=。{ type, base64 } を返す。
  * 有効な受付番号で渡したメッセージの添付だけを渡す（鍵を持っていても、ほかのメッセージの画像は取れない）。
- * ?batch=sample なら、架空の画像（message_id は shift か notice）
+ * ?batch=sample なら、架空データ（pending?sample=1）の画像
  */
 export async function getImage(env, nowSec, url) {
   const [batch, messageId, n] = ['batch', 'message_id', 'n'].map((k) => url.searchParams.get(k) ?? '');
   if (batch === SAMPLE_BATCH) {
-    if (!Object.hasOwn(PHOTO_SAMPLES, messageId)) throw new HttpError(404, '架空の画像が見つかりません');
-    return { type: 'image/png', base64: PHOTO_SAMPLES[messageId] };
+    if (!Object.hasOwn(SAMPLE_IMAGES, messageId)) throw new HttpError(404, '架空の画像が見つかりません');
+    return { type: 'image/png', base64: PHOTO_SAMPLES[SAMPLE_IMAGES[messageId]] };
   }
   if (!/^\d$/.test(n)) throw new HttpError(400, 'n は、images にある番号にしてください');
   const row = await env.DB.prepare('SELECT status, created_at, ids FROM discord_batch WHERE id = ?').bind(batch).first();
@@ -191,6 +209,7 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
   const p = [];
   const strArr = (v, name) => {
     if (!Array.isArray(v)) return p.push(`${name} は文字列の配列にしてください`);
+    if (v.length > MAX_SUMMARY) p.push(`${name} は${MAX_SUMMARY}件までにしてください`);
     v.forEach((s, i) => {
       if (!isStr(s) || !s.trim()) p.push(`${name}[${i}] は空でない文字列にしてください`);
       else if (s.length > MAX_TEXT) p.push(`${name}[${i}] が長すぎます（${MAX_TEXT}文字まで）`);
@@ -205,6 +224,7 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
     strArr(sm.info_only, 'summary.info_only');
     if (!Array.isArray(sm.action_needed)) p.push('summary.action_needed は配列にしてください');
     else {
+      if (sm.action_needed.length > MAX_SUMMARY) p.push(`summary.action_needed は${MAX_SUMMARY}件までにしてください`);
       sm.action_needed.forEach((a, i) => {
         if (!a || !isStr(a.text) || !a.text.trim() || a.text.length > MAX_TEXT) p.push(`summary.action_needed[${i}].text は${MAX_TEXT}文字までの空でない文字列にしてください`);
         if (!a || !isStr(a.message_id) || !Object.hasOwn(ids, a.message_id)) p.push(`summary.action_needed[${i}].message_id が、渡したメッセージのIDではありません`);
@@ -226,7 +246,7 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
         else if (isStr(d.due_date) && d.start_date > d.due_date) p.push(`${at}.start_date は due_date より前にしてください`);
       }
       // 開始の時刻（時間帯の予定・勤務）。初日（start_date。なければ due_date と同じ日）の時刻。なければ null（省略も可）。
-      // ジョブの指示（discord-task-prompt.md）には、写真を読み始める段階2b で足す。"HH:MM" は、文字のまま比べて前後が分かる
+      // "HH:MM" は、文字のまま比べて前後が分かる
       if (d.start_time !== null && d.start_time !== undefined) {
         if (!isStr(d.start_time) || !HHMM.test(d.start_time)) p.push(`${at}.start_time は "HH:MM" か null にしてください`);
         else if (!d.due_time) p.push(`${at}.start_time を書くときは、終わりの時刻を due_time に書いてください`);
@@ -325,6 +345,10 @@ export function checkSample(res) {
     const why = [];
     const dates = got.map((d) => d.due_date).sort();
     if (JSON.stringify(dates) !== JSON.stringify([...c.dates].sort())) why.push(`期日 ${JSON.stringify(dates)}（期待 ${JSON.stringify(c.dates)}）`);
+    const shifts = got.map((d) => `${d.start_date || d.due_date} ${d.start_time || 'なし'}-${d.due_time || 'なし'}`).sort();
+    if (c.shifts && JSON.stringify(shifts) !== JSON.stringify(c.shifts)) why.push(`勤務 ${JSON.stringify(shifts)}（期待 ${JSON.stringify(c.shifts)}）`);
+    const leaked = (c.never || []).filter((name) => JSON.stringify([got, res.summary]).includes(name));
+    if (leaked.length) why.push('ほかの人の名前が入っている');
     if (c.time && !got.some((d) => d.due_time === c.time)) why.push(`時刻 ${c.time} がない`);
     if (c.conf && !got.every((d) => d.confidence === c.conf)) why.push(`confidence が ${c.conf} でない`);
     if (c.note && !got.some((d) => isStr(d.note) && d.note.includes(c.note))) why.push(`note に「${c.note}」がない`);

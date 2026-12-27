@@ -43,6 +43,8 @@ export async function startApp() {
    */
   async function open({ items = [], ...rest } = {}) {
     const context = await browser.newContext({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block', viewport: { width: 1000, height: 900 } });
+    // 外への通信（Google Fonts）は止める。途中で書体が届くと配置がずれ、押したボタンから外れてクリックにならないことがある
+    await context.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort());
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     const problems = [];
