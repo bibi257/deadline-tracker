@@ -11,7 +11,6 @@
 - 配信: Cloudflare の Workers Builds が `main` から自動デプロイする（PR では「Workers Builds」のチェックが走る）。`web/` は `scripts/build.mjs` が作る生成物でコミットしない
 - Cloudflare への移行は完了（2026-11-04）。経緯は `docs/cloudflare-migration.md`。旧環境（GitHub Pages・`deadline-data`）は終了していて、守る必要はない
 - ルートの `index.html` の各スクリプトの `?v=`・`css/styles.css?v=`・`build-stamp`、`service-worker.js` の `CACHE_NAME` は `dev` のまま手で更新しない。`web/` はビルド（`scripts/build.mjs`）が内容のハッシュと日時に書き換える
-- 移行用（2026年12月中旬に削除予定）: `web/app.js` と `web/styles.css` は、移す前の場所を取りに来る古い画面のための写し。ルートには置かない。`scripts/build.mjs` と `test/unit/build.test.js` の該当箇所を、削除のときに一緒に消す。消す前に、使っているすべての端末で一度は新しい版を開いておくこと（開かれなかった古い画面は、二度と更新に気づけなくなる）
 
 ```
 worker/src/   API（認証・データの保存・世代バックアップ）
