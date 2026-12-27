@@ -9,6 +9,16 @@ import { loadAppFunctions } from '../support/appFns.js';
 const KEY = 'k'.repeat(32);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** 端末の通信が終わり、続けて4回（約60ms）新しい通信が始まらなくなるまで待つ。決まった時間だけ待つと、混んだ CI の機械で間に合わない */
+async function settle(d) {
+  const limit = Date.now() + 10_000;
+  for (let quiet = 0; quiet < 4;) {
+    await sleep(15);
+    quiet = d.pending ? 0 : quiet + 1;
+    if (Date.now() > limit) throw new Error('同期が終わりません');
+  }
+}
+
 before(() => { mock.method(console, 'log', () => {}); mock.method(console, 'error', () => {}); });
 after(() => mock.restoreAll());
 
@@ -39,7 +49,7 @@ function world() {
   function device(name, clock) {
     const mem = new Map();
     const d = {
-      name, toasts: [], confirms: [], dialogs: [], answers: [], states: [], busy: false, delay: 0, down: false, status: { textContent: '' },
+      name, toasts: [], confirms: [], dialogs: [], answers: [], states: [], busy: false, pending: 0, delay: 0, down: false, status: { textContent: '' },
       db: { items: [], quarantine: [], updatedAt: null, settings: { dayHour: 9 } },
       saved: [], local: [], storedCfg: undefined,
       store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v)) },
@@ -47,7 +57,11 @@ function world() {
     // intercept(url, opts, 本物の fetch) は応答を返す。応答を差し替えない要求は、本物（Worker）へ回す
     const g = {
       db: d.db, store: d.store, location: { origin: 'https://x.test' },
-      fetch: (u, o) => (d.intercept ? d.intercept(u, o, fetchToWorker) : d.down ? Promise.reject(new Error('offline')) : d.delay ? sleep(d.delay).then(() => fetchToWorker(u, o)) : fetchToWorker(u, o)),
+      fetch: (u, o) => {
+        d.pending += 1;
+        const res = d.intercept ? d.intercept(u, o, fetchToWorker) : d.down ? Promise.reject(new Error('offline')) : d.delay ? sleep(d.delay).then(() => fetchToWorker(u, o)) : fetchToWorker(u, o);
+        return Promise.resolve(res).finally(() => { d.pending -= 1; });
+      },
       toast: (m) => d.toasts.push(m),
       confirm: (m) => { d.confirms.push(m); return d.answers.length ? d.answers.shift() : false; },
       editingBusy: () => d.busy, setSrvState: (st) => d.states.push(st), autoSyncIfConfigured() {},
@@ -73,12 +87,12 @@ function world() {
     d.cfg = { kind: 'cf', api: 'https://x.test/api/data', headers: { Authorization: `Bearer ${KEY}` } };
     /** 締切を編集する（この端末の時計で updatedAt が付く） */
     d.edit = (title) => { d.db.items = [{ id: `i-${title}`, title, due: '2026-12-01T00:00:00.000Z' }]; d.db.updatedAt = clock(); d.ctx._editSeq += 1; d.store.set('sync-dirty', '1'); };
-    d.sync = async () => { d.ctx.doSync(d.cfg, d.status, false); await sleep(150); };
-    d.pull = async () => { d.ctx.proceedPull(d.cfg, d.status); await sleep(150); };
-    d.auto = async () => { d.ctx.runAutoSync(d.cfg); await sleep(150); };
+    d.sync = async () => { d.ctx.doSync(d.cfg, d.status, false); await settle(d); };
+    d.pull = async () => { d.ctx.proceedPull(d.cfg, d.status); await settle(d); };
+    d.auto = async () => { d.ctx.runAutoSync(d.cfg); await settle(d); };
     d.startBlock = async () => { await d.ctx.refreshThenAutoComplete(true); };
     d.start = async () => { await d.ctx.refreshThenAutoComplete(); }; // 起動時の処理
-    d.autoPull = async () => { d.ctx.autoPullWith(d.cfg); await sleep(150); };
+    d.autoPull = async () => { d.ctx.autoPullWith(d.cfg); await settle(d); };
     return d;
   }
   return { env, api, log, device, fetchToWorker, server: () => api('GET', '/api/data'), snapshots: () => api('GET', '/api/snapshots') };
