@@ -146,9 +146,9 @@ test('上限: 1件の本文は切り、合計の上限を超えた分は次の�
 });
 
 /** SAMPLE_EXPECT の shifts の1つ（例：'2027-01-04 21:00-01:00'）を、AI の出力の欄に分ける */
-const shiftOf = (s) => { const [, start_date, start_time, due_time] = /^(\S+) (.+)-(.+)$/.exec(s); return { start_date, start_time, due_time }; };
+const shiftOf = (s) => { const [, start_date, start_time, due_time] = /^(\S+) (.+)-(.+)$/.exec(s); return { start_date, start_time: start_time === 'なし' ? null : start_time, due_time: due_time === 'なし' ? null : due_time }; };
 
-test('架空データ: sample=1 で10ケースを渡し、期待どおりの出力なら全ケース合格、違えば理由を返す', async () => {
+test('架空データ: sample=1 で11ケースを渡し、期待どおりの出力なら全ケース合格、違えば理由を返す', async () => {
   const { call } = makeEnv([]);
   const p = await call('GET', '/api/discord/pending?sample=1');
   assert.equal(p.body.sample, true);
@@ -565,9 +565,19 @@ test('写真: 大きい画像は縮めたものを取り、だめなら元の画
 test('写真: 架空の画像は、架空データの受付番号とメッセージIDで取れる', async () => {
   const { call } = makeEnv([]);
   const photos = (await call('GET', '/api/discord/pending?sample=1')).body.messages.filter((m) => m.images);
-  assert.equal(photos.length, 2);
+  assert.equal(photos.length, 3);
   for (const m of photos) assert.match((await call('GET', imageUrl('sample', m.message_id, m.images[0]))).body.base64, /^iVBOR/);
   assert.equal((await call('GET', '/api/discord/image?batch=sample&message_id=constructor')).status, 404);
+});
+
+test('固定シフト: 設定の曜日と時刻を pending で渡す。読めない書き方は除いて知らせる', async () => {
+  const get = async (value) => (await makeEnv([], { DISCORD_FIXED_SHIFTS: value }).call('GET', '/api/discord/pending')).body;
+  const ok = await get(' 月 9:00-12:30, 土曜 13:00〜18:00 ');
+  assert.deepEqual(ok.fixed_shifts, [{ weekday: '月', start_time: '09:00', end_time: '12:30' }, { weekday: '土', start_time: '13:00', end_time: '18:00' }]);
+  assert.deepEqual(ok.warnings, []);
+  const bad = await get('月 9-12,火 18:00-17:00');
+  assert.deepEqual([bad.fixed_shifts, bad.warnings.length], [[], 2]);
+  assert.deepEqual((await get(undefined)).fixed_shifts, []);
 });
 
 test('勤務: start_time を開始にする。日をまたぐ勤務は start_date と合わせる。前後が逆・終わりなしは 422', async () => {

@@ -12,7 +12,7 @@ import { HttpError } from './http.js';
 import { collect, fetchImage, saveCursors } from './discord.js';
 import { postDiscord, splitLines } from './digest.js';
 import { readConfig } from './jobs.js';
-import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_IMAGES, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
+import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_FIXED_SHIFTS, SAMPLE_IMAGES, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
 import { PHOTO_SAMPLES } from './photo-sample.js';
 import { dateStr, jstDow, timeStr } from './time.js';
 import { APP_NAME } from './brand.js';
@@ -80,13 +80,30 @@ export function categoriesOf(data) {
   return list.length ? list : DEFAULT_CATEGORIES;
 }
 
+/**
+ * 固定シフト（シークレット DISCORD_FIXED_SHIFTS）。「水 17:00-21:00,土 9:00-13:00」の形を [{ weekday, start_time, end_time }] に。
+ * シフトの写真に時刻が出ていない日の、時刻の補いに使う（docs/PHOTO-IMPORT.md）。勤務の予定は個人の情報なので、リポジトリに書かない
+ */
+export function parseFixedShifts(text) {
+  const shifts = [];
+  const warnings = [];
+  for (const part of String(text || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    const m = /^([日月火水木金土])曜?\s*(\d{1,2}:\d{2})\s*[-〜~]\s*(\d{1,2}:\d{2})$/.exec(part);
+    const [start, end] = m ? [m[2], m[3]].map((t) => t.padStart(5, '0')) : [];
+    if (m && HHMM.test(start) && HHMM.test(end) && start < end) shifts.push({ weekday: m[1], start_time: start, end_time: end });
+    else warnings.push('DISCORD_FIXED_SHIFTS に、読めない書き方があります（例：水 17:00-21:00,土 9:00-13:00）');
+  }
+  return { shifts, warnings };
+}
+
 /** GET /api/discord/pending。loadDoc は保存してある締切データ（なければ null）を返す */
 export async function getPending(env, nowSec, url, loadDoc = async () => null) {
   const categories = categoriesOf(await loadDoc());
   // ?sample=1 は架空のテストデータ（フェーズ3の確認用）。記録はせず、import でも dry=1 でしか受け付けない
   if (url.searchParams.get('sample') === '1') {
-    return { ok: true, batch: SAMPLE_BATCH, sample: true, ...runDate(SAMPLE_NOW), categories, count: SAMPLE_MESSAGES.length, more: false, messages: SAMPLE_MESSAGES.map(forAi), warnings: [] };
+    return { ok: true, batch: SAMPLE_BATCH, sample: true, ...runDate(SAMPLE_NOW), categories, fixed_shifts: parseFixedShifts(SAMPLE_FIXED_SHIFTS).shifts, count: SAMPLE_MESSAGES.length, more: false, messages: SAMPLE_MESSAGES.map(forAi), warnings: [] };
   }
+  const fixed = parseFixedShifts(env.DISCORD_FIXED_SHIFTS);
   let r;
   try {
     r = await collect(env, nowSec * 1000);
@@ -116,7 +133,7 @@ export async function getPending(env, nowSec, url, loadDoc = async () => null) {
     env.DB.prepare("INSERT INTO discord_batch (id, created_at, status, ids, cursors) VALUES (?, ?, 'pending', ?, ?)")
       .bind(batch, nowSec, JSON.stringify(ids), JSON.stringify(cursors)),
   ]);
-  return { ok: true, batch, ...runDate(nowSec * 1000), categories, count: picked.length, more, messages: picked, warnings: r.warnings };
+  return { ok: true, batch, ...runDate(nowSec * 1000), categories, fixed_shifts: fixed.shifts, count: picked.length, more, messages: picked, warnings: [...r.warnings, ...fixed.warnings] };
 }
 
 /** バイト列を base64 に。まとめて文字にすると引数が多すぎて落ちるので、区切って変換する */
@@ -328,7 +345,7 @@ export function checkSample(res) {
     const why = [];
     const dates = got.map((d) => d.due_date).sort();
     if (JSON.stringify(dates) !== JSON.stringify([...c.dates].sort())) why.push(`期日 ${JSON.stringify(dates)}（期待 ${JSON.stringify(c.dates)}）`);
-    const shifts = got.map((d) => `${d.start_date || d.due_date} ${d.start_time}-${d.due_time}`).sort();
+    const shifts = got.map((d) => `${d.start_date || d.due_date} ${d.start_time || 'なし'}-${d.due_time || 'なし'}`).sort();
     if (c.shifts && JSON.stringify(shifts) !== JSON.stringify(c.shifts)) why.push(`勤務 ${JSON.stringify(shifts)}（期待 ${JSON.stringify(c.shifts)}）`);
     const leaked = (c.never || []).filter((name) => JSON.stringify([got, res.summary]).includes(name));
     if (leaked.length) why.push('ほかの人の名前が入っている');
