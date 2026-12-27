@@ -25,6 +25,7 @@ const CORE_FILES = [
   "./js/app-sync.js",
   "./js/app-settings.js",
   "./js/app-webclass.js",
+  "./js/app-ai.js",
   "./js/app-dialog.js",
   "./js/app-fx.js",
   "./js/app.js",

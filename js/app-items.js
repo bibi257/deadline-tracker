@@ -79,25 +79,30 @@ function undoDcDropWithTrash(it, rec){
   }
   db.dcDropped=dcDropUndo(db.dcDropped,it,rec);
 }
-function deleteItem(it){
-  var idx=db.items.findIndex(function(x){ return x.id===it.id; });
-  if(idx<0) return;
-  lastDeleted={item:db.items[idx], index:idx};
+/* db.items の idx 番目をゴミ箱へ移す（保存と描き直しは呼んだ側が行う）。元に戻すための情報 {item, index, restoredOcc, …} を返す */
+function moveToTrash(idx){
+  var del={item:db.items[idx], index:idx};
   db.items.splice(idx,1);
   // 「この回だけ別の日へ」で移した予定なら、元の繰り返しの回の休みを戻す（取り消しで、また休みにする）
-  lastDeleted.restoredOcc=unskipMovedFrom(lastDeleted.item);
+  del.restoredOcc=unskipMovedFrom(del.item);
   var trashId="tr"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  var wcDelete=WC.wcExcludeForDelete(db.wcExcluded,lastDeleted.item,toLocalISO(new Date()));
+  var wcDelete=WC.wcExcludeForDelete(db.wcExcluded,del.item,toLocalISO(new Date()));
   db.wcExcluded=wcDelete.excluded;
-  lastDeleted.wcExclusionAddedDue=wcDelete.addedDue;
-  lastDeleted.wcExclusionPrev=wcDelete.prev;
+  del.wcExclusionAddedDue=wcDelete.addedDue;
+  del.wcExclusionPrev=wcDelete.prev;
   // Discord から AI が足した項目は、元メッセージID（dmid）を記録し、次の取り込みで同じ締切を足さないようにする（ゴミ箱から消えたあとも効く）
-  var dcDrop=dcDropAdd(db.dcDropped,lastDeleted.item);
+  var dcDrop=dcDropAdd(db.dcDropped,del.item);
   db.dcDropped=dcDrop.list;
   // 取り消すための情報（足したか・捨てた記録）は、ゴミ箱の項目だけに持たせる（別の項目から引き継ぐときも、そこを書き換える）
   // 「この回だけ別の日へ」で戻した元の回（restoredOcc）も残す。復元のときは、実際に戻したものだけをまた休みにする
-  db.trash.push({trashId:trashId, item:lastDeleted.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted.length?dcDrop.evicted:undefined, restoredOcc:lastDeleted.restoredOcc||undefined});
+  db.trash.push({trashId:trashId, item:del.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted.length?dcDrop.evicted:undefined, restoredOcc:del.restoredOcc||undefined});
   if(db.trash.length>30) db.trash.shift(); // 上限を超えたら最も古いものから消える
+  return del;
+}
+function deleteItem(it){
+  var idx=db.items.findIndex(function(x){ return x.id===it.id; });
+  if(idx<0) return;
+  lastDeleted=moveToTrash(idx);
   save(); render();
   playSfx(techoStyle()?"crumple":"remove"); // 手帳風：紙を丸める「くしゃっ」
   // 回を戻せても、巻き戻しきれず画面に出ない回（途中の回が完了で進んでいた等）なら、「回を戻しました」とは言わない

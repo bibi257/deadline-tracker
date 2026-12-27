@@ -491,6 +491,13 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
 .ai-k{flex:none;color:var(--color-text-tertiary);min-width:4em}
 .ai-v{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .ai-hint{margin:4px 0 0;font-size:var(--font-size-xs);color:var(--color-text-tertiary)}
+.ai-groups{display:flex;flex-direction:column;gap:var(--spacing-2);margin-bottom:var(--spacing-3)}
+.ai-group{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--spacing-2);padding:var(--spacing-2) var(--spacing-3);border:1px dashed var(--color-info);border-radius:var(--radius-element);background:var(--color-background-surface);font-size:var(--font-size-m)}
+.ai-gitem{display:flex;align-items:center;gap:var(--spacing-2);padding:var(--spacing-2) 0;border-bottom:1px solid var(--color-border-subtle)}
+.ai-gitem label{display:flex;align-items:flex-start;gap:var(--spacing-2);flex:1;min-width:0;cursor:pointer}
+.ai-gitem input{margin-top:3px;flex-shrink:0;width:18px;height:18px}
+.ai-gitem .act{flex-shrink:0;min-height:var(--target-min);border:1px solid var(--color-text-tertiary)}
+.ai-gitem:has(input:not(:checked)) .wc-body{opacity:.55;text-decoration:line-through}
 .wc-due{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spacing-1) var(--spacing-2);margin:6px 0 0;padding:var(--spacing-2);border:1px dashed var(--color-danger);border-radius:var(--radius-element);font-size:var(--font-size-s);line-height:1.5}
 .wc-due p{margin:0}
 .wc-due-acts{display:flex;flex-wrap:wrap;gap:var(--spacing-1)}

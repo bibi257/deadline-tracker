@@ -2,7 +2,7 @@
 import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../worker/src/index.js';
-import { snowflakeAt } from '../../worker/src/discord.js';
+import { IMAGE_MAX_BYTES, snowflakeAt } from '../../worker/src/discord.js';
 import { BATCH_TTL, MAX_CONTENT, MAX_TOTAL, fitBudget, lastImportAt, validateResult } from '../../worker/src/discord-import.js';
 import { CRON_DIGEST, IMPORT_STALE_SEC, importStaleNote, runScheduled } from '../../worker/src/jobs.js';
 import { SAMPLE_EXPECT, SAMPLE_MESSAGES } from '../../worker/src/discord-sample.js';
@@ -479,4 +479,88 @@ test('朝の一覧: 最後の成功から30時間以内なら何も添えない�
   assert.match(failed, /^⚠️ 届いていない通知：/);
   assert.equal(imported, note);
   assert.deepEqual(last.allowed_mentions, { parse: [] });
+});
+
+// ---- 写真（docs/PHOTO-IMPORT.md） ----
+
+const PNG = new Uint8Array([137, 80, 78, 71, 0, 255]);
+const photo = (extra = {}) => ({ filename: 'shift.png', content_type: 'image/png', width: 800, height: 600, size: 6, url: 'https://cdn.discordapp.com/a.png?ex=1', proxy_url: 'https://media.discordapp.net/a.png?ex=1', ...extra });
+/** 写真つきのメッセージ1件がある環境。cdn は、添付の URL への応答を決める */
+function photoEnv(attachments, cdn = () => new Response(PNG, { headers: { 'Content-Type': 'image/png' } })) {
+  const msg = { ...memo('2026-11-20 20:00', 'シフト 架空店 山田'), attachments };
+  const t = makeEnv([msg], { DISCORD_CHANNELS: `900000000000000009:別,${CH}:連絡` });
+  const base = t.env.FETCH;
+  const asked = [];
+  t.env.FETCH = async (url, init) => {
+    if (/discordapp\.(com|net)/.test(url)) { asked.push({ url, init }); return cdn(url); }
+    if (/\/messages\/\d+$/.test(url)) return url.includes(CH) ? new Response(JSON.stringify(msg)) : new Response('{}', { status: 404 });
+    if (url.includes('900000000000000009')) return new Response('[]');
+    return base(url, init);
+  };
+  return { ...t, asked, id: msg.id };
+}
+const imageUrl = (batch, id, n = 0) => `/api/discord/image?batch=${batch}&message_id=${id}&n=${n}`;
+
+test('写真: pending は画像の番号だけを渡し、image で中身を base64 で取れる。トークンは画像の置き場所に送らない', async () => {
+  const t = photoEnv([{ filename: '要項.pdf', content_type: 'application/pdf', url: 'https://cdn.discordapp.com/x' }, photo()]);
+  const p = await t.call('GET', '/api/discord/pending');
+  assert.deepEqual(p.body.messages[0].images, [1]);
+  const r = await t.call('GET', imageUrl(p.body.batch, t.id, 1));
+  assert.deepEqual(r.body, { ok: true, type: 'image/png', base64: Buffer.from(PNG).toString('base64') });
+  assert.equal(JSON.stringify(t.asked).includes('Bot'), false);
+  assert.equal((await t.call('GET', imageUrl(p.body.batch, t.id, 0))).status, 404, 'PDF は渡さない');
+});
+
+test('写真: 渡していないメッセージ・使えない受付番号・別の鍵・別の置き場所の画像は渡さない', async () => {
+  const t = photoEnv([photo()]);
+  const { batch } = (await t.call('GET', '/api/discord/pending')).body;
+  assert.equal((await t.call('GET', imageUrl(batch, '123'))).status, 404);
+  assert.equal((await t.call('GET', imageUrl('nope', t.id))).status, 409);
+  assert.equal((await t.call('GET', imageUrl(batch, t.id, 'x'))).status, 400);
+  assert.equal((await t.call('GET', imageUrl(batch, t.id), { key: KEY })).status, 401);
+  assert.equal(t.asked.length, 0);
+  t.clock.t += BATCH_TTL + 1;
+  assert.equal((await t.call('GET', imageUrl(batch, t.id))).status, 409);
+
+  const other = photoEnv([photo({ url: 'https://evil.example/a.png' })]);
+  const p = await other.call('GET', '/api/discord/pending');
+  assert.equal((await other.call('GET', imageUrl(p.body.batch, other.id))).status, 502);
+});
+
+test('写真: 大きい画像は縮めたものを取り、だめなら元の画像。どちらも大きすぎれば 502', async () => {
+  const get = async (attachment, cdn) => {
+    const t = photoEnv([attachment], cdn);
+    const p = await t.call('GET', '/api/discord/pending');
+    return { r: await t.call('GET', imageUrl(p.body.batch, t.id)), hosts: t.asked.map((a) => new URL(a.url)) };
+  };
+  const big = photo({ width: 4000, height: 3000 });
+  let { r, hosts } = await get(big);
+  assert.equal(r.status, 200);
+  assert.equal(hosts[0].hostname, 'media.discordapp.net');
+  assert.deepEqual(['width', 'height', 'format', 'ex'].map((k) => hosts[0].searchParams.get(k)), ['2000', '1500', 'jpeg', '1']);
+  ({ r, hosts } = await get(big, (url) => (url.includes('media.') ? new Response('', { status: 415 }) : new Response(PNG, { headers: { 'Content-Type': 'image/png' } }))));
+  assert.equal(r.status, 200);
+  assert.equal(hosts.length, 2);
+  ({ r } = await get(big, () => new Response(new Uint8Array(IMAGE_MAX_BYTES + 1), { headers: { 'Content-Type': 'image/png' } })));
+  assert.equal(r.status, 502);
+});
+
+test('写真: 架空の画像は batch=sample で取れる', async () => {
+  const { call } = makeEnv([]);
+  assert.match((await call('GET', '/api/discord/image?batch=sample&message_id=shift')).body.base64, /^iVBOR/);
+  assert.equal((await call('GET', '/api/discord/image?batch=sample&message_id=constructor')).status, 404);
+});
+
+test('勤務: start_time を開始にする。日をまたぐ勤務は start_date と合わせる。前後が逆・終わりなしは 422', async () => {
+  const { call } = makeEnv([memo('2026-11-20 20:00', 'x')]);
+  const p = await call('GET', '/api/discord/pending');
+  const mid = p.body.messages[0].message_id;
+  const send = (...list) => call('POST', '/api/discord/import?dry=1', { body: { batch: p.body.batch, result: goodResult(p.body.messages, list.map((x) => dl(mid, x))) } });
+  const ok = await send({ start_time: '09:00', due_time: '17:00' }, { start_date: '2026-11-29', start_time: '21:00', due_time: '01:00' });
+  assert.deepEqual(ok.body.wouldAdd.map((i) => [i.start, i.due]), [
+    ['2026-11-30T00:00:00.000Z', '2026-11-30T08:00:00.000Z'], ['2026-11-29T12:00:00.000Z', '2026-11-29T16:00:00.000Z'],
+  ]);
+  for (const x of [{ start_time: '21:00', due_time: '01:00' }, { start_time: '09:00' }, { start_time: '25:00', due_time: '17:00' }]) {
+    assert.equal((await send(x)).status, 422, JSON.stringify(x));
+  }
 });
