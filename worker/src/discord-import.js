@@ -31,6 +31,7 @@ const RECORD_RETRIES = 3; // 記録の書き込みの再試行の上限（最初
 const RECORD_RETRY_MS = 500; // 再試行の間隔（ミリ秒）
 const MAX_DEADLINES = 50;
 const MAX_TEXT = 300;
+const MAX_SUMMARY = 50; // 振り返りの要点・対応が必要・情報のみの、それぞれの件数の上限（投稿が何通にも分かれて、途中で失敗しないように）
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CONF = ['high', 'medium', 'low'];
@@ -191,6 +192,7 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
   const p = [];
   const strArr = (v, name) => {
     if (!Array.isArray(v)) return p.push(`${name} は文字列の配列にしてください`);
+    if (v.length > MAX_SUMMARY) p.push(`${name} は${MAX_SUMMARY}件までにしてください`);
     v.forEach((s, i) => {
       if (!isStr(s) || !s.trim()) p.push(`${name}[${i}] は空でない文字列にしてください`);
       else if (s.length > MAX_TEXT) p.push(`${name}[${i}] が長すぎます（${MAX_TEXT}文字まで）`);
@@ -205,6 +207,7 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
     strArr(sm.info_only, 'summary.info_only');
     if (!Array.isArray(sm.action_needed)) p.push('summary.action_needed は配列にしてください');
     else {
+      if (sm.action_needed.length > MAX_SUMMARY) p.push(`summary.action_needed は${MAX_SUMMARY}件までにしてください`);
       sm.action_needed.forEach((a, i) => {
         if (!a || !isStr(a.text) || !a.text.trim() || a.text.length > MAX_TEXT) p.push(`summary.action_needed[${i}].text は${MAX_TEXT}文字までの空でない文字列にしてください`);
         if (!a || !isStr(a.message_id) || !Object.hasOwn(ids, a.message_id)) p.push(`summary.action_needed[${i}].message_id が、渡したメッセージのIDではありません`);
@@ -327,6 +330,8 @@ export function checkSample(res) {
     if (JSON.stringify(dates) !== JSON.stringify([...c.dates].sort())) why.push(`期日 ${JSON.stringify(dates)}（期待 ${JSON.stringify(c.dates)}）`);
     const shifts = got.map((d) => `${d.start_date || d.due_date} ${d.start_time}-${d.due_time}`).sort();
     if (c.shifts && JSON.stringify(shifts) !== JSON.stringify(c.shifts)) why.push(`勤務 ${JSON.stringify(shifts)}（期待 ${JSON.stringify(c.shifts)}）`);
+    const leaked = (c.never || []).filter((name) => JSON.stringify([got, res.summary]).includes(name));
+    if (leaked.length) why.push('ほかの人の名前が入っている');
     if (c.time && !got.some((d) => d.due_time === c.time)) why.push(`時刻 ${c.time} がない`);
     if (c.conf && !got.every((d) => d.confidence === c.conf)) why.push(`confidence が ${c.conf} でない`);
     if (c.note && !got.some((d) => isStr(d.note) && d.note.includes(c.note))) why.push(`note に「${c.note}」がない`);

@@ -145,6 +145,7 @@ test('上限: 1件の本文は切り、合計の上限を超えた分は次の�
   assert.equal(fitBudget([{ x: 'a'.repeat(MAX_TOTAL * 2) }]).length, 1);
 });
 
+/** SAMPLE_EXPECT の shifts の1つ（例：'2027-01-04 21:00-01:00'）を、AI の出力の欄に分ける */
 const shiftOf = (s) => { const [, start_date, start_time, due_time] = /^(\S+) (.+)-(.+)$/.exec(s); return { start_date, start_time, due_time }; };
 
 test('架空データ: sample=1 で10ケースを渡し、期待どおりの出力なら全ケース合格、違えば理由を返す', async () => {
@@ -172,6 +173,14 @@ test('架空データ: sample=1 で10ケースを渡し、期待どおりの出�
   late.deadlines.find((d) => d.start_time === '21:00').start_time = '22:00';
   const ng2 = await call('POST', '/api/discord/import?dry=1', { body: { batch: 'sample', result: late } });
   assert.deepEqual(ng2.body.sample.filter((c) => !c.ok).map((c) => c.case.slice(0, 1)), ['9']);
+  // シフト表の、ほかの人の名前を書いたら不合格
+  const leak = structuredClone(result);
+  leak.summary.info_only.push('山本さんは1/3に勤務');
+  const ng3 = await call('POST', '/api/discord/import?dry=1', { body: { batch: 'sample', result: leak } });
+  assert.deepEqual(ng3.body.sample.filter((c) => !c.ok).map((c) => c.why), [['ほかの人の名前が入っている']]);
+  // 振り返りの件数が多すぎれば 422
+  const many = { ...result, summary: { ...result.summary, highlights: Array(51).fill('要点') } };
+  assert.equal((await call('POST', '/api/discord/import?dry=1', { body: { batch: 'sample', result: many } })).status, 422);
   // 架空データは本番の取り込みには使えない
   assert.equal((await call('POST', '/api/discord/import', { body: { batch: 'sample', result } })).status, 400);
 });
