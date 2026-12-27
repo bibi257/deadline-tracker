@@ -1,4 +1,4 @@
-// 写真からの取り込み（docs/PHOTO-IMPORT.md）を、架空データ（?sample=1）で試すときの画像。GET /api/discord/image?batch=sample が返す。
+// 写真からの取り込み（docs/PHOTO-IMPORT.md）を試すときの架空の画像。GET /api/discord/image?batch=sample&message_id=shift（か notice）が返す。
 // 店・人の名前と予定は、すべて架空。本物の写真は、リポジトリに置かない
 
 // PNG を base64 にしたもの。shift＝シフト表（4人・15日分）、notice＝お知らせのプリント

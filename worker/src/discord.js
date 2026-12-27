@@ -119,8 +119,25 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 /** AI に渡せる画像の添付か（大きさの分からないもの・動画・PDF などは除く） */
 const isImage = (a) => !!a && IMAGE_TYPES.includes(a.content_type) && a.width > 0 && a.height > 0;
 
-export const IMAGE_MAX_SIDE = 2000; // 渡す画像の長い辺（px）。表の小さい字が読める大きさ
-export const IMAGE_MAX_BYTES = 1_500_000; // base64 にして渡せる上限。無料プランの CPU 時間（10ms）に収める
+const IMAGE_SIDES = [2000, 1400]; // 縮めるときの長い辺（px）。表の小さい字が読めるように、大きい方から試す
+// 渡せる画像の上限（base64 にする前のバイト数）。base64 への変換は 0.7MB で約5ms・1.5MB で約12ms かかる（Node で計測）。無料プランの CPU 時間（10ms）に収める
+export const IMAGE_MAX_BYTES = 700_000;
+
+/** 応答の本文を読む。max バイトを超えたら、そこで読むのをやめて null */
+async function readUpTo(res, max) {
+  if (Number(res.headers.get('Content-Length')) > max) return null;
+  const parts = [];
+  let total = 0;
+  for await (const part of res.body) { // 途中で抜けると、残りの受信は打ち切られる
+    total += part.length;
+    if (total > max) return null;
+    parts.push(part);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+}
 
 /**
  * メッセージに付いた n 番目（0 から）の添付画像を読む。{ type, bytes }。画像は保存しない。
@@ -144,23 +161,26 @@ export async function fetchImage(env, messageId, n) {
   const a = from && Array.isArray(from.attachments) ? from.attachments[n] : null;
   if (!isImage(a)) return null;
   const urls = [];
-  const scale = IMAGE_MAX_SIDE / Math.max(a.width, a.height);
-  if (scale < 1 || a.size > IMAGE_MAX_BYTES) {
-    // proxy_url は、大きさと形式を指定すると縮めて返す。使えなかったときのために、元の画像も候補に残す
-    const u = new URL(a.proxy_url || a.url);
-    u.searchParams.set('width', Math.round(a.width * Math.min(1, scale)));
-    u.searchParams.set('height', Math.round(a.height * Math.min(1, scale)));
-    u.searchParams.set('format', 'jpeg');
-    urls.push(u);
+  const side = Math.max(a.width, a.height);
+  if (side > IMAGE_SIDES[0] || a.size > IMAGE_MAX_BYTES) {
+    // proxy_url は、大きさと形式を指定すると縮めて返す（公式の説明には無い）。使えなかったときのために、元の画像も候補に残す
+    for (const max of IMAGE_SIDES) {
+      const scale = Math.min(1, max / side);
+      const u = new URL(a.proxy_url || a.url);
+      u.searchParams.set('width', Math.max(1, Math.round(a.width * scale)));
+      u.searchParams.set('height', Math.max(1, Math.round(a.height * scale)));
+      u.searchParams.set('format', 'jpeg');
+      urls.push(u);
+    }
   }
   if (!(a.size > IMAGE_MAX_BYTES)) urls.push(new URL(a.url));
   for (const u of urls) {
     if (u.protocol !== 'https:' || !['cdn.discordapp.com', 'media.discordapp.net'].includes(u.hostname)) continue;
     const res = await fetchFn(u.href, { redirect: 'manual' }).catch(() => null); // Bot のトークンは付けない
     const type = res && res.ok ? (res.headers.get('Content-Type') || '').split(';')[0] : '';
-    if (!IMAGE_TYPES.includes(type) || Number(res.headers.get('Content-Length')) > IMAGE_MAX_BYTES) continue;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.length <= IMAGE_MAX_BYTES) return { type, bytes };
+    if (!IMAGE_TYPES.includes(type)) continue;
+    const bytes = await readUpTo(res, IMAGE_MAX_BYTES);
+    if (bytes) return { type, bytes };
   }
   throw new Error('画像を読めないか、大きすぎます');
 }

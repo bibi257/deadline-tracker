@@ -28,7 +28,7 @@ function aiGroupNotice(){
   var el=h('<section class="ai-groups" aria-label="AIが追加した未確認の予定"></section>');
   groups.forEach(function(g){
     var row=h('<div class="ai-group"><span></span><button type="button" class="btn">まとめて確認</button></div>');
-    row.querySelector("span").textContent="「"+g[0].title+"」など"+g.length+"件が未確認です";
+    row.querySelector("span").textContent="「"+g[0].title+"」など"+g.length+"件が未確認です"; // 題名は、いちばん早い予定のもの
     row.querySelector("button").onclick=function(){ openAiGroup(g[0].dmid); };
     el.appendChild(row);
   });
@@ -41,13 +41,18 @@ function openAiGroup(dmid){
   var seqs=group.map(function(it){ return it.seq||0; }), boxes=[];
   var dlg=h('<dialog class="wc-dlg paper" aria-labelledby="aiGroupTitle"><div class="dlg-in">'+
     '<h2 id="aiGroupTitle">AIの追加をまとめて確認</h2>'+
-    '<p class="note">元の写真やメッセージと見比べてください。違うものは「直す」で開くか、チェックを外すと削除します。</p>'+
+    '<p class="note">チェックを付けたものを確定し、外したものを削除します。元の写真やメッセージと見比べて、違うものは「直す」で開いてください。</p>'+
     '<div class="wc-list" role="list"></div>'+
     '<div class="dlg-acts"><button type="button" class="btn" data-act="cancel">やめる</button><button type="button" class="btn fill" data-act="go"></button></div>'+
     '</div></dialog>');
   var go=dlg.querySelector('[data-act="go"]');
   function split(){ return {keep:group.filter(function(it,i){ return boxes[i].checked; }), drop:group.filter(function(it,i){ return !boxes[i].checked; })}; }
   function label(){ var s=split(); go.textContent=(s.keep.length?s.keep.length+"件を確定":"")+(s.keep.length&&s.drop.length?"・":"")+(s.drop.length?s.drop.length+"件を削除":""); }
+  /* 開いたときから変わったか：消えた・内容が変わった（seq）・ほかで確認済みになった */
+  function changed(it,i){
+    var cur=db.items.find(function(x){ return x.id===it.id; });
+    return !cur || (cur.seq||0)!==seqs[i] || !cur.unverified;
+  }
   group.forEach(function(it){
     var row=h('<div class="ai-gitem" role="listitem"><label><input type="checkbox" checked><span class="wc-body"><b class="ai-gwhen num"></b><span class="wc-title"></span><span class="note ai-gev"></span></span></label><button type="button" class="act">直す</button></div>');
     row.querySelector(".ai-gwhen").textContent=aiWhen(it);
@@ -66,10 +71,11 @@ function openAiGroup(dmid){
   go.onclick=function(){
     var s=split();
     // 開いている間に、同期や別の画面で変わっていたら、見た内容と違うものを確定しない
-    if(group.some(function(it,i){ var cur=db.items.find(function(x){ return x.id===it.id; }); return !cur || (cur.seq||0)!==seqs[i] || !cur.unverified; })){
+    if(group.some(changed)){
       dlg.close(); render(); toast("予定が変わっていたため、確定しませんでした。もう一度確かめてください"); return;
     }
-    if(s.drop.length && !confirm("チェックを外した "+s.drop.length+"件を削除します。よろしいですか？")) return;
+    var pushed=Math.min(db.trash.length, Math.max(0, db.trash.length+s.drop.length-TRASH_MAX));
+    if(s.drop.length && !confirm("チェックを外した "+s.drop.length+"件を削除します。"+(pushed?"\nゴミ箱がいっぱいなので、古い "+pushed+"件は完全に消えます。":"")+"\nよろしいですか？")) return;
     settleAiGroup(s.keep, s.drop);
     dlg.close();
     toast((s.keep.length?s.keep.length+"件を確定しました":"")+(s.keep.length&&s.drop.length?"。":"")+(s.drop.length?s.drop.length+"件を削除しました（ゴミ箱から戻せます）":""));
@@ -83,6 +89,7 @@ function settleAiGroup(keep, drop){
     var it=db.items.find(function(x){ return x.id===k.id; });
     if(!it) return;
     delete it.unverified;
+    // 版を進める：開いたままの編集の画面が、古い内容で上書きしないようにする（editConflict）
     it.seq=(it.seq||0)+1;
   });
   drop.forEach(function(d){

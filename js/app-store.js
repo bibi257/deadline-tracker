@@ -4,7 +4,7 @@
 
 
 /* 画面に依存しない計算は app-calc.js（index.html で先に読む）。今までどおりの名前で受け取る */
-var pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, shiftToDay=DTCalc.shiftToDay, shiftDateKey=DTCalc.shiftDateKey, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth, isTimeBlock=DTCalc.isTimeBlock, buildDueStart=DTCalc.buildDueStart, dropStartAfterDue=DTCalc.dropStartAfterDue, wcNewDueOf=DTCalc.wcNewDueOf, linkParts=DTCalc.linkParts, memoLinks=DTCalc.memoLinks, stripAutoMarks=DTCalc.stripAutoMarks,
+var TRASH_MAX=DTCalc.TRASH_MAX, pad=DTCalc.pad, toLocalISO=DTCalc.toLocalISO, startOfDay=DTCalc.startOfDay, daysBetween=DTCalc.daysBetween, parseItemDate=DTCalc.parseItemDate, refDate=DTCalc.refDate, isRepeating=DTCalc.isRepeating, anchorDayOf=DTCalc.anchorDayOf, nextOccurrence=DTCalc.nextOccurrence, prevOccurrence=DTCalc.prevOccurrence, advanceRepeating=DTCalc.advanceRepeating, expandOccurrences=DTCalc.expandOccurrences, shiftToDay=DTCalc.shiftToDay, shiftDateKey=DTCalc.shiftDateKey, monthEndRule=DTCalc.monthEndRule, toHalfWidth=DTCalc.toHalfWidth, isTimeBlock=DTCalc.isTimeBlock, buildDueStart=DTCalc.buildDueStart, dropStartAfterDue=DTCalc.dropStartAfterDue, wcNewDueOf=DTCalc.wcNewDueOf, linkParts=DTCalc.linkParts, memoLinks=DTCalc.memoLinks, stripAutoMarks=DTCalc.stripAutoMarks,
     WC=DTWebClass,
     ICON_PX=DTCalc.ICON_PX, isIconData=DTCalc.isIconData, cleanCatIcons=DTCalc.cleanCatIcons, iconCropRect=DTCalc.iconCropRect, encodeIcon=DTCalc.encodeIcon,
     dcCleanDropped=DTCalc.dcCleanDropped, dcDropAdd=DTCalc.dcDropAdd, dcDropUndo=DTCalc.dcDropUndo,
@@ -184,7 +184,7 @@ function load(){
   }
   // 以前この端末だけに持っていた経験値(settings.exp)は、同期される記録へ移す
   if(db.settings.exp){ db.expCarry=(db.expCarry||0)+db.settings.exp; delete db.settings.exp; }
-  // ゴミ箱は、壊れた項目を除いて trashId を補い（古い形式との互換）、30日を過ぎたものと上限(30件)を超えた古いものを整理する
+  // ゴミ箱は、壊れた項目を除いて trashId を補い（古い形式との互換）、30日を過ぎたものと上限(60件)を超えた古いものを整理する
   db.trash=tidyTrash(db.trash);
   if(typeFixed) writeDb(); // 型を直した項目があれば、保存し直す（updatedAt は変えない）
   // 「人の未送信の変更」の印が無い端末（この版より前）は、前回同期した時刻との比較で初期値を決める
@@ -228,12 +228,12 @@ function normalizeTrash(list){
       return t;
     });
 }
-/* ゴミ箱を整える。normalizeTrash のあと、30日を過ぎたものを除き、上限(30件)を超えた古いものを捨てる。
+/* ゴミ箱を整える。normalizeTrash のあと、30日を過ぎたものを除き、上限(60件)を超えた古いものを捨てる。
    起動時の読み込み（load）と、取り込み（adoptIncoming）の両方で使う */
 function tidyTrash(list){
   var cutoff=Date.now()-30*86400000;
   var t=normalizeTrash(list).filter(function(x){ return new Date(x.deletedAt).getTime()>=cutoff; });
-  if(t.length>30) t=t.slice(t.length-30);
+  if(t.length>TRASH_MAX) t=t.slice(t.length-TRASH_MAX);
   return t;
 }
 /* Cloudflareから受け取った内容をそのまま保存するとき用。
@@ -272,7 +272,7 @@ function adoptIncoming(d,opts){
   }
   var meta=sanitizeIncomingMeta(d);
   if(meta.templates) db.templates=meta.templates;
-  if(Array.isArray(d.trash)) db.trash=tidyTrash(d.trash); // 起動時の load と同じ整理（30日・30件）をかける
+  if(Array.isArray(d.trash)) db.trash=tidyTrash(d.trash); // 起動時の load と同じ整理（30日・60件）をかける
   if(meta.categories) db.categories=meta.categories;
   if(d.catReminders) db.catReminders=cleanCatReminders(d.catReminders);
   if(d.catColors) db.catColors=cleanCatColors(d.catColors);

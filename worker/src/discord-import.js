@@ -225,7 +225,8 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
         if (!isStr(d.start_date) || !realDate(d.start_date)) p.push(`${at}.start_date は実在する "YYYY-MM-DD" か null にしてください`);
         else if (isStr(d.due_date) && d.start_date > d.due_date) p.push(`${at}.start_date は due_date より前にしてください`);
       }
-      // 開始の時刻（時間帯の予定・勤務）。初日（start_date。なければ due_date と同じ日）の時刻。なければ null（省略も可）
+      // 開始の時刻（時間帯の予定・勤務）。初日（start_date。なければ due_date と同じ日）の時刻。なければ null（省略も可）。
+      // ジョブの指示（discord-task-prompt.md）には、写真を読み始める段階2b で足す。"HH:MM" は、文字のまま比べて前後が分かる
       if (d.start_time !== null && d.start_time !== undefined) {
         if (!isStr(d.start_time) || !HHMM.test(d.start_time)) p.push(`${at}.start_time は "HH:MM" か null にしてください`);
         else if (!d.due_time) p.push(`${at}.start_time を書くときは、終わりの時刻を due_time に書いてください`);
@@ -263,7 +264,8 @@ export function toItems(res, ids, nowSec) {
     // 時刻がなければ終日（アプリと同じく、その日の 23:59 に置く）
     due: new Date(`${d.due_date}T${d.due_time || '23:59'}:00+09:00`).toISOString(),
     allDay: !d.due_time,
-    // 期間のある予定は、初日の start_time（なければ 0:00）を開始にする（アプリの「開始」と同じ形）
+    // 時刻つきの始まり（start_time）があるか、期間のある予定なら、開始を入れる（アプリの「開始」と同じ形）。
+    // 始まりの日は start_date（なければ due_date と同じ日）、時刻は start_time（なければ 0:00）
     ...(d.start_time || (d.start_date && d.start_date < d.due_date) ? { start: new Date(`${d.start_date || d.due_date}T${d.start_time || '00:00'}:00+09:00`).toISOString() } : {}),
     cat: d.category,
     rep: 'none',

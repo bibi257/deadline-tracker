@@ -354,7 +354,7 @@ function renderSettings(){
   // ゴミ箱
   var trashSorted=db.trash.slice().sort(function(a,b){ return new Date(b.deletedAt)-new Date(a.deletedAt); });
   var sTr=h('<div class="sec"><h3>ゴミ箱</h3>'+
-    '<p>削除した予定は30日間ここに残ります（最大30件）。</p>'+
+    '<p>削除した予定は30日間ここに残ります（最大60件）。</p>'+
     '<div class="cat-list"></div></div>');
   var trList=sTr.querySelector(".cat-list");
   if(!trashSorted.length){

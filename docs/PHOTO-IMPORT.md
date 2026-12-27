@@ -28,7 +28,8 @@
 1. `GET /api/discord/pending`：画像の付いたメッセージには `images`（添付の番号の配列）が付きます。対象は PNG・JPEG・WebP です。
 2. `GET /api/discord/image?batch=<受付番号>&message_id=<ID>&n=<番号>`：`{ ok, type, base64 }` を返します（`DISCORD_IMPORT_TOKEN` で認証）。
    - その受付番号で渡したメッセージの画像だけを渡します。受付番号が使えなくなったら 409 です。
-   - 画像は保存せず、そのつど Discord から読みます。長い辺が 2000px を超えるものは、Discord の画像の配信（`proxy_url`）に縮小を頼みます。縮小の指定は Discord の公式の説明に無いので、使えなければ元の画像を渡します。1.5MB を超えるものは渡せません（502）。
+   - 画像は保存せず、そのつど Discord から読みます。長い辺が 2000px か 0.7MB を超えるものは、Discord の画像の配信（`proxy_url`）に縮小を頼みます（2000px、だめなら 1400px）。縮小の指定は Discord の公式の説明に無いので、使えなければ元の画像を渡します。0.7MB を超えるものは渡せません（502。Worker の CPU 時間に収めるため）。実際の Discord で縮小が効くかは、段階2b の試し実行で確かめます。
+   - ジョブは、応答を画面に出さずにファイルへ保存し、画像に戻してから見ます（base64 をそのまま AI に読ませると、使用量が大きく増えるため）。
    - `batch=sample` なら架空の画像です（`message_id` は `shift` か `notice`）。
 3. `POST /api/discord/import`：`deadlines` に `start_time`（始まりの時刻）を書けます。日をまたぐ勤務は、`start_date` に始まりの日、`due_date` に終わりの日を書きます。
 

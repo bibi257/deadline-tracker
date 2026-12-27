@@ -540,7 +540,7 @@ test('写真: 大きい画像は縮めたものを取り、だめなら元の画
   assert.deepEqual(['width', 'height', 'format', 'ex'].map((k) => hosts[0].searchParams.get(k)), ['2000', '1500', 'jpeg', '1']);
   ({ r, hosts } = await get(big, (url) => (url.includes('media.') ? new Response('', { status: 415 }) : new Response(PNG, { headers: { 'Content-Type': 'image/png' } }))));
   assert.equal(r.status, 200);
-  assert.equal(hosts.length, 2);
+  assert.deepEqual(hosts.map((u) => u.searchParams.get('width')), ['2000', '1400', null]);
   ({ r } = await get(big, () => new Response(new Uint8Array(IMAGE_MAX_BYTES + 1), { headers: { 'Content-Type': 'image/png' } })));
   assert.equal(r.status, 502);
 });

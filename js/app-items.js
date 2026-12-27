@@ -96,7 +96,7 @@ function moveToTrash(idx){
   // 取り消すための情報（足したか・捨てた記録）は、ゴミ箱の項目だけに持たせる（別の項目から引き継ぐときも、そこを書き換える）
   // 「この回だけ別の日へ」で戻した元の回（restoredOcc）も残す。復元のときは、実際に戻したものだけをまた休みにする
   db.trash.push({trashId:trashId, item:del.item, deletedAt:new Date().toISOString(), wcExclusionAddedDue:wcDelete.addedDue, wcExclusionPrev:wcDelete.prev, dcDropAdded:dcDrop.added||undefined, dcDropEvicted:dcDrop.evicted.length?dcDrop.evicted:undefined, restoredOcc:del.restoredOcc||undefined});
-  if(db.trash.length>30) db.trash.shift(); // 上限を超えたら最も古いものから消える
+  if(db.trash.length>TRASH_MAX) db.trash.shift(); // 上限を超えたら最も古いものから消える
   return del;
 }
 function deleteItem(it){

@@ -16,7 +16,7 @@ test('同じ写真の予定を日付順に並べ、まとめて確定する。�
   assert.equal(await page.locator('.ai-group').count(), 1, '1件だけのメッセージは出さない');
   await page.getByRole('button', { name: 'まとめて確認' }).click();
   const rows = page.locator('.ai-gitem');
-  assert.deepEqual(await rows.locator('.ai-gwhen').allInnerTexts(), ['12/24（木） 9:00〜17:00', '12/26（土） 21:00 〜 12/27（日） 01:00', '12/28（月） 10:00〜15:00'].map((s) => s.replace(' 9:', ' 09:')));
+  assert.deepEqual(await rows.locator('.ai-gwhen').allInnerTexts(), ['12/24（木） 09:00〜17:00', '12/26（土） 21:00 〜 12/27（日） 01:00', '12/28（月） 10:00〜15:00']);
   assert.match(await rows.nth(2).innerText(), /確度 低/);
   await rows.nth(2).getByRole('checkbox').uncheck();
   await page.getByRole('button', { name: '2件を確定・1件を削除' }).click();
@@ -38,5 +38,18 @@ test('「直す」はその予定の確認の画面を開く。開いている�
   await page.evaluate(() => { db.items[0].seq = 9; });
   await page.getByRole('button', { name: '2件を確定' }).click();
   assert.equal(await page.evaluate(() => db.items.filter((i) => i.unverified).length), 3);
+  await done();
+});
+
+test('1つのメッセージの最大件数（50件）をまとめて削除しても、全部ゴミ箱に残る', async () => {
+  const many = Array.from({ length: 50 }, (_, i) => shift(`m${i}`, '12-24 09:00', '12-24 17:00'));
+  const { page, done } = await app.open({ items: many });
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'まとめて確認' }).click();
+  await page.evaluate(() => document.querySelectorAll('.ai-gitem input').forEach((c) => c.click()));
+  await page.getByRole('button', { name: '50件を削除' }).click();
+  assert.equal(await page.evaluate(() => db.trash.length), 50);
+  await page.reload();
+  assert.equal(await page.evaluate(() => db.trash.length), 50, '開き直しても残る');
   await done();
 });

@@ -157,6 +157,8 @@ function encodeIcon(toData){
   return isIconData(png) ? png : null;
 }
 
+/* ゴミ箱に残す件数。1つの写真・メッセージから足す予定（最大50件。worker/src/discord-import.js の MAX_DEADLINES）を、まとめて削除しても全部戻せる数にする */
+var TRASH_MAX=60;
 /* Discord の取り込み（docs/DISCORD-IMPORT.md のフェーズ5）：削除した AI 追加の元メッセージID（dmid）の記録 dcDropped。
    Worker は、ここにある dmid の締切を次の回から足さない。形と上限は worker/src/index.js の checkData と同じ */
 var DC_DROPPED_MAX=1000, DMID_RE=/^\d{1,25}$/;
@@ -280,5 +282,5 @@ function memoLinks(memo){
 /* WebClass の自動取得の区切りの行を除く（読む人には要らないため）。区切りの文字は worker/src/webclass-sync.js の WC_AUTO_START・WC_AUTO_END と合わせる */
 function stripAutoMarks(memo){ return String(memo||"").replace(/^=== WebClass自動取得.*===\n?/gm,"").trim(); }
 
-root.DTCalc={pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, wcNewDueOf, linkParts, memoLinks, stripAutoMarks, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
+root.DTCalc={TRASH_MAX, pad, toLocalISO, startOfDay, daysBetween, parseItemDate, refDate, isRepeating, anchorDayOf, nextOccurrence, prevOccurrence, advanceRepeating, expandOccurrences, shiftToDay, shiftDateKey, monthEndRule, toHalfWidth, isTimeBlock, buildDueStart, dropStartAfterDue, wcNewDueOf, linkParts, memoLinks, stripAutoMarks, ICON_PX, ICON_MAX_CHARS, isIconData, cleanCatIcons, iconCropRect, encodeIcon, DC_DROPPED_MAX, isDmid, dcCleanDropped, dcDropAdd, dcDropUndo};
 })(typeof window!=="undefined"?window:this);
