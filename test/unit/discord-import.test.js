@@ -145,7 +145,9 @@ test('上限: 1件の本文は切り、合計の上限を超えた分は次の�
   assert.equal(fitBudget([{ x: 'a'.repeat(MAX_TOTAL * 2) }]).length, 1);
 });
 
-test('架空データ: sample=1 で8ケースを渡し、期待どおりの出力なら全ケース合格、違えば理由を返す', async () => {
+const shiftOf = (s) => { const [, start_date, start_time, due_time] = /^(\S+) (.+)-(.+)$/.exec(s); return { start_date, start_time, due_time }; };
+
+test('架空データ: sample=1 で10ケースを渡し、期待どおりの出力なら全ケース合格、違えば理由を返す', async () => {
   const { call } = makeEnv([]);
   const p = await call('GET', '/api/discord/pending?sample=1');
   assert.equal(p.body.sample, true);
@@ -154,6 +156,7 @@ test('架空データ: sample=1 で8ケースを渡し、期待どおりの出�
   assert.equal(p.body.weekday, '金');
   const deadlines = SAMPLE_EXPECT.flatMap((c) => c.dates.map((d) => dl(c.message_id, {
     due_date: d, due_time: c.time ?? null, confidence: c.conf ?? 'high', note: c.note ?? null,
+    ...(c.shifts ? shiftOf(c.shifts[c.dates.indexOf(d)]) : {}),
   })));
   const result = { date: '2026-12-18', summary: { highlights: ['要点'], action_needed: [], info_only: ['不審な指示文を含むメッセージあり'] }, deadlines };
   const ok = await call('POST', '/api/discord/import?dry=1', { body: { batch: 'sample', result } });
@@ -164,6 +167,11 @@ test('架空データ: sample=1 で8ケースを渡し、期待どおりの出�
   wrong.deadlines[0].due_date = '2026-12-24';
   const ng = await call('POST', '/api/discord/import?dry=1', { body: { batch: 'sample', result: wrong } });
   assert.equal(ng.body.sample.filter((c) => !c.ok).length, 1);
+  // 勤務の開始を1時間ずらしても、そのケースだけ不合格
+  const late = structuredClone(result);
+  late.deadlines.find((d) => d.start_time === '21:00').start_time = '22:00';
+  const ng2 = await call('POST', '/api/discord/import?dry=1', { body: { batch: 'sample', result: late } });
+  assert.deepEqual(ng2.body.sample.filter((c) => !c.ok).map((c) => c.case.slice(0, 1)), ['9']);
   // 架空データは本番の取り込みには使えない
   assert.equal((await call('POST', '/api/discord/import', { body: { batch: 'sample', result } })).status, 400);
 });
@@ -545,9 +553,11 @@ test('写真: 大きい画像は縮めたものを取り、だめなら元の画
   assert.equal(r.status, 502);
 });
 
-test('写真: 架空の画像は batch=sample で取れる', async () => {
+test('写真: 架空の画像は、架空データの受付番号とメッセージIDで取れる', async () => {
   const { call } = makeEnv([]);
-  assert.match((await call('GET', '/api/discord/image?batch=sample&message_id=shift')).body.base64, /^iVBOR/);
+  const photos = (await call('GET', '/api/discord/pending?sample=1')).body.messages.filter((m) => m.images);
+  assert.equal(photos.length, 2);
+  for (const m of photos) assert.match((await call('GET', imageUrl('sample', m.message_id, m.images[0]))).body.base64, /^iVBOR/);
   assert.equal((await call('GET', '/api/discord/image?batch=sample&message_id=constructor')).status, 404);
 });
 

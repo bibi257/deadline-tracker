@@ -12,7 +12,7 @@ import { HttpError } from './http.js';
 import { collect, fetchImage, saveCursors } from './discord.js';
 import { postDiscord, splitLines } from './digest.js';
 import { readConfig } from './jobs.js';
-import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
+import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_IMAGES, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
 import { PHOTO_SAMPLES } from './photo-sample.js';
 import { dateStr, jstDow, timeStr } from './time.js';
 import { APP_NAME } from './brand.js';
@@ -128,13 +128,13 @@ function toBase64(bytes) {
 /**
  * GET /api/discord/image?batch=&message_id=&n=。{ type, base64 } を返す。
  * 有効な受付番号で渡したメッセージの添付だけを渡す（鍵を持っていても、ほかのメッセージの画像は取れない）。
- * ?batch=sample なら、架空の画像（message_id は shift か notice）
+ * ?batch=sample なら、架空データ（pending?sample=1）の画像
  */
 export async function getImage(env, nowSec, url) {
   const [batch, messageId, n] = ['batch', 'message_id', 'n'].map((k) => url.searchParams.get(k) ?? '');
   if (batch === SAMPLE_BATCH) {
-    if (!Object.hasOwn(PHOTO_SAMPLES, messageId)) throw new HttpError(404, '架空の画像が見つかりません');
-    return { type: 'image/png', base64: PHOTO_SAMPLES[messageId] };
+    if (!Object.hasOwn(SAMPLE_IMAGES, messageId)) throw new HttpError(404, '架空の画像が見つかりません');
+    return { type: 'image/png', base64: PHOTO_SAMPLES[SAMPLE_IMAGES[messageId]] };
   }
   if (!/^\d$/.test(n)) throw new HttpError(400, 'n は、images にある番号にしてください');
   const row = await env.DB.prepare('SELECT status, created_at, ids FROM discord_batch WHERE id = ?').bind(batch).first();
@@ -226,7 +226,7 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
         else if (isStr(d.due_date) && d.start_date > d.due_date) p.push(`${at}.start_date は due_date より前にしてください`);
       }
       // 開始の時刻（時間帯の予定・勤務）。初日（start_date。なければ due_date と同じ日）の時刻。なければ null（省略も可）。
-      // ジョブの指示（discord-task-prompt.md）には、写真を読み始める段階2b で足す。"HH:MM" は、文字のまま比べて前後が分かる
+      // "HH:MM" は、文字のまま比べて前後が分かる
       if (d.start_time !== null && d.start_time !== undefined) {
         if (!isStr(d.start_time) || !HHMM.test(d.start_time)) p.push(`${at}.start_time は "HH:MM" か null にしてください`);
         else if (!d.due_time) p.push(`${at}.start_time を書くときは、終わりの時刻を due_time に書いてください`);
@@ -325,6 +325,8 @@ export function checkSample(res) {
     const why = [];
     const dates = got.map((d) => d.due_date).sort();
     if (JSON.stringify(dates) !== JSON.stringify([...c.dates].sort())) why.push(`期日 ${JSON.stringify(dates)}（期待 ${JSON.stringify(c.dates)}）`);
+    const shifts = got.map((d) => `${d.start_date || d.due_date} ${d.start_time}-${d.due_time}`).sort();
+    if (c.shifts && JSON.stringify(shifts) !== JSON.stringify(c.shifts)) why.push(`勤務 ${JSON.stringify(shifts)}（期待 ${JSON.stringify(c.shifts)}）`);
     if (c.time && !got.some((d) => d.due_time === c.time)) why.push(`時刻 ${c.time} がない`);
     if (c.conf && !got.every((d) => d.confidence === c.conf)) why.push(`confidence が ${c.conf} でない`);
     if (c.note && !got.some((d) => isStr(d.note) && d.note.includes(c.note))) why.push(`note に「${c.note}」がない`);
