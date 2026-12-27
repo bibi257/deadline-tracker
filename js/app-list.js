@@ -113,6 +113,8 @@ function groupTitle(label,items,openEnded,dateOf){
 function renderList(){
   if(needsKeyCard(CF, !!store.get("cf-key"), _cfAuthStopped, _cfKeyOk)) main.appendChild(keyCard());
   // 一覧上部のかんたん入力は削除済み（登録は下部の「＋ 予定を登録」／スマホドックの「新規予定」に集約。parseQuick のみ単体テスト互換のため残す）
+  var aiNotice=aiGroupNotice();
+  if(aiNotice) main.appendChild(aiNotice);
   main.appendChild(picksSection());
   main.appendChild(todaySummary());
   main.appendChild(listFilterRow());

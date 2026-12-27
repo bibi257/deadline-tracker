@@ -1651,7 +1651,7 @@ function loadOcc(items, trash = []) {
   const calls = { save: 0, render: 0, sync: 0, sfx: [], toasts: [] };
   const WC = { wcExcludeForDelete: (ex) => ({ excluded: ex, addedDue: undefined, prev: undefined }), wcRestoreAfterDelete: (ex) => ex };
   const app = loadAppFunctions(['skipOccurrenceQuiet', 'unskipOccurrenceQuiet', 'skipOccurrence', 'unskipOccurrence', 'keyMD', 'moveOccurrenceInto',
-    'unskipMovedFrom', 'occurrenceShownAgain', 'rewindToOccurrence', 'deleteItem', 'undoDelete', 'undoDcDropWithTrash', 'restoreFromTrash',
+    'unskipMovedFrom', 'occurrenceShownAgain', 'rewindToOccurrence', 'deleteItem', 'moveToTrash', 'undoDelete', 'undoDcDropWithTrash', 'restoreFromTrash',
     'applyCompletion', 'logCompletion', 'applyCompletionCore', 'trimCompletions'], {
     Date: fixedDate(parseNow('2026-02-01 09:00')), db, WC,
     save() { calls.save++; }, render() { calls.render++; }, scheduleAutoSync() { calls.sync++; },

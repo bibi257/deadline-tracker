@@ -180,7 +180,7 @@ test('A2 goToCard: カードが最初から見えているときは、表示の�
 
 /* ---- A4 ---- */
 
-test('A4 取り込み（adoptIncoming）で、30日を過ぎたゴミ箱と、30件を超えた古いものを整理する（起動時の load と同じ）', () => {
+test('A4 取り込み（adoptIncoming）で、30日を過ぎたゴミ箱と、60件を超えた古いものを整理する（起動時の load と同じ）', () => {
   const db = { items: [], templates: [], trash: [], quarantine: [], completions: [], categories: ['仕事'], catReminders: {}, catColors: {}, catIcons: {}, wcExcluded: [], dcDropped: [], settings: {}, updatedAt: null };
   const ctx = loadAppFunctions(
     ['adoptIncoming', 'tidyTrash', 'normalizeTrash', 'sanitizeIncomingItems', 'normalizeItemTypes', 'sanitizeIncomingMeta', 'adoptCompletions', 'cleanCompletions'],
@@ -191,15 +191,15 @@ test('A4 取り込み（adoptIncoming）で、30日を過ぎたゴミ箱と、30
   const trash = [
     { trashId: 'old1', deletedAt: old, item: { id: 'o1', title: '古い' } },
     { trashId: 'bad', deletedAt: recent }, // 元の項目（item）が無いものは除く
-    ...Array.from({ length: 32 }, (_, k) => ({ trashId: `r${k}`, deletedAt: recent, item: { id: `r${k}`, title: '新しい' } })),
+    ...Array.from({ length: 62 }, (_, k) => ({ trashId: `r${k}`, deletedAt: recent, item: { id: `r${k}`, title: '新しい' } })),
   ];
   ctx.adoptIncoming({ items: [], trash });
   const ids = db.trash.map((t) => t.trashId);
-  assert.equal(db.trash.length, 30, '上限は30件');
+  assert.equal(db.trash.length, 60, '上限は60件');
   assert.ok(!ids.includes('old1'), '30日を過ぎたものは残さない');
   assert.ok(!ids.includes('bad'), '元の項目の無いものは除く');
   assert.equal(ids[0], 'r2', '上限を超えた古いものから捨てる');
-  assert.equal(ids[29], 'r31');
+  assert.equal(ids[59], 'r61');
 });
 
 /* ---- R6 ---- */

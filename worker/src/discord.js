@@ -86,7 +86,7 @@ async function call(url, { token, fetchFn, sleep }) {
     }
     // 401・403・404 はやり直しても変わらない。原因が分かる言葉にする
     const why = { 401: 'Bot のトークンが違います', 403: 'Bot にこのチャンネルを読む権限がありません', 404: 'チャンネルが見つかりません' }[res.status];
-    throw new Error(why ? `${why}（HTTP ${res.status}）` : `Discord の API が HTTP ${res.status} を返しました`);
+    throw Object.assign(new Error(why ? `${why}（HTTP ${res.status}）` : `Discord の API が HTTP ${res.status} を返しました`), { status: res.status });
   }
   throw last;
 }
@@ -115,13 +115,83 @@ export async function fetchChannel(channelId, after, opts) {
   return { messages: all, truncated };
 }
 
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+/** AI に渡せる画像の添付か（大きさの分からないもの・動画・PDF などは除く） */
+const isImage = (a) => !!a && IMAGE_TYPES.includes(a.content_type) && a.width > 0 && a.height > 0;
+
+const IMAGE_SIDES = [2000, 1400]; // 縮めるときの長い辺（px）。表の小さい字が読めるように、大きい方から試す
+// 渡せる画像の上限（base64 にする前のバイト数）。base64 への変換は 0.7MB で約5ms・1.5MB で約12ms かかる（Node で計測）。無料プランの CPU 時間（10ms）に収める
+export const IMAGE_MAX_BYTES = 700_000;
+
+/** 応答の本文を読む。max バイトを超えたら、そこで読むのをやめて null */
+async function readUpTo(res, max) {
+  if (Number(res.headers.get('Content-Length')) > max) return null;
+  const parts = [];
+  let total = 0;
+  for await (const part of res.body) { // 途中で抜けると、残りの受信は打ち切られる
+    total += part.length;
+    if (total > max) return null;
+    parts.push(part);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+}
+
+/**
+ * メッセージに付いた n 番目（0 から）の添付画像を読む。{ type, bytes }。画像は保存しない。
+ * 添付の URL は期限つきなので、メッセージを取り直して新しい URL を使う
+ */
+export async function fetchImage(env, messageId, n) {
+  const cfg = discordConfig(env);
+  if (!cfg.ok) throw new Error('Discord の設定がありません');
+  const fetchFn = env.FETCH ?? fetch;
+  const opts = { token: cfg.token, fetchFn, sleep: env.SLEEP ?? ((ms) => new Promise((r) => setTimeout(r, ms))) };
+  let msg = null;
+  for (const ch of cfg.channels) { // どのチャンネルのメッセージかは記録していないので、順に探す（ふつうは1〜2個）
+    try {
+      msg = await call(`${API}/channels/${ch.id}/messages/${messageId}`, opts);
+      break;
+    } catch (e) {
+      if (e.status !== 404) throw e;
+    }
+  }
+  const from = msg && isForwardMsg(msg) ? msg.message_snapshots[0].message : msg;
+  const a = from && Array.isArray(from.attachments) ? from.attachments[n] : null;
+  if (!isImage(a)) return null;
+  const urls = [];
+  const side = Math.max(a.width, a.height);
+  if (side > IMAGE_SIDES[0] || a.size > IMAGE_MAX_BYTES) {
+    // proxy_url は、大きさと形式を指定すると縮めて返す（公式の説明には無い）。使えなかったときのために、元の画像も候補に残す
+    for (const max of IMAGE_SIDES) {
+      const scale = Math.min(1, max / side);
+      const u = new URL(a.proxy_url || a.url);
+      u.searchParams.set('width', Math.max(1, Math.round(a.width * scale)));
+      u.searchParams.set('height', Math.max(1, Math.round(a.height * scale)));
+      u.searchParams.set('format', 'jpeg');
+      urls.push(u);
+    }
+  }
+  if (!(a.size > IMAGE_MAX_BYTES)) urls.push(new URL(a.url));
+  for (const u of urls) {
+    if (u.protocol !== 'https:' || !['cdn.discordapp.com', 'media.discordapp.net'].includes(u.hostname)) continue;
+    const res = await fetchFn(u.href, { redirect: 'manual' }).catch(() => null); // Bot のトークンは付けない
+    const type = res && res.ok ? (res.headers.get('Content-Type') || '').split(';')[0] : '';
+    if (!IMAGE_TYPES.includes(type)) continue;
+    const bytes = await readUpTo(res, IMAGE_MAX_BYTES);
+    if (bytes) return { type, bytes };
+  }
+  throw new Error('画像を読めないか、大きすぎます');
+}
+
 /** 転送か、直接書いたメモかを見分けて、AI に渡す前の形（中間データ）にする。Bot・webhook の投稿は null */
 export function toIntermediate(msg, channelName, servers) {
   if (!msg || typeof msg !== 'object' || (msg.author && msg.author.bot) || msg.webhook_id) return null;
   const ref = msg.message_reference || null;
   const snap = Array.isArray(msg.message_snapshots) && msg.message_snapshots[0] ? msg.message_snapshots[0].message || {} : null;
   const isForward = !!(ref && ref.type === FORWARD && snap);
-  const files = (list) => (Array.isArray(list) ? list.map((a) => ({ name: String(a.filename || ''), url: String(a.url || '') })) : []);
+  const files = (list) => (Array.isArray(list) ? list.map((a) => ({ name: String(a.filename || ''), url: String(a.url || ''), ...(isImage(a) ? { image: true } : {}) })) : []);
   const embedText = (list) => (Array.isArray(list) ? list.map((e) => [e.title, e.description].filter(Boolean).join('\n')).filter(Boolean).join('\n') : '');
   if (isForward) {
     const serverId = ref.guild_id ? String(ref.guild_id) : '';

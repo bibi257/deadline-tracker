@@ -1,5 +1,6 @@
 // Discord 取り込みのうち、毎晩の定期実行のジョブ（AI 処理。どこで動かすかは docs/DISCORD-IMPORT.md の「定期実行と運用」）とのやり取り（docs/DISCORD-IMPORT.md のフェーズ3）。
 //   GET  /api/discord/pending   新しいメッセージの中間データと受付番号（batch）を渡す
+//   GET  /api/discord/image     pending で渡したメッセージの添付画像を、base64 の JSON で渡す（docs/PHOTO-IMPORT.md）
 //   POST /api/discord/import    受付番号と AI の出力（JSON）を受け取り、形を検査する（?dry=1 は検査と「何をするか」だけ）
 // 認証は取り込み専用の鍵 DISCORD_IMPORT_TOKEN。締切データ全体の読み書き（APP_KEY）はできない。
 //
@@ -8,10 +9,11 @@
 //   ・続きの位置は Worker が決める（AI から受け取った値では動かさない）
 //   ・受け取る JSON は形と長さを厳しく検査する
 import { HttpError } from './http.js';
-import { collect, saveCursors } from './discord.js';
+import { collect, fetchImage, saveCursors } from './discord.js';
 import { postDiscord, splitLines } from './digest.js';
 import { readConfig } from './jobs.js';
 import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
+import { PHOTO_SAMPLES } from './photo-sample.js';
 import { dateStr, jstDow, timeStr } from './time.js';
 import { APP_NAME } from './brand.js';
 
@@ -35,7 +37,7 @@ const CONF = ['high', 'medium', 'low'];
 
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…（以下略）` : s);
 
-/** AI に渡す形。添付は名前だけ、本文は上限で切る（転送用チャンネル上のIDは、締切との対応づけに使うので残す） */
+/** AI に渡す形。添付は名前だけ（画像は images の番号で /api/discord/image から取る）、本文は上限で切る（転送用チャンネル上のIDは、締切との対応づけに使うので残す） */
 function forAi(m) {
   return {
     message_id: m.message_id,
@@ -45,6 +47,7 @@ function forAi(m) {
     comment: cut(m.comment, MAX_CONTENT),
     content: cut(m.content, MAX_CONTENT),
     attachments: m.attachments.map((a) => a.name),
+    ...(m.attachments.some((a) => a.image) ? { images: m.attachments.flatMap((a, n) => (a.image ? [n] : [])) } : {}),
     origin_posted_at: m.origin_posted_at,
     forwarded_at: m.forwarded_at,
   };
@@ -113,6 +116,38 @@ export async function getPending(env, nowSec, url, loadDoc = async () => null) {
       .bind(batch, nowSec, JSON.stringify(ids), JSON.stringify(cursors)),
   ]);
   return { ok: true, batch, ...runDate(nowSec * 1000), categories, count: picked.length, more, messages: picked, warnings: r.warnings };
+}
+
+/** バイト列を base64 に。まとめて文字にすると引数が多すぎて落ちるので、区切って変換する */
+function toBase64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/**
+ * GET /api/discord/image?batch=&message_id=&n=。{ type, base64 } を返す。
+ * 有効な受付番号で渡したメッセージの添付だけを渡す（鍵を持っていても、ほかのメッセージの画像は取れない）。
+ * ?batch=sample なら、架空の画像（message_id は shift か notice）
+ */
+export async function getImage(env, nowSec, url) {
+  const [batch, messageId, n] = ['batch', 'message_id', 'n'].map((k) => url.searchParams.get(k) ?? '');
+  if (batch === SAMPLE_BATCH) {
+    if (!Object.hasOwn(PHOTO_SAMPLES, messageId)) throw new HttpError(404, '架空の画像が見つかりません');
+    return { type: 'image/png', base64: PHOTO_SAMPLES[messageId] };
+  }
+  if (!/^\d$/.test(n)) throw new HttpError(400, 'n は、images にある番号にしてください');
+  const row = await env.DB.prepare('SELECT status, created_at, ids FROM discord_batch WHERE id = ?').bind(batch).first();
+  if (!row || row.status !== 'pending' || nowSec - row.created_at > BATCH_TTL) throw new HttpError(409, 'この受付番号は使えません。pending から取り直してください');
+  if (!Object.hasOwn(JSON.parse(row.ids), messageId)) throw new HttpError(404, '渡したメッセージの画像ではありません');
+  let image;
+  try {
+    image = await fetchImage(env, messageId, Number(n));
+  } catch (e) {
+    throw new HttpError(502, e.message);
+  }
+  if (!image) throw new HttpError(404, '画像が見つかりません');
+  return { type: image.type, base64: toBase64(image.bytes) };
 }
 
 /**
@@ -190,6 +225,13 @@ export function validateResult(res, ids, categories = DEFAULT_CATEGORIES) {
         if (!isStr(d.start_date) || !realDate(d.start_date)) p.push(`${at}.start_date は実在する "YYYY-MM-DD" か null にしてください`);
         else if (isStr(d.due_date) && d.start_date > d.due_date) p.push(`${at}.start_date は due_date より前にしてください`);
       }
+      // 開始の時刻（時間帯の予定・勤務）。初日（start_date。なければ due_date と同じ日）の時刻。なければ null（省略も可）。
+      // ジョブの指示（discord-task-prompt.md）には、写真を読み始める段階2b で足す。"HH:MM" は、文字のまま比べて前後が分かる
+      if (d.start_time !== null && d.start_time !== undefined) {
+        if (!isStr(d.start_time) || !HHMM.test(d.start_time)) p.push(`${at}.start_time は "HH:MM" か null にしてください`);
+        else if (!d.due_time) p.push(`${at}.start_time を書くときは、終わりの時刻を due_time に書いてください`);
+        else if ((d.start_date || d.due_date) === d.due_date && d.start_time >= d.due_time) p.push(`${at}.start_time は due_time より前にしてください（日をまたぐときは、start_date に始まりの日を書く）`);
+      }
       if (!isStr(d.category) || !categories.includes(d.category)) p.push(`${at}.category は categories のどれかにしてください（${categories.join('・')}）`);
       if (!CONF.includes(d.confidence)) p.push(`${at}.confidence は high・medium・low のどれかにしてください`);
       if (!isStr(d.evidence) || !d.evidence.trim() || d.evidence.length > MAX_TEXT) p.push(`${at}.evidence は${MAX_TEXT}文字までの空でない文字列にしてください`);
@@ -222,8 +264,9 @@ export function toItems(res, ids, nowSec) {
     // 時刻がなければ終日（アプリと同じく、その日の 23:59 に置く）
     due: new Date(`${d.due_date}T${d.due_time || '23:59'}:00+09:00`).toISOString(),
     allDay: !d.due_time,
-    // 期間のある予定は、初日の 0:00 を開始にする（アプリの「開始」と同じ形）
-    ...(d.start_date && d.start_date < d.due_date ? { start: new Date(`${d.start_date}T00:00:00+09:00`).toISOString() } : {}),
+    // 時刻つきの始まり（start_time）があるか、期間のある予定なら、開始を入れる（アプリの「開始」と同じ形）。
+    // 始まりの日は start_date（なければ due_date と同じ日）、時刻は start_time（なければ 0:00）
+    ...(d.start_time || (d.start_date && d.start_date < d.due_date) ? { start: new Date(`${d.start_date || d.due_date}T${d.start_time || '00:00'}:00+09:00`).toISOString() } : {}),
     cat: d.category,
     rep: 'none',
     repCount: 0,
