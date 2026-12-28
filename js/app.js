@@ -117,9 +117,18 @@ function checkForUpdate(){
 }
 document.addEventListener("visibilitychange",function(){
   runDeferredRefresh();
-  if(document.hidden){ flushAutoSync(); return; } // 閉じる前に、待っている自動同期を送る
+  if(document.hidden){ flushAutoSync(true); return; } // 閉じる前に、待っている自動同期を送る
   checkForUpdate();
   if(Date.now()-_lastRefreshAt>=30000) refreshThenAutoComplete(true); // 前回の確認から30秒以上たっていれば、読み終えるまで待たせる
+});
+/* ほかのタブがデータを保存したとき、このタブ自身に未送信の変更が無ければ読み直して画面をそろえる（#244） */
+var _deferStorageReload=false;
+window.addEventListener("storage",function(e){
+  if(!e || e.key!==KEY || !e.newValue) return;
+  if(_tabEdited) return;
+  if(editingBusy()){ _deferStorageReload=true; return; }
+  load(e.newValue);
+  softRender();
 });
 
 /* 定期的な再描画。入力欄を操作中や設定タブを開いているときは、
