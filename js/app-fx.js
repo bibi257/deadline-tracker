@@ -537,9 +537,10 @@ function countUpSummary(){
 var justAddedId=null;
 function playQuestAccept(it){
   var old=document.querySelector(".quest"); if(old) old.remove();
-  var due=parseItemDate(it), hours=(due-new Date())/3600000;
+  var now=new Date(), due=parseItemDate(it), hours=(due-now)/3600000;
   var exp=hours<0?5:hours<24?10:10+Math.min(40, 5*Math.floor(hours/24)); // logCompletion と同じ計算
-  var left=hours<0?"締切を過ぎています":hours<24?"今日が締切":"あと"+Math.floor(hours/24)+"日";
+  var days=daysBetween(now, due);
+  var left=hours<0?"締切を過ぎています":days<=0?"今日が締切":days===1?"明日が締切":"あと"+days+"日";
   var el=h('<div class="quest accept" role="status" aria-live="polite">'+
     '<div class="quest-band">'+
       '<div class="quest-kicker">NEW QUEST</div>'+

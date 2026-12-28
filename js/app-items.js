@@ -246,22 +246,42 @@ var fixingQuarantineId=null;
 function openQuarantineFixDialog(qid){
   var q=db.quarantine.filter(function(x){ return x.qid===qid; })[0];
   if(!q) return;
-  var raw=q.raw||{};
-  // dueが不正な場合はダイアログを開ける形にするため、仮に今日を入れておく（保存時に必ず選び直させる）
-  var seed={
-    title:(typeof raw.title==="string")?raw.title:"",
-    due:(function(){ var d=new Date(raw.due); return isNaN(d.getTime())?new Date().toISOString():raw.due; })(),
-    cat:(typeof raw.cat==="string"&&db.categories.indexOf(raw.cat)>=0)?raw.cat:db.categories[0],
-    memo:(typeof raw.memo==="string")?raw.memo:""
-  };
+  var raw=(q.raw && typeof q.raw==="object")?q.raw:{};
+  var dRaw=new Date(raw.due), dueOk=(typeof raw.due==="string" && !isNaN(dRaw.getTime()));
+  var d=dueOk?dRaw:new Date();
+  var sRaw=new Date(raw.start), startOk=(typeof raw.start==="string" && !isNaN(sRaw.getTime()) && (!dueOk || sRaw<=d));
+  var cat=(typeof raw.cat==="string"&&db.categories.indexOf(raw.cat)>=0)?raw.cat:db.categories[0];
+  var rep=(typeof raw.rep==="string"&&["weekly","biweekly","monthly","yearly"].indexOf(raw.rep)>=0)?raw.rep:"none";
+  var allDay=raw.allDay===true;
+  var tb=startOk && !allDay && toLocalISO(sRaw)===toLocalISO(d) && sRaw<d;
+  var hasSpan=startOk && !tb;
   openDialog(null); // 新規登録として開く
   fixingQuarantineId=qid; // openDialogの後に設定する（開く処理でリセットされないように）
-  document.getElementById("fTitle").value=seed.title;
-  document.getElementById("fMemo").value=seed.memo;
-  document.getElementById("fCat").value=seed.cat;
-  refreshDlgColor();
-  var d=new Date(seed.due);
+  document.getElementById("fTitle").value=(typeof raw.title==="string")?raw.title:"";
+  document.getElementById("fMemo").value=(typeof raw.memo==="string")?raw.memo:"";
+  document.getElementById("fPlace").value=(typeof raw.place==="string")?raw.place.slice(0,100):"";
+  document.getElementById("fCat").value=cat;
+  if(typeof raw.classId==="string") fillClassSelect(raw.classId);
   document.getElementById("fDate").value=toLocalISO(d);
+  document.getElementById("fAllDay").checked=allDay;
+  document.getElementById("fAutoComplete").checked=raw.autoComplete===true;
+  document.getElementById("fRep").value=rep;
+  if(typeof raw.repCount==="number" && isFinite(raw.repCount) && raw.repCount>=0) setRepCountValue(Math.floor(raw.repCount));
+  document.getElementById("fCalShow").checked=!raw.calHide;
+  if(dueOk){
+    document.getElementById("fTime").value=pad((tb?sRaw:d).getHours())+":"+pad((tb?sRaw:d).getMinutes());
+    document.getElementById("fEndTime").value=tb?(pad(d.getHours())+":"+pad(d.getMinutes())):"";
+  }
+  document.getElementById("fSpan").checked=hasSpan;
+  if(hasSpan){
+    document.getElementById("fStart").value=toLocalISO(sRaw);
+    document.getElementById("fStartTime").value=pad(sRaw.getHours())+":"+pad(sRaw.getMinutes());
+  }
+  if(typeof raw.color==="string"){
+    dlgColor=normHex(raw.color)||null;
+    if(dlgColorPicker && dlgColorPicker.set) dlgColorPicker.set(dlgColor);
+  }
+  refreshDlgColor();
   syncDialogRows();
   toast("内容を修正してから保存してください");
 }

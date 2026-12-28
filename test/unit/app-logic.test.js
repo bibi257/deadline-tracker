@@ -364,6 +364,7 @@ test('remainText: 時間帯の予定（同じ日の開始〜締切）は、途�
   assert.deepEqual(R({ due: t(30, 13, 30), start: t(30, 11) }), { n: '—', u: '進行中' }, '開始の後・締切の前');
   assert.deepEqual(R({ due: t(30, 14), start: t(30, 12) }), { n: '—', u: '進行中' }, '開始ちょうど');
   assert.deepEqual(R({ due: t(30, 15), start: t(30, 13) }), { n: 1, u: '時間後', w: '今日' }, '開始の1時間前は開始までを数える');
+  assert.deepEqual(R({ due: iso(2026, 2, 2, 17), start: t(30, 9) }), { n: '—', u: '進行中' }, '今日始まった数日の予定も進行中になる');
   assert.equal(app.statusOf({ due: t(30, 14), start: t(30, 12) }), 'today', '状態は今までどおり');
 });
 

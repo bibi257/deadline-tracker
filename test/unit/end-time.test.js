@@ -65,6 +65,13 @@ test('timeRangeOf: 開始＝締切の同じ日の予定でも、時間帯を返�
   assert.equal(r.end.getTime(), new Date(2026, 11, 1, 14, 30).getTime());
 });
 
+test('timeRangeOf: 0:00〜0:29 締切の単発予定は前日 23:30 にせず当日 0:00 に丸める', () => {
+  const ctx = loadAppFunctions(['timeRangeOf'], {}, ['EVENT_MINUTES']);
+  const r = ctx.timeRangeOf({ due: iso(2026, 12, 2, 0, 15) });
+  assert.equal(r.start.getTime(), new Date(2026, 11, 2, 0, 0).getTime());
+  assert.equal(r.end.getTime(), new Date(2026, 11, 2, 0, 15).getTime());
+});
+
 test('登録画面: 終了（任意）の欄 #fEndTime があり、値があるときは時刻の欄を「開始」と呼ぶ。日付の欄は期間でなければ「日付」で、締切の注記を付ける', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   assert.match(html, /<div class="field endTimeCell"><span id="endTimeLabel">終了（任意）<\/span><input type="time" id="fEndTime"><\/div>/);

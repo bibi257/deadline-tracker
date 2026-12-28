@@ -304,6 +304,11 @@ dlgForm.addEventListener("submit",function(e){
   var span=document.getElementById("fSpan").checked;
   var endT=(!allDay && !span)?document.getElementById("fEndTime").value:""; // 終了（任意）。同じ日の時間帯の締切になる
   var sd=document.getElementById("fStart").value;
+  if(span && !sd){
+    e.preventDefault();
+    toast("開始日を入力してください");
+    return;
+  }
   var st=allDay?"00:00":(document.getElementById("fStartTime").value||"09:00");
   var bd=buildDueStart({date:date, time:time, endTime:endT, spanStart:(span && sd)?{date:sd, time:st}:null});
   var due=bd.due, start=bd.start;
@@ -323,10 +328,14 @@ dlgForm.addEventListener("submit",function(e){
       toast("この予定は、開いたあとに別の更新で変わりました。いったんやめて開き直し、内容を確かめてから保存してください");
       return;
     }
-    var found=false;
+    var found=false, movedDup=false;
+    var newDateKey=toLocalISO(due);
     db.items.forEach(function(i){
       if(i.id!==editingId) return;
       found=true;
+      var oldDateKey=toLocalISO(parseItemDate(i));
+      var oldRep=i.rep||"none";
+      var dateChanged=(newDateKey!==oldDateKey);
       i.title=title; i.due=due.toISOString(); i.cat=document.getElementById("fCat").value;
       i.rep=rep; i.repCount=repCount; i.memo=document.getElementById("fMemo").value.trim();
       if(place) i.place=place; else delete i.place;
@@ -336,12 +345,20 @@ dlgForm.addEventListener("submit",function(e){
       if(calHide) i.calHide=true; else delete i.calHide;
       if(dlgColor) i.color=dlgColor; else delete i.color;
       if(start) i.start=start.toISOString(); else delete i.start;
-      delete i.repDay; // 締切日を選び直したので、月末丸めの基準日も新しい日付から取り直す
+      // 締切の日付か繰り返しの種類が変わったときだけ、月末丸めの基準日を取り直す（メモや時刻の変更では残す。#246）
+      if(dateChanged || rep!==oldRep) delete i.repDay;
+      // 休みにした日へ日付を戻したときは skip から外し、残り回数のある予定は戻した1回分を増やす（#258）
+      if(dateChanged && rep!=="none" && Array.isArray(i.skip) && i.skip.indexOf(newDateKey)>=0){
+        i.skip=i.skip.filter(function(x){ return x!==newDateKey; });
+        if(!i.skip.length) delete i.skip;
+        if(i.repCount>0) i.repCount+=1;
+        if(db.items.some(function(x){ return x.fromRep===i.id && x.fromRepKey===newDateKey; })) movedDup=true;
+      }
       if(confirmingAi) delete i.unverified; // 未確認の項目は確認として開く（openDialog）ので、保存したら未確認の印を消す
       i.seq=(i.seq||0)+1;
     });
     if(found){
-      toast(confirmingAi?"確認しました":"更新しました。通知を変えるには.icsを取り込み直してください");
+      toast(confirmingAi?"確認しました":"更新しました。通知を変えるには.icsを取り込み直してください"+(movedDup?"（別の日に移した予定も残っています）":""));
     } else {
       // 自動反映などで、編集中にこの締切が他の端末から削除されていた場合
       toast("この予定は他の端末で削除されていたため、更新できませんでした");

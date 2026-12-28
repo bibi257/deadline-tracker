@@ -656,9 +656,11 @@ function cardOf(it, opts){
       foldedLabel.setAttribute("aria-expanded",open?"true":"false"); foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+(open?"（詳細を隠す）":"（詳細を表示）")); };
     el.querySelector(".body").insertBefore(foldedLabel,el.querySelector(".body").firstChild);
     add("戻す","",function(){
+      var orig=db.items.filter(function(x){ return x.id===it.id; })[0];
+      if(!orig){ render(); return; }
       // 完了の記録とEXPも取り消す（同じ締切を何度も完了→戻すでEXPが増えないように）
-      if(it.doneLog) db.completions=db.completions.filter(function(c){ return c.id!==it.doneLog; });
-      it.done=false; delete it.doneAt; delete it.doneLog; it.seq=(it.seq||0)+1; unnotePickDone(it.id); save(); render(); scheduleAutoSync();
+      if(orig.doneLog) db.completions=db.completions.filter(function(c){ return c.id!==orig.doneLog; });
+      orig.done=false; delete orig.doneAt; delete orig.doneLog; orig.seq=(orig.seq||0)+1; unnotePickDone(orig.id); save(); render(); scheduleAutoSync();
     });
   }
   add("削除","danger",function(){ if(confirm("「"+it.title+"」を削除します。よろしいですか？")){ animateCardOut(el, "deleting", "", function(){ deleteItem(it); }); } });

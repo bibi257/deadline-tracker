@@ -12,7 +12,12 @@ function renderWeek(){
   // 繰り返しは表示範囲ぶんだけ展開する（カレンダーと同じ処理を流用）
   var items=[];
   db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&!i.done; })
-    .forEach(function(i){ items=items.concat(expandOccurrences(i, today, last)); });
+    .forEach(function(i){
+      // 終了が7日より先でも開始が今週内にかかる「期間つきの繰り返し」を拾うため、期間の長さぶん範囲を延ばす（itemsOnDay と同じ）
+      var spanMs=i.start?Math.max(0,parseItemDate(i)-new Date(i.start)):0;
+      var to=spanMs?new Date(last.getTime()+spanMs):last;
+      items=items.concat(expandOccurrences(i, today, to));
+    });
 
   var wrap=h('<div class="week"></div>');
   var total=0;
@@ -179,7 +184,10 @@ function timeRangeOf(it){
   if(it.allDay) return null;
   var end=parseItemDate(it);
   if(it.start){ var st=new Date(it.start); if(toLocalISO(st)!==toLocalISO(end)) return null; return {start:st, end:end}; }
-  return {start:new Date(end.getTime()-EVENT_MINUTES*60000), end:end};
+  var s=new Date(end.getTime()-EVENT_MINUTES*60000);
+  // 0:00〜0:29 締切は30分前が前日（23:30〜23:59）になり日表示の末尾へ飛び出すため、当日 0:00 に丸める
+  if(toLocalISO(s)!==toLocalISO(end)) s=startOfDay(end);
+  return {start:s, end:end};
 }
 function rangesOverlap(a,b){ return a.start<b.end && b.start<a.end; }
 
