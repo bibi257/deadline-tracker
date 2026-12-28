@@ -238,8 +238,8 @@ test('取り込みの検証: WebClass で変わった締切（wcNewDue）は、�
   assert.deepEqual(Array.from(sanitizeIncomingItems(items).kept, (i) => i.wcNewDue), [ok, undefined, undefined, undefined]);
 });
 
-test('Low: 手編集 JSON の範囲外 repDay・負数 repCount/seq・数値の dmid 等を補正して Worker 保存が通る', async () => {
-  const { sanitizeIncomingItems } = loadAppFunctions(['sanitizeIncomingItems', 'normalizeItemTypes'], { Date, Math, Object, Array });
+test('取り込みの検証: 手編集 JSON の範囲外 repDay・負数 repCount/seq・falsy な rep/skip/start・数値の dmid 等を補正して Worker 保存が通る', async () => {
+  const { sanitizeIncomingItems, normalizeItemTypes } = loadAppFunctions(['sanitizeIncomingItems', 'normalizeItemTypes'], { Date, Math, Object, Array });
   const bad = {
     ...base,
     rep: 'monthly',
@@ -249,30 +249,59 @@ test('Low: 手編集 JSON の範囲外 repDay・負数 repCount/seq・数値の 
     dmid: 123456,
     wcKey: 999,
     unverified: 'yes',
+    start: '',
+    skip: 0,
   };
-  const r = sanitizeIncomingItems([bad]);
-  assert.equal(r.kept.length, 1);
+  const badFalsyRep = { ...base, id: 'b2', rep: '', skip: false, start: false };
+  const badStartLoad = normalizeItemTypes({ ...base, id: 'b3', start: 123 });
+  assert.equal('start' in badStartLoad, false, 'load() 経由の normalizeItemTypes でも不正な start を外す');
+
+  const r = sanitizeIncomingItems([bad, badFalsyRep]);
+  assert.equal(r.kept.length, 2);
   assert.equal('repDay' in r.kept[0], false);
   assert.equal(r.kept[0].repCount, 0);
   assert.equal('seq' in r.kept[0], false);
   assert.equal('dmid' in r.kept[0], false);
   assert.equal('wcKey' in r.kept[0], false);
   assert.equal('unverified' in r.kept[0], false);
+  assert.equal('start' in r.kept[0], false);
+  assert.equal('skip' in r.kept[0], false);
+  assert.equal(r.kept[1].rep, 'none');
+  assert.equal('skip' in r.kept[1], false);
+  assert.equal('start' in r.kept[1], false);
 
   const { put } = await setup();
   assert.equal((await put({ items: [bad] })).status, 400, '補正前なら Worker が 400 で弾く');
+  assert.equal((await put({ items: [badFalsyRep] })).status, 400, 'falsy 不正値も補正前なら Worker が 400 で弾く');
   assert.equal((await put({ items: JSON.parse(JSON.stringify(r.kept)) })).status, 201, '補正後は保存できる');
 });
 
-test('Low: 保存データが壊れて読めなかったときは、旧 cf-known-rev を引き継がない（空データでの上書きを防ぐ）', () => {
+test('読み込み: 保存データが壊れて読めなかったときは、旧 cf-known-rev を引き継がない（空データでの上書きを防ぐ）', () => {
   const mem = new Map([['k', '{broken json'], ['cf-known-rev', '5']]);
   const ctx = loadAppFunctions(['load', 'cfKnownRev', 'tidyTrash', 'normalizeTrash'], {
     KEY: 'k', CF_REV_KEY: 'cf-known-rev',
-    store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => { mem.set(k, String(v)); return true; } },
+    store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => { mem.set(k, String(v)); } },
     toast() {}, writeDb() {},
     db: { items: [], trash: [], completions: [], settings: {} },
-    _unreadableRaw: null, _dbRev: undefined, _dbKnownAt: undefined, _dbDirty: undefined,
+    _unreadableRaw: null, _dbRev: undefined, _dbKnownAt: undefined, _dbDirty: undefined, _dbPending: undefined,
   });
   ctx.load();
   assert.equal(ctx.cfKnownRev(), null, '壊れたデータを読めなかった後は版を引き継がない');
+});
+
+test('読み込み: 他タブからの reloadFromStorage は _editSeq を進め、進行中の古い送信の markClean で他タブの未送信フラグを消さない（R-03）', () => {
+  const mem = new Map();
+  const ctx = loadAppFunctions(['load', 'reloadFromStorage', 'markClean', 'hasUnsyncedChanges', 'normalizeItemTypes', 'cleanCatReminders', 'cleanCatColors', 'adoptCompletions', 'cleanCompletions', 'tidyTrash', 'normalizeTrash'], {
+    KEY: 'k',
+    store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => { mem.set(k, String(v)); } },
+    toast() {}, writeDb() {},
+    db: { items: [], trash: [], completions: [], settings: {} },
+    WC: { wcCleanExcluded: () => [] }, TT: { clean: () => ({}) },
+    _unreadableRaw: null, _dbRev: '1', _dbKnownAt: null, _dbDirty: false, _dbPending: [], _editSeq: 0,
+  });
+  const markBefore = ctx._editSeq;
+  ctx.reloadFromStorage(JSON.stringify({ items: [base], _localRev: '1', _localDirty: true }));
+  assert.equal(ctx.hasUnsyncedChanges(), true);
+  ctx.markClean(markBefore); // 古い送信の完了
+  assert.equal(ctx.hasUnsyncedChanges(), true, '古い mark での markClean は他タブ由来の未送信フラグを消さない');
 });

@@ -1,6 +1,5 @@
 // #244 の実ブラウザ再現テスト（2つのタブで同じブラウザの localStorage を共有するケース）。
-// 本物の Worker + D1 シムを立てて Chromium の同一 BrowserContext で 2 タブを開き、
-// 同期あり・同期なしの両方で別タブの変更が消えないことを確かめる。
+// 同期あり（本物の Worker + D1 シム）と同期なし（静的配信のみ）の両方で、別タブの変更が消えないことを確かめる。
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -10,7 +9,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../../worker/src/index.js';
 import { createD1 } from '../support/d1Shim.js';
-import { NOW, at } from '../support/appPage.js';
+import { NOW, at, startApp } from '../support/appPage.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -60,9 +59,24 @@ async function startWorkerApp() {
   };
 }
 
+async function addItem(page, title) {
+  await page.locator('#fabAdd').click();
+  await page.locator('#fTitle').fill(title);
+  await page.locator('#fDate-mdate').click();
+  await page.locator('#fDate-calendar .mdate-sc', { hasText: '明日' }).click();
+  await page.locator('#dlg button[value="save"]').click();
+}
+
 let browser;
-before(async () => { browser = await chromium.launch(); });
-after(async () => { await browser?.close(); });
+let staticApp;
+before(async () => {
+  browser = await chromium.launch();
+  staticApp = await startApp();
+});
+after(async () => {
+  await staticApp?.close();
+  await browser?.close();
+});
 
 const item = (id, title, due, extra = {}) => ({ id, title, due: at(due), cat: '課題', rep: 'none', done: false, ...extra });
 
@@ -91,32 +105,24 @@ test('#244 E2E: 2つのタブで開いて片方で完了・登録したあと、
     await tabA.goto(srv.url);
     await tabA.locator('.card', { hasText: 'レポート' }).first().waitFor();
 
-    // タブ B を同じブラウザで開き、レポートを完了にして「面接」を追加して自動同期（rev 2）
+    // タブ B を同じブラウザで開き、レポートを完了にして「面接」を追加して自動同期完了を待つ
     const tabB = await context.newPage();
     tabB.setDefaultTimeout(5000);
     await tabB.goto(srv.url);
     await tabB.locator('.card', { hasText: 'レポート' }).first().locator('.done-btn').click();
-    await tabB.locator('#fabAdd').click();
-    await tabB.locator('#fTitle').fill('面接');
-    await tabB.locator('#fDate-mdate').click();
-    await tabB.locator('#fDate-calendar .mdate-sc', { hasText: '明日' }).click();
-    await tabB.locator('#dlg button[value="save"]').click();
+    await addItem(tabB, '面接');
     await tabB.evaluate(() => flushAutoSync());
-    await tabB.waitForFunction(() => !hasUnsyncedChanges());
+    await tabB.waitForFunction(() => !hasUnsyncedChanges() && !_autoSyncInFlight && !_autoSyncTimer);
 
     const afterB = await srv.serverData();
     assert.ok(afterB.rev >= 2);
     assert.equal(afterB.data.items.find((i) => i.id === 'rep1').done, true);
     assert.ok(afterB.data.items.some((i) => i.title === '面接'));
 
-    // タブ A に戻り「買い物」を登録して自動同期
-    await tabA.locator('#fabAdd').click();
-    await tabA.locator('#fTitle').fill('買い物');
-    await tabA.locator('#fDate-mdate').click();
-    await tabA.locator('#fDate-calendar .mdate-sc', { hasText: '明日' }).click();
-    await tabA.locator('#dlg button[value="save"]').click();
+    // タブ A に戻り「買い物」を登録して自動同期完了を待つ
+    await addItem(tabA, '買い物');
     await tabA.evaluate(() => flushAutoSync());
-    await tabA.waitForTimeout(300);
+    await tabA.waitForFunction(() => !hasUnsyncedChanges() && !_autoSyncInFlight && !_autoSyncTimer);
 
     const afterA = await srv.serverData();
     assert.equal(afterA.data.items.find((i) => i.id === 'rep1').done, true, 'タブ B で完了にしたレポートが未完了に戻っていない');
@@ -128,42 +134,34 @@ test('#244 E2E: 2つのタブで開いて片方で完了・登録したあと、
   }
 });
 
-test('#244 E2E（同期なし端末）: タブ B の登録が storage イベントでタブ A に反映され、タブ A の登録で消えない', async () => {
-  const srv = await startWorkerApp();
-  const context = await browser.newContext({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block', viewport: { width: 1000, height: 900 } });
-  await context.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort());
+test('#244 E2E（同期なし端末）: タブ A → タブ B → タブ A の順で交互に登録しても、どちらの予定も消えない（R-02）', async () => {
+  const { page: tabA, card: cardA, done } = await staticApp.open({
+    items: [item('rent1', '家賃', '12-25 10:00')],
+    categories: ['課題', '支払い'],
+    settings: { dayHour: 9, autoSync: false },
+  });
   try {
-    const initialItems = [item('rent1', '家賃', '12-25 10:00')];
-    const tabA = await context.newPage();
-    tabA.setDefaultTimeout(5000);
-    await tabA.addInitScript((data) => {
-      if (!localStorage.getItem('deadline-tracker-v1')) localStorage.setItem('deadline-tracker-v1', data);
-    }, JSON.stringify({ items: initialItems, categories: ['課題', '支払い'], settings: { dayHour: 9, autoSync: false } }));
-
-    await tabA.goto(srv.url);
-    await tabA.locator('.card', { hasText: '家賃' }).first().waitFor();
-
-    const tabB = await context.newPage();
+    await cardA('家賃').waitFor();
+    const tabB = await tabA.context().newPage();
     tabB.setDefaultTimeout(5000);
-    await tabB.goto(srv.url);
-    await tabB.locator('#fabAdd').click();
-    await tabB.locator('#fTitle').fill('面接');
-    await tabB.locator('#fDate-mdate').click();
-    await tabB.locator('#fDate-calendar .mdate-sc', { hasText: '明日' }).click();
-    await tabB.locator('#dlg button[value="save"]').click();
-    await tabB.locator('.card', { hasText: '面接' }).first().waitFor();
+    await tabB.goto(tabA.url());
+    await tabB.locator('.card', { hasText: '家賃' }).first().waitFor();
 
-    // タブ A に storage イベントが届き、続けて「買い物」を登録しても「面接」が消えない
-    await tabA.locator('.card', { hasText: '面接' }).first().waitFor();
-    await tabA.locator('#fabAdd').click();
-    await tabA.locator('#fTitle').fill('買い物');
-    await tabA.locator('#fDate-mdate').click();
-    await tabA.locator('#fDate-calendar .mdate-sc', { hasText: '明日' }).click();
-    await tabA.locator('#dlg button[value="save"]').click();
-    await tabA.locator('.card', { hasText: '買い物' }).first().waitFor();
-    await tabA.locator('.card', { hasText: '面接' }).first().waitFor();
+    // 1. タブ A で「予定A」を登録（タブ A が一度編集済みの状態になる）
+    await addItem(tabA, '予定A');
+    await cardA('予定A').waitFor();
+    await tabB.locator('.card', { hasText: '予定A' }).first().waitFor();
+
+    // 2. タブ B で「面接」を登録 → 編集済みだったタブ A にも storage イベントで反映される
+    await addItem(tabB, '面接');
+    await cardA('面接').waitFor();
+
+    // 3. 続けてタブ A で「買い物」を登録しても、「予定A」も「面接」も消えない
+    await addItem(tabA, '買い物');
+    await cardA('買い物').waitFor();
+    await cardA('面接').waitFor();
+    await cardA('予定A').waitFor();
   } finally {
-    await context.close();
-    await srv.close();
+    await done();
   }
 });

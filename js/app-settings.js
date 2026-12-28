@@ -602,7 +602,7 @@ function renderSettings(){
   var autoPullOnKey=function(){
     var k=g("syncKey").value.trim();
     if(k.length<24 || k===_keyPulled) return; // 入力の途中や、同じキーでの重複は何もしない
-    if(db.items.length || store.get("gh-known-updatedAt")) return;
+    if(db.items.length || cfKnownUpdatedAt()) return;
     _keyPulled=k;
     pullFromCloud(g,s5);
   };

@@ -3,10 +3,12 @@
 "use strict";
 
 /* 締切を登録・編集したとき、設定が揃っていれば自動で同期する。
-   同期先やトークンが未設定なら何もしない（初回利用者の邪魔をしない） */
-function autoSyncIfConfigured(keepalive){
+   同期先やトークンが未設定なら何もしない（初回利用者の邪魔をしない）。
+   opts.keepalive=true を渡すと、ページ離脱時の送信が中断されにくいよう fetch に keepalive を付ける */
+function autoSyncIfConfigured(opts){
   clearTimeout(_autoSyncTimer); _autoSyncTimer=null;
   if(!db.settings.autoSync) return Promise.resolve();
+  var keepalive=!!(opts===true || (opts && opts.keepalive));
   return getStoredSyncConfig().then(function(cfg){
     if(!cfg) return;
     if(keepalive) cfg.keepalive=true;
@@ -14,45 +16,62 @@ function autoSyncIfConfigured(keepalive){
   }).catch(function(){}); // 自動処理なので、失敗は runAutoSync の中で扱う
 }
 
-var _autoSyncQueuedCfg=null, _syncGen=0;
+/* 自動同期・世代管理の状態変数：
+   - _autoSyncTimer: 連続編集を3秒まとめるタイマー
+   - _autoSyncInFlight: 送信中の Promise（重複送信と送信中の storage 反映を抑止する）
+   - _autoSyncQueuedCfg / _autoSyncQueuedPromise: 送信中に重なった後続呼び出しを1本にまとめ、全呼び出し元が再送完了まで待つための共有 Promise
+   - _autoSyncBlockedShown: 409 停止の案内トーストを1回に抑える印
+   - _syncGen: 同期・読み込み・復元で版が確定するたびに加算する世代番号（autoPullWith が遅れた古い GET 応答を捨てる判定に使う） */
+var _autoSyncTimer=null, _autoSyncInFlight=null, _autoSyncQueuedCfg=null, _autoSyncQueuedPromise=null, _autoSyncBlockedShown=false;
+var _syncGen=0;
+
+function finishAutoSyncSuccess(pushedAt, mark){
+  markSynced("自動同期");
+  markPulled(); // 送った内容＝この端末の最新状態としてよい
+  cfSaveKnownUpdatedAt(pushedAt); // 保存先ともこの時点で一致した
+  markClean(mark);
+  if(typeof writeDb==="function") writeDb();
+  _autoSyncBlockedShown=false;
+  _autoSyncFailShown=""; _lastAutoSyncError=null;
+}
+
 function runAutoSync(cfg){
   if(cfAutoBlocked(cfg)) return Promise.resolve();
-  // すでに自動同期の送信中なら重ねて送らない（同じ If-Match で自分どうし 409 になるのを防ぐ）。終わり次第、最新の内容で1回だけ送り直す
+  // すでに自動同期の送信中なら重ねて送らない（同じ If-Match で自分どうし 409 になるのを防ぐ）。
+  // 複数回重なっても共有の待機 Promise を返し、前の送信が終わったあとに最新の内容で1回だけ送り直す
   if(_autoSyncInFlight){
     _autoSyncQueuedCfg=cfg;
-    return _autoSyncInFlight.then(function(){
-      if(!_autoSyncQueuedCfg) return;
-      var nextCfg=_autoSyncQueuedCfg; _autoSyncQueuedCfg=null;
-      return runAutoSync(nextCfg);
-    });
+    if(!_autoSyncQueuedPromise){
+      _autoSyncQueuedPromise=_autoSyncInFlight.then(function(){
+        _autoSyncQueuedPromise=null;
+        if(!_autoSyncQueuedCfg) return;
+        var nextCfg=_autoSyncQueuedCfg; _autoSyncQueuedCfg=null;
+        return runAutoSync(nextCfg);
+      });
+    }
+    return _autoSyncQueuedPromise;
   }
   var pushedAt=db.updatedAt; // 送信中に別の編集が入っても、送った時点の値を記録するため捕捉しておく
   var mark=_editSeq;         // 送る内容を作った時点の、人の編集の回数
   var payload=syncPayload();
+  var keepalive=!!cfg.keepalive; // 409 リカバリの再送時にも引き継ぐため退避する
   var sentBaseRev=(cfg.ifMatch!==undefined && cfg.ifMatch!==null) ? String(cfg.ifMatch) : (cfKnownRev()||"0");
-  var prevPending=cfPendingPush(); // 今回の送信より前に応答を失っていた送信の印（あれば 409 時に照合する）
+  var hadPending=cfPendingList().length>0; // 今回の送信より前に、このタブの応答未確認の送信が残っているか
   // 手元の rev を If-Match に付けて直接送る（衝突は Worker が 409 で断る）。先に全データを読み直さない
   var sync=cfPut(cfg,payload)
     .then(function(res){
-      if(res && res.status===409 && prevPending){
+      if(res && res.status===409 && hadPending){
         // 直前に応答を失った自分の送信が届いていただけであれば、版を合わせて続行する（#249）
         return cfFetchState(cfg).then(function(r){
           if(r && r.sha && isOwnPendingPush(r, sentBaseRev)){
-            cfClearPendingPush(r.updatedAt);
-            cfSaveKnownUpdatedAt(r.updatedAt);
-            cfSaveRev(Number(r.sha));
-            if(pushedAt===r.updatedAt){
-              markSynced("自動同期");
-              markPulled();
-              markClean(mark);
-              if(typeof writeDb==="function") writeDb();
-              _autoSyncBlockedShown=false;
-              _autoSyncFailShown=""; _lastAutoSyncError=null;
-              return null;
-            }
+            var rec=cfCommitPendingRecovery(r.sha, r.updatedAt, r.fp, mark);
+            if(rec.alreadySynced) return null;
             cfg.ifMatch=r.sha;
+            cfg.keepalive=keepalive;
             return cfPut(cfg,payload);
           }
+          // 別端末の更新と確定したので、この baseRev に紐づく古い未確認印は消して以後の不要な GET を防ぐ
+          cfDropPendingByBaseRev(sentBaseRev);
           return res;
         }, function(){ return res; });
       }
@@ -73,20 +92,20 @@ function runAutoSync(cfg){
     .then(function(res){
       if(res && (res.status===401 || res.status===429)) cfNoteAuthFailure({status:res.status});
       if(res && res.ok){
-        markSynced("自動同期");
-        markPulled(); // 送った内容＝この端末の最新状態としてよい
-        cfSaveKnownUpdatedAt(pushedAt); // 保存先ともこの時点で一致した
-        markClean(mark);
-        if(typeof writeDb==="function") writeDb();
-        _autoSyncBlockedShown=false;
-        _autoSyncFailShown=""; _lastAutoSyncError=null;
+        finishAutoSyncSuccess(pushedAt, mark);
         toast("Cloudflareに自動同期しました");
       } else if(res && res.status!==409 && res.status!==401 && res.status!==429){
         return noteAutoSyncFailure(res); // 400・413・5xx など。黙って止まらず、理由を知らせる
       }
     })
     .catch(function(e){ cfNoteAuthFailure(e); /* 自動処理なので、ほかの失敗は通知しない */ });
-  var done=sync.then(function(){ if(_autoSyncInFlight===done) _autoSyncInFlight=null; },function(){ if(_autoSyncInFlight===done) _autoSyncInFlight=null; });
+  var done=sync.then(function(){
+    if(_autoSyncInFlight===done) _autoSyncInFlight=null;
+    if(typeof _deferStorageReload!=="undefined" && _deferStorageReload && typeof runDeferredRefresh==="function") runDeferredRefresh();
+  },function(){
+    if(_autoSyncInFlight===done) _autoSyncInFlight=null;
+    if(typeof _deferStorageReload!=="undefined" && _deferStorageReload && typeof runDeferredRefresh==="function") runDeferredRefresh();
+  });
   _autoSyncInFlight=done;
   return done;
 }
@@ -111,14 +130,13 @@ function noteAutoSyncFailure(res){
   });
 }
 /* 完了・削除などの操作は続けて行うことが多いので、少し待ってからまとめて1回だけ自動同期する。
-   画面を閉じる(アプリを切り替える)ときは待たずにすぐ送る */
-var _autoSyncTimer=null, _autoSyncInFlight=null, _autoSyncBlockedShown=false;
+   画面を閉じる(アプリを切り替える)ときは待たずにすぐ送る（opts.keepalive=true で離脱時も届きやすくする） */
 function scheduleAutoSync(){
   if(!db.settings.autoSync) return;
   clearTimeout(_autoSyncTimer);
   _autoSyncTimer=setTimeout(autoSyncIfConfigured, 3000);
 }
-function flushAutoSync(keepalive){ if(_autoSyncTimer) return autoSyncIfConfigured(keepalive); return Promise.resolve(); }
+function flushAutoSync(opts){ if(_autoSyncTimer) return autoSyncIfConfigured(opts); return Promise.resolve(); }
 
 /* 保存先へ送る内容。設定(テーマ等)とこの端末専用の隔離データは含めない */
 function syncPayload(){
@@ -283,13 +301,13 @@ function keyCard(){
   input.onkeydown=function(e){ if(e.key==="Enter"){ e.preventDefault(); go(); } };
   return el;
 }
-/* 最後に確認した保存先の版（rev）。読み込みに成功したとき・送信に成功したときに保存する。
-   「他の端末の更新があるか」は、端末の時計（updatedAt）ではなく、Worker が数える rev で判断する
-   （端末の時計がずれていても、古い状態から上書きしてしまわないため） */
+/* 最後に確認した保存先の版（rev）と一致時刻。
+   「他の端末の更新があるか」は端末の時計ではなく Worker が数える rev で判断する。
+   タブごとのメモリ（_dbRev / _dbKnownAt）を更新し、KEY 本体への一括永続化は呼び出し側の末尾の writeDb() / saveRaw() で1回だけ行う。
+   旧キー（cf-known-rev / gh-known-updatedAt）は既存テスト・旧版端末との移行互換のために併記する */
 var CF_REV_KEY="cf-known-rev";
-var CF_PENDING_KEY="cf-pending-push";
 function cfKnownRev(){
-  if(typeof _dbRev!=="undefined" && _dbRev!==undefined) return _dbRev;
+  if(typeof _dbRev!=="undefined") return _dbRev;
   var v=store.get(CF_REV_KEY); return v ? String(v) : null;
 }
 function cfSaveRev(rev){
@@ -297,18 +315,17 @@ function cfSaveRev(rev){
     var s=String(rev);
     _dbRev=s;
     store.set(CF_REV_KEY, s);
-    if(typeof writeDb==="function") writeDb();
   }
 }
 function cfKnownUpdatedAt(){
-  if(typeof _dbKnownAt!=="undefined" && _dbKnownAt!==undefined) return _dbKnownAt;
+  if(typeof _dbKnownAt!=="undefined") return _dbKnownAt;
   return store.get("gh-known-updatedAt");
 }
 function cfSaveKnownUpdatedAt(at){
   _dbKnownAt=at||null;
   if(at) store.set("gh-known-updatedAt", at);
 }
-/* 送信内容の短い指紋（同じ時刻に別端末が送った別内容と取り違えないため） */
+/* 送信内容の短い指紋（fp）。同じミリ秒の時刻に別端末が送った別内容と取り違えないため、updatedAt と items の要旨から作る */
 function cfPayloadHash(d){
   if(!d || typeof d!=="object") return "";
   var s=String(d.updatedAt||"")+"|"+(Array.isArray(d.items)?d.items.map(function(i){
@@ -318,42 +335,75 @@ function cfPayloadHash(d){
   for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); }
   return (h>>>0).toString(16);
 }
-/* 送信直後にアプリを閉じて応答を失った場合、次に開いたときに「自分の送信が届いていた」と見分けるための印（#249） */
-function cfPendingPush(){
-  var raw=store.get(CF_PENDING_KEY);
-  if(!raw) return null;
-  try{
-    var p=JSON.parse(raw);
-    return (p && typeof p.updatedAt==="string" && p.updatedAt) ? p : null;
-  }catch(e){ return null; }
+/* 応答未確認の送信履歴（#249）。タブごとの _dbPending に最大5件持ち、KEY 内の _localPending としてデータ本体と一緒に保存する。
+   全タブ共有の別キーに置かないことで、別タブの応答待ち送信を古い db のタブが誤認して上書きする事故を防ぐ */
+function cfPendingList(){
+  return (typeof _dbPending!=="undefined" && Array.isArray(_dbPending)) ? _dbPending : [];
 }
-function cfClearPendingPush(updatedAt){
-  var p=cfPendingPush();
-  if(!p) return;
-  if(!updatedAt || p.updatedAt===updatedAt) store.set(CF_PENDING_KEY, "");
+function cfAddPendingPush(updatedAt, baseRev, fp){
+  if(!updatedAt) return;
+  var list=cfPendingList().filter(function(p){ return p.updatedAt!==updatedAt; });
+  list.push({updatedAt:updatedAt, baseRev:String(baseRev||"0"), fp:fp||""});
+  _dbPending=list.slice(-5);
+  if(typeof writeDb==="function") writeDb(); // 送信直後にタブを閉じてもデータと組で残す
 }
-function isOwnPendingPush(remote, baseRev){
-  var p=cfPendingPush();
-  if(!p || !remote) return false;
-  var remoteAt=typeof remote==="string" ? remote : remote.updatedAt;
-  if(!remoteAt || p.updatedAt!==remoteAt) return false;
-  if(String(p.baseRev||"0")!==String(baseRev||"0")) return false;
-  if(p.fp){
-    var rfp=(typeof remote==="object" && remote.fp) ? remote.fp : cfPayloadHash(remote);
-    if(rfp!==p.fp) return false;
+function cfDropPendingPush(updatedAt){
+  if(!updatedAt || !cfPendingList().length) return;
+  _dbPending=cfPendingList().filter(function(p){ return p.updatedAt!==updatedAt; });
+}
+function cfDropPendingByBaseRev(baseRev){
+  var b=String(baseRev||"0");
+  var list=cfPendingList();
+  var next=list.filter(function(p){ return String(p.baseRev||"0")!==b; });
+  if(next.length!==list.length){
+    _dbPending=next;
+    if(typeof writeDb==="function") writeDb();
   }
-  return true;
 }
-/* 保存先の版（sha の代わりに rev）と更新時刻。まだ無ければ sha:null */
+function cfClearAllPending(){
+  if(typeof _dbPending!=="undefined") _dbPending=[];
+}
+/* remote（cfFetchState の戻り値 {updatedAt, fp}、または cfFetchData の data 本体 {updatedAt, items}）が、
+   このタブの応答未確認の送信（baseRev が一致し、updatedAt と指紋 fp の両方が一致）かを判定する */
+function isOwnPendingPush(remote, baseRev){
+  if(!remote || typeof remote!=="object" || !remote.updatedAt) return false;
+  var list=cfPendingList();
+  if(!list.length) return false;
+  var b=String(baseRev||"0");
+  var rfp=remote.fp || cfPayloadHash(remote);
+  return list.some(function(p){
+    return p.updatedAt===remote.updatedAt && String(p.baseRev||"0")===b && (!p.fp || p.fp===rfp);
+  });
+}
+/* 応答を失った自分の送信がサーバーに届いていたことを確定する共通処理（runAutoSync / autoPullWith / doSync から呼ぶ）。
+   現在の db の内容までサーバーと一致していれば同期済み（alreadySynced:true）とし、追加編集があれば未送信のまま版だけ進める */
+function cfCommitPendingRecovery(remoteRev, remoteAt, remoteFp, mark){
+  cfClearAllPending();
+  cfSaveKnownUpdatedAt(remoteAt);
+  cfSaveRev(Number(remoteRev));
+  _syncGen=(typeof _syncGen==="number"?_syncGen:0)+1;
+  _autoSyncBlockedShown=false;
+  _autoSyncFailShown=""; _lastAutoSyncError=null;
+  var sameContent=(db.updatedAt===remoteAt && (!remoteFp || cfPayloadHash(db)===remoteFp));
+  if(sameContent){
+    markSynced("自動同期");
+    markPulled();
+    markClean(mark);
+  }
+  if(typeof writeDb==="function") writeDb();
+  return {alreadySynced:sameContent};
+}
+/* 保存先の版（sha の代わりに rev）と更新時刻。まだ無ければ sha:null。
+   指紋 fp は応答未確認の送信があるときだけ計算する（通常時の全件走査を避ける） */
 function cfFetchState(cfg){
   return cfFetchData(cfg).then(function(j){
     var d=j.data;
-    return {cf:true, sha:j.rev>0?String(j.rev):null, updatedAt:(d&&d.updatedAt)||null, fp:d?cfPayloadHash(d):"", itemCount:(d&&Array.isArray(d.items))?d.items.length:0};
+    return {cf:true, sha:j.rev>0?String(j.rev):null, updatedAt:(d&&d.updatedAt)||null, fp:(d&&cfPendingList().length)?cfPayloadHash(d):"", itemCount:(d&&Array.isArray(d.items))?d.items.length:0};
   });
 }
 /* 保存する。If-Match には、最後に確認した版（cfKnownRev）を付け、違っていれば 409（自動では再送しない）。
    承知の上で上書きするときだけ、cfg.ifMatch に確認した版を入れる。上書き前の内容を必ず残したいときは cfg.backup=true（?backup=1）。
-   成功したら、応答の rev を「最後に確認した版」として保存する。
+   成功したら、応答の rev を「最後に確認した版」としてメモリに保存する（KEY への永続化は呼び出し側が末尾で1回行う）。
    JSON の読み込みのあと（印 backup-next-sync）は、自動・手動のどちらの送信でも、上書き前の内容を必ず残す。
    送る前にページを閉じても忘れないよう、印は端末に保存し、送れたときだけ消す。
    印は読み込みごとに違う値なので、送っている間に別の読み込みがあれば（値が変わっていれば）、消さずに次の回へ残す */
@@ -365,8 +415,7 @@ function cfPut(cfg,payload){
   cfg.backup=false; cfg.ifMatch=null; cfg.keepalive=false;
   var bodyText=JSON.stringify(payload);
   var pushedAt=payload && typeof payload.updatedAt==="string" ? payload.updatedAt : "";
-  var prevPendingRaw=store.get(CF_PENDING_KEY)||"";
-  if(pushedAt) store.set(CF_PENDING_KEY, JSON.stringify({updatedAt:pushedAt, baseRev:ifMatch, fp:cfPayloadHash(payload)}));
+  if(pushedAt) cfAddPendingPush(pushedAt, ifMatch, cfPayloadHash(payload));
   var opts={method:"PUT",
     headers:Object.assign({"Content-Type":"application/json","If-Match":ifMatch},cfg.headers),
     body:bodyText};
@@ -375,11 +424,11 @@ function cfPut(cfg,payload){
   return fetch(cfg.api+q, opts)
     .then(function(res){
       if(!res.ok){
-        if(pushedAt && res.status===409) store.set(CF_PENDING_KEY, prevPendingRaw); // 今回の送信は未反映なので、以前の印だけ戻す
-        else if(pushedAt && res.status>=400 && res.status<500) cfClearPendingPush(pushedAt);
+        // 4xx はサーバー側で拒否済み（未反映が確実）なので今回分だけ印を外す。5xx はサーバー側で反映済みの可能性があるため残す
+        if(pushedAt && res.status>=400 && res.status<500) cfDropPendingPush(pushedAt);
         return res;
       }
-      if(pushedAt) cfClearPendingPush(pushedAt);
+      cfClearAllPending();
       if(importMark!=="0" && store.get("backup-next-sync")===importMark) store.set("backup-next-sync","0");
       _syncGen=(typeof _syncGen==="number"?_syncGen:0)+1;
       return res.clone().json().then(function(j){ cfSaveRev(j&&j.rev); return res; }, function(){ return res; });
@@ -433,9 +482,9 @@ function cfRestoreSnapshot(cfg,snap){
   }).then(function(){
     check=adoptIncoming(payload,{check:check});
     db.updatedAt=payload.updatedAt;
-    cfSaveKnownUpdatedAt(db.updatedAt); // 保存先もこの時刻の内容と一致した（版は cfPut が保存した）
+    cfSaveKnownUpdatedAt(db.updatedAt); // 保存先もこの時刻の内容と一致した（版は cfPut がメモリに保存した）
     markClean();
-    saveRaw();
+    saveRaw(); // 復元後の db・新 rev・knownAt・dirty:false をここで1回だけまとめて KEY に書く
     markSynced("復元");
     markPulled();
     return {n:check.kept.length, quarantined:check.quarantined.length};
@@ -553,23 +602,17 @@ function autoPullWith(cfg){
 
       // 送信直後にアプリを閉じて応答を失った自分の更新がサーバーに届いていた場合（#249）
       if(isOwnPendingPush(d, knownRev)){
-        cfClearPendingPush(d.updatedAt);
-        cfSaveKnownUpdatedAt(d.updatedAt);
-        if(db.updatedAt===d.updatedAt){
-          markClean();
-          markSynced("自動同期");
-          markPulled();
-        }
-        _syncGen=(typeof _syncGen==="number"?_syncGen:0)+1;
-        cfSaveRev(cfRev);
-        _autoSyncBlockedShown=false;
-        return;
+        var rec=cfCommitPendingRecovery(cfRev, d.updatedAt, cfPayloadHash(d));
+        if(rec.alreadySynced || hasUnsyncedChanges()) return;
+      } else {
+        cfDropPendingByBaseRev(knownRev); // 別端末の更新と確定したので古い未確認印を消す
       }
 
       if(!localChanged){
         // ローカルは前回同期時点のまま変更されていない → 安全に取り込める
         var check=adoptIncoming(d);
         db.updatedAt=d.updatedAt;
+        cfClearAllPending();
         cfSaveKnownUpdatedAt(d.updatedAt);
         markClean();
         _syncGen=(typeof _syncGen==="number"?_syncGen:0)+1;
@@ -678,9 +721,9 @@ function proceedPull(cfg,statusEl){
       check=adoptIncoming(d,{check:check});
       // 取り込んだ内容の時刻をそのまま引き継ぐ（今の時刻で上書きすると比較の基準が壊れるため）
       db.updatedAt=d.updatedAt||new Date().toISOString();
+      cfClearAllPending();
       cfSaveKnownUpdatedAt(db.updatedAt); // 保存先もこの時刻の内容と一致した
       markClean();
-      cfClearPendingPush();
       _syncGen=(typeof _syncGen==="number"?_syncGen:0)+1;
       cfSaveRev(cfg.rev);
       saveRaw(); render();
@@ -762,13 +805,15 @@ function doSync(cfg,statusEl,backedUp){
   // （24時間以内に取得していても、その後に別の端末が同期していれば消えてしまうため）
   return cfFetchState(cfg)
     .then(function(r){
-      if(remoteHasUnknownChanges(r) && isOwnPendingPush(r, baseRev)){
-        // 直前に応答を失った自分の送信が届いていただけであれば、確認なしで版を合わせる（#249）
-        cfClearPendingPush(r.updatedAt);
-        cfSaveKnownUpdatedAt(r.updatedAt);
-        cfSaveRev(Number(r.sha));
-        baseRev=r.sha;
-        return;
+      if(remoteHasUnknownChanges(r)){
+        if(isOwnPendingPush(r, baseRev)){
+          // 直前に応答を失った自分の送信が届いていただけであれば、確認なしで版を合わせる（#249）
+          var rec=cfCommitPendingRecovery(r.sha, r.updatedAt, r.fp, mark);
+          baseRev=r.sha;
+          if(rec.alreadySynced) throw new Error("__sync_already_done__"); // 内容も同じなら不要な再 PUT を省く
+          return;
+        }
+        cfDropPendingByBaseRev(baseRev);
       }
       if(backedUp || !remoteHasUnknownChanges(r)) return;
       return cfAskOverwrite(cfg).then(function(ok){
@@ -808,6 +853,11 @@ function doSync(cfg,statusEl,backedUp){
     })
     .catch(function(err){
       var m=err.message||"";
+      if(m==="__sync_already_done__"){
+        statusEl.textContent="同期しました。次の朝のダイジェストから反映されます。";
+        toast("Cloudflareに同期しました");
+        return;
+      }
       if(m==="__sync_to_pull__"){ statusEl.textContent="上書きせず、読み込みに進みます。"; return proceedPull(cfg,statusEl); }
       var hint=syncHint(m);
       statusEl.textContent="同期に失敗しました："+m+(hint?"　→ "+hint:"");
@@ -899,11 +949,11 @@ function runDeferredRefresh(){
     },1200);
     return;
   }
-  if(typeof _deferStorageReload!=="undefined" && _deferStorageReload){
+  if(typeof _deferStorageReload!=="undefined" && _deferStorageReload && !_autoSyncInFlight){
     _deferStorageReload=false;
-    if(!(typeof _tabEdited!=="undefined" && _tabEdited) && typeof load==="function"){
+    if(typeof reloadFromStorage==="function"){
       var latest=store.get(KEY);
-      if(latest){ load(latest); softRender(); }
+      if(latest){ reloadFromStorage(latest); softRender(); }
     }
   }
   if(_deferRefresh) refreshThenAutoComplete(true);

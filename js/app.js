@@ -117,17 +117,19 @@ function checkForUpdate(){
 }
 document.addEventListener("visibilitychange",function(){
   runDeferredRefresh();
-  if(document.hidden){ flushAutoSync(true); return; } // 閉じる前に、待っている自動同期を送る
+  if(document.hidden){ flushAutoSync({keepalive:true}); return; } // 閉じる前に、待っている自動同期を keepalive 付きで送る
   checkForUpdate();
   if(Date.now()-_lastRefreshAt>=30000) refreshThenAutoComplete(true); // 前回の確認から30秒以上たっていれば、読み終えるまで待たせる
 });
-/* ほかのタブがデータを保存したとき、このタブ自身に未送信の変更が無ければ読み直して画面をそろえる（#244） */
+/* ほかのタブが KEY を保存したとき、このタブの db を最新にそろえる（#244）。
+   - 自動同期の送信中（_autoSyncInFlight）は送信完了後に読み直す（進行中の送信の markClean と競合させない）
+   - 入力・ダイアログ編集中（editingBusy）は db だけ最新化して再描画を保留する（別予定の追加を消さず、同一予定の競合は editConflict で検知） */
 var _deferStorageReload=false;
 window.addEventListener("storage",function(e){
   if(!e || e.key!==KEY || !e.newValue) return;
-  if(_tabEdited) return;
+  if(_autoSyncInFlight){ _deferStorageReload=true; return; }
+  reloadFromStorage(e.newValue);
   if(editingBusy()){ _deferStorageReload=true; return; }
-  load(e.newValue);
   softRender();
 });
 

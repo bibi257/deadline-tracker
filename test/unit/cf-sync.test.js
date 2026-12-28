@@ -23,8 +23,9 @@ before(() => { mock.method(console, 'log', () => {}); mock.method(console, 'erro
 after(() => mock.restoreAll());
 
 const FNS = [
-  'cfKnownRev', 'cfSaveRev', 'cfKnownUpdatedAt', 'cfSaveKnownUpdatedAt', 'cfPayloadHash', 'cfPendingPush', 'cfClearPendingPush', 'isOwnPendingPush',
-  'cfFetchData', 'cfFetchState', 'cfPut', 'cfAskOverwrite', 'remoteHasUnknownChanges',
+  'cfKnownRev', 'cfSaveRev', 'cfKnownUpdatedAt', 'cfSaveKnownUpdatedAt', 'cfPayloadHash',
+  'cfPendingList', 'cfAddPendingPush', 'cfDropPendingPush', 'cfDropPendingByBaseRev', 'cfClearAllPending', 'isOwnPendingPush', 'cfCommitPendingRecovery',
+  'finishAutoSyncSuccess', 'cfFetchData', 'cfFetchState', 'cfPut', 'cfAskOverwrite', 'remoteHasUnknownChanges',
   'runAutoSync', 'doSync', 'proceedSync', 'proceedSyncChecked', 'proceedPull', 'getRemoteText', 'autoPullWith', 'backupRemoteBeforeOverwrite', 'syncHint',
   'sanitizeIncomingItems', 'sanitizeIncomingMeta', 'cleanCompletions', 'adoptCompletions', 'adoptIncoming', 'normalizeTrash', 'tidyTrash', 'syncPayload', 'refreshThenAutoComplete', 'autoCompleteOverdueItems', 'cfAutoBlocked', 'cfNoteAuthFailure',
   'cfSnapUrl', 'cfGetJson', 'cfFetchSnapshots', 'cfReadSnapshot', 'fmtSnapAt', 'cfRestoreSnapshot',
@@ -53,7 +54,7 @@ function world() {
       name, toasts: [], confirms: [], dialogs: [], answers: [], states: [], busy: false, pending: 0, delay: 0, down: false, status: { textContent: '' },
       db: { items: [], quarantine: [], updatedAt: null, settings: { dayHour: 9 } },
       saved: [], local: [], storedCfg: undefined, mem,
-      store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => { mem.set(k, String(v)); return true; } },
+      store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => { mem.set(k, String(v)); } },
     };
     // intercept(url, opts, 本物の fetch) は応答を返す。応答を差し替えない要求は、本物（Worker）へ回す
     const g = {
@@ -67,14 +68,14 @@ function world() {
       confirm: (m) => { d.confirms.push(m); return d.answers.length ? d.answers.shift() : false; },
       editingBusy: () => d.busy, setSrvState: (st) => d.states.push(st), autoSyncIfConfigured() {},
       _srvState: 'fresh', _deferRefresh: false, _reloadPending: false, _lastRefreshAt: 0, SRV_WAIT_MS: 60,
-      _autoSyncTimer: null, _autoSyncInFlight: null, _autoSyncQueuedCfg: null, _syncGen: 0,
-      _dbRev: undefined, _dbKnownAt: undefined, _dbDirty: undefined,
+      _autoSyncTimer: null, _autoSyncInFlight: null, _autoSyncQueuedCfg: null, _autoSyncQueuedPromise: null, _syncGen: 0,
+      _dbRev: undefined, _dbKnownAt: undefined, _dbDirty: undefined, _dbPending: [],
       askOverwriteDialog: (losses) => { d.dialogs.push(losses); return Promise.resolve(d.answers.length ? d.answers.shift() : false); },
       RN: () => 'Cloudflare', markSynced() {}, markPulled() {}, saveRaw() {}, render() {}, softRender() {},
       normalizeTrash: (x) => x, cleanCatReminders: (x) => x, cleanCatColors: (x) => x,
       cleanCatIcons: (x) => x, WC: { wcCleanExcluded: (x) => x },
       _autoSyncBlockedShown: false, _autoSyncFailShown: '', _lastAutoSyncError: null, _staleNoticeShown: false,
-      CF_REV_KEY: 'cf-known-rev', CF_PENDING_KEY: 'cf-pending-push', CONFLICT_KEY: 'conflict-log',
+      CF_REV_KEY: 'cf-known-rev', CONFLICT_KEY: 'conflict-log',
       hoursSincePulled: () => null,
       // 起動時の「取り込み → 自動完了」用（本物の applyCompletion / save は画面まわりに依存するので、同じ効果だけ再現する）
       // .ics の書き出し（Worker 優先）用
@@ -830,25 +831,29 @@ test('#244: localStorage を共有する2つのタブで、別タブが先に同
   const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
   const tabA = w.device('TabA', clock, shared);
   const tabB = w.device('TabB', clock, shared);
+  // 本番と同じタブごとの _dbDirty 経路を通す
+  tabA.ctx._dbDirty = false;
+  tabB.ctx._dbDirty = false;
 
   // 初期状態 rev 1 を両方のタブが持っている
-  tabA.edit('レポート');
+  tabA.edit('レポート'); tabA.ctx._dbDirty = true;
   await tabA.sync();
   await tabB.pull();
   assert.equal((await w.server()).rev, 1);
 
-  // タブ B で変更して自動同期 → サーバー rev 2
-  tabB.edit('面接');
+  // タブ B で変更して自動同期 → サーバー rev 2（タブ B が sync-dirty を 0 にしてもタブ A の _dbDirty には影響しない）
+  tabB.edit('面接'); tabB.ctx._dbDirty = true;
   await tabB.auto();
   assert.equal((await w.server()).rev, 2);
   assert.deepEqual(titles(await w.server()), ['面接']);
 
   // タブ A は古い内容のまま編集して自動同期 → 409 で止まり、タブ B の更新を消さない
-  tabA.edit('買い物');
+  tabA.edit('買い物'); tabA.ctx._dbDirty = true;
   await tabA.auto();
   assert.equal((await w.server()).rev, 2, '古いタブの保存で rev 2 を上書きしない');
   assert.deepEqual(titles(await w.server()), ['面接']);
   assert.ok(tabA.toasts.some((m) => /自動同期を止めました/.test(m)), '衝突として知らせる');
+  assert.equal(tabA.ctx.hasUnsyncedChanges(), true, 'タブ A の未送信フラグも保持される');
 });
 
 test('#251: 遅れて届いた古い GET で、先に保存し終えた予定が画面から消えない', async () => {
@@ -861,14 +866,9 @@ test('#251: 遅れて届いた古い GET で、先に保存し終えた予定が
   await A.sync(); // rev 1
   assert.equal((await w.server()).rev, 1);
 
-  // GET だけ手動で遅らせる
+  // 先に rev 1 の中身をサーバーから取り出して、GET 応答を rev 1 のまま遅延させる
   let releaseGet;
   const getBlocked = new Promise((r) => { releaseGet = r; });
-  A.intercept = (u, o, real) => {
-    if (!o || !o.method || o.method === 'GET') return getBlocked.then(() => real(u, o));
-    return real(u, o);
-  };
-  // 先に rev 1 の中身をサーバーから取り出して、GET 応答を rev 1 のまま遅延させる
   const rev1Res = await w.fetchToWorker('https://x.test/api/data', { headers: { Authorization: `Bearer ${KEY}` } });
   const rev1Body = await rev1Res.text();
   A.intercept = (u, o, real) => {
@@ -919,10 +919,11 @@ test('#249: 送信がサーバーに届いた直後に応答を失っても、�
   assert.equal((await w.server()).rev, 2, 'サーバーには届いている');
   assert.equal(A1.ctx.cfKnownRev(), '1', '応答を失ったので端末の版は 1 のまま');
 
-  // アプリを開き直す（同じストレージ・同じ内容・版 1・未送信あり）
+  // アプリを開き直す（同じストレージ・KEY に保存された内容と _dbPending を引き継いだ状態）
   const A2 = w.device('A2', clock, shared);
   A2.db.items = JSON.parse(JSON.stringify(A1.db.items));
   A2.db.updatedAt = A1.db.updatedAt;
+  A2.ctx._dbPending = JSON.parse(JSON.stringify(A1.ctx._dbPending));
   await A2.autoPull();
   assert.equal(A2.ctx.cfKnownRev(), '2', '自分の送信が届いていたと分かり、版 2 が確認済みになる');
   assert.equal(A2.ctx.hasUnsyncedChanges(), false, '追加編集が無ければ同期済みになる');
@@ -941,6 +942,86 @@ test('#249: 送信がサーバーに届いた直後に応答を失っても、�
   A2.edit('衝突する予定');
   await A2.auto();
   assert.equal((await w.server()).rev, 4, '別端末の更新は上書きしない');
+});
+
+test('#249: 別タブの応答待ち送信を古いタブが自分の送信と誤認して上書きしない（R-01）', async () => {
+  const w = world();
+  const shared = new Map();
+  let t = 1;
+  const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
+  const tabA = w.device('TabA', clock, shared);
+  const tabB = w.device('TabB', clock, shared);
+
+  tabA.edit('初期');
+  await tabA.sync();
+  await tabB.pull();
+
+  // タブ B が送信してサーバーは rev 2 になるが、応答を失う（tabB のメモリにだけ _dbPending が残る）
+  tabB.intercept = async (u, o, real) => {
+    if (o && o.method === 'PUT') { await real(u, o); throw new Error('aborted'); }
+    return real(u, o);
+  };
+  tabB.edit('タブBの予定');
+  await tabB.auto();
+  assert.equal((await w.server()).rev, 2);
+
+  // 古い db（rev 1）を持つタブ A で編集して自動同期 → タブ B の送信を誤認せず 409 で止まる
+  tabA.edit('タブAの予定');
+  await tabA.auto();
+  assert.equal((await w.server()).rev, 2, '別タブの応答待ち送信を誤認して上書きしない');
+  assert.deepEqual(titles(await w.server()), ['タブBの予定']);
+});
+
+test('#249: オフライン送信失敗後も前回の応答喪失印が残り、別端末更新の確定後は古い印を消して余分な GET を繰り返さない（R-06）', async () => {
+  const w = world();
+  let t = 1;
+  const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
+  const A = w.device('A', clock);
+  A.edit('初期');
+  await A.sync(); // rev 1
+
+  // 編集 1 はサーバーへ届いたが応答を失う（rev 2）
+  A.intercept = async (u, o, real) => {
+    if (o && o.method === 'PUT') { await real(u, o); throw new Error('aborted'); }
+    return real(u, o);
+  };
+  A.edit('編集1');
+  await A.auto();
+  assert.equal((await w.server()).rev, 2);
+
+  // オフライン中に編集 2 が失敗しても、編集 1 の印が消えない
+  A.intercept = null;
+  A.down = true;
+  A.edit('編集2');
+  await A.auto();
+  assert.equal(A.ctx._dbPending.length, 2, '編集1と編集2の両方の印が残る');
+
+  // オンライン復帰 → 409 から編集 1 の応答喪失を回復し、編集 2 を rev 3 として送信成功
+  A.down = false;
+  await A.auto();
+  assert.equal((await w.server()).rev, 3);
+  assert.deepEqual(titles(await w.server()), ['編集2']);
+
+  // 別端末が rev 4 に進めた後、古い印があっても1回目の 409 で消去され、2回目の 409 では余分な GET を飛ばさない
+  const B = w.device('B', () => '2026-10-26T12:00:00.000Z');
+  await B.pull();
+  B.edit('別端末');
+  await B.auto(); // rev 4
+
+  A.ctx._dbPending = [{ updatedAt: '2026-10-26T10:00:59.000Z', baseRev: '3', fp: 'deadbeef' }];
+  let getCount = 0;
+  A.intercept = (u, o, real) => {
+    if (!o || !o.method || o.method === 'GET') getCount += 1;
+    return real(u, o);
+  };
+  A.edit('Aの衝突1');
+  await A.auto();
+  assert.equal(getCount, 1, '1回目の 409 では照合のため GET を1回だけ行う');
+  assert.equal(A.ctx._dbPending.length, 0, '別端末更新と確定したら古い印を消す');
+
+  A.edit('Aの衝突2');
+  await A.auto();
+  assert.equal(getCount, 1, '2回目の 409 では余分な GET を行わない');
 });
 
 test('#250: /api/health が 500 を1回返しても同期が止まり続けず、404 のときだけ Worker 以外とみなす', async () => {
@@ -1002,7 +1083,7 @@ test('#250: /api/health が 500 を1回返しても同期が止まり続けず�
   assert.equal(callsNet, 2);
 });
 
-test('Low: 自動同期の送信が重なっても自分どうしで 409 にならず、最後の変更まで順に送られる', async () => {
+test('自動同期: 送信が2回以上重なっても自分どうしで 409 にならず、最後の Promise も再送完了まで待つ（R-07）', async () => {
   const w = world();
   let t = 1;
   const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
@@ -1023,18 +1104,37 @@ test('Low: 自動同期の送信が重なっても自分どうしで 409 にな�
 
   A.edit('2件目');
   const p1 = A.ctx.runAutoSync(A.cfg);
-  // 1本目の PUT の応答待ちの間にさらに編集して runAutoSync が呼ばれる
+  // 1本目の PUT の応答待ちの間に2回続けて runAutoSync が呼ばれる
   A.edit('3件目');
   const p2 = A.ctx.runAutoSync(A.cfg);
+  A.edit('4件目');
+  const p3 = A.ctx.runAutoSync(A.cfg);
   releaseFirst();
-  await Promise.all([p1, p2]);
-  await settle(A);
+  await p3; // 3番目の呼び出し元の Promise も、再送完了まで待つ
 
   assert.equal(A.toasts.some((m) => /自動同期を止めました/.test(m)), false, '自分どうしで 409 にしない');
-  assert.deepEqual(titles(await w.server()), ['3件目'], '最新の変更までサーバーに反映される');
+  assert.deepEqual(titles(await w.server()), ['4件目'], 'p3 解決時点で最新の変更までサーバーに反映済み');
+  await Promise.all([p1, p2]);
 });
 
-test('Low: 自動完了の対象でも、編集ダイアログで開いている項目は完了にしない', () => {
+test('復元: cfRestoreSnapshot は復元前の db と新 rev の不整合な中間状態を書き出さず、完了時に1回だけ保存する（R-04）', async () => {
+  const w = world();
+  let t = 1;
+  const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
+  const A = w.device('A', clock);
+  A.edit('復元前');
+  await A.sync(); // rev 1
+
+  const snapshotsWritten = [];
+  A.ctx.saveRaw = () => {
+    snapshotsWritten.push({ titles: mine(A), rev: A.ctx.cfKnownRev(), dirty: A.ctx.hasUnsyncedChanges() });
+  };
+  await A.ctx.cfRestoreSnapshot(A.cfg, { items: [{ id: 'i-old', title: '復元先', due: '2026-12-01T00:00:00.000Z' }] });
+  assert.equal(snapshotsWritten.length, 1, '復元完了時に1回だけ書き出す');
+  assert.deepEqual(snapshotsWritten[0], { titles: ['復元先'], rev: '2', dirty: false });
+});
+
+test('自動完了: 編集ダイアログで開いている項目は完了にしない', () => {
   const w = world();
   const A = w.device('A', () => '2026-10-26T10:00:00.000Z');
   A.db.items = [

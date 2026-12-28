@@ -16,7 +16,7 @@ var mem={}, hasLS=false;
 try{ localStorage.setItem("__t","1"); localStorage.removeItem("__t"); hasLS=true; }catch(e){ hasLS=false; }
 var store={
   get:function(k){ return hasLS?localStorage.getItem(k):(k in mem?mem[k]:null); },
-  set:function(k,v){ if(hasLS){try{localStorage.setItem(k,v); return true;}catch(e){toast("保存できませんでした（空き容量を確認してください）"); return false;}} else {mem[k]=v; return true;} }
+  set:function(k,v){ if(hasLS){try{localStorage.setItem(k,v);}catch(e){toast("保存できませんでした（空き容量を確認してください）");}} else {mem[k]=v;} }
 };
 
 /* ========== 秘密の保存（Cloudflare のアクセスキー） ==========
@@ -141,17 +141,20 @@ function cleanWcConfig(raw){
 }
 
 var db={items:[],templates:[],trash:[],quarantine:[],completions:[],expCarry:0,categories:["仕事","提出物","課題","支払い","プライベート","その他"],catReminders:{},catColors:Object.create(null),catIcons:Object.create(null),wcExcluded:[],dcDropped:[],wcConfig:defaultWcConfig(),timetable:DTTimetable.empty(),settings:{dayHour:9},updatedAt:null};
-/* このタブのメモリ上にある db の元になった保存先の版・時刻・未送信の印。
-   localStorage の別キーを全タブで共有すると、古いタブが別タブの進めた版で If-Match を送って上書きしてしまうため、
-   タブごとのメモリと KEY のデータ本体に一緒に保持する（load() 前は undefined） */
-var _dbRev=undefined, _dbKnownAt=undefined, _dbDirty=undefined, _tabEdited=false;
+/* このタブのメモリ上にある db の元になった保存先の版・前回一致時刻・未送信の印・応答待ち送信の履歴。
+   localStorage の別キーを全タブで共有すると、古いタブが別タブの版で上書きしたり、別タブの応答待ち送信を誤認したりするため、
+   タブごとのメモリと KEY のデータ本体に一緒に保持する（load() 前・関数単体テストでは undefined） */
+var _dbRev=undefined, _dbKnownAt=undefined, _dbDirty=undefined, _dbPending=undefined;
 /* 読めなかった保存データの元の文字列。次に保存して上書きされる前に退避する（writeDb を参照） */
 var _unreadableRaw=null;
+/* 端末の保存領域から db と同期メタデータを読む。
+   引数なし＝起動時の読み込み（型補正があれば書き戻し、読めないデータは退避して通知）。
+   rawOverride 指定あり＝他タブの storage イベントからの再読み込み（配列の空化を反映し、書き戻し・退避はせず、進行中の送信から守るため _editSeq を進める） */
 function load(rawOverride){
   var fromOtherTab=(rawOverride!==undefined);
   var raw=fromOtherTab ? rawOverride : store.get(KEY);
   if(!raw){
-    _dbRev=null; _dbKnownAt=null; _dbDirty=false;
+    _dbRev=null; _dbKnownAt=null; _dbDirty=false; _dbPending=[];
     return;
   }
   var parsedOk=false, typeFixed=false;
@@ -167,7 +170,7 @@ function load(rawOverride){
       db.items=d.items.map(function(it){
         if(!it || typeof it!=="object" || Array.isArray(it)) return it;
         var meta={}, f=normalizeItemTypes(it, meta);
-        if(JSON.stringify(f)!==JSON.stringify(it)) typeFixed=true;
+        if(!fromOtherTab && !typeFixed && JSON.stringify(f)!==JSON.stringify(it)) typeFixed=true;
         if(meta.startDropped) startDropped.push(it.title);
         return f;
       });
@@ -189,7 +192,7 @@ function load(rawOverride){
     if(d.settings) db.settings=Object.assign(db.settings,d.settings);
     if(d.updatedAt) db.updatedAt=d.updatedAt; else if(fromOtherTab) db.updatedAt=null;
     adoptCompletions(d);
-    // 版・前回一致時刻・未送信の印は、データ本体と一緒に保存された値を優先する（古い端末のデータだけは旧キーから引き継ぐ）
+    // 版・前回一致時刻・未送信の印・応答待ち送信は、データ本体と一緒に保存された値を優先する（古い端末のデータだけは旧キーから引き継ぐ）
     _dbRev=Object.prototype.hasOwnProperty.call(d,"_localRev")
       ? (d._localRev ? String(d._localRev) : null)
       : (store.get("cf-known-rev") || null);
@@ -202,12 +205,16 @@ function load(rawOverride){
       var sd=store.get("sync-dirty");
       _dbDirty=(sd===null) ? !!(db.updatedAt && _dbKnownAt!==db.updatedAt) : (sd==="1");
     }
+    _dbPending=Array.isArray(d._localPending)
+      ? d._localPending.filter(function(p){ return p && typeof p.updatedAt==="string" && p.updatedAt; }).slice(-5)
+      : [];
+    if(fromOtherTab && typeof _editSeq==="number") _editSeq++; // 他タブの変更を取り込んだら進め、進行中の古い送信の markClean で消されないようにする
   }catch(e){
     if(fromOtherTab) return;
     // 読めなかった元のデータは、次に保存して上書きされる前に退避する（writeDb を参照）。
     // データが読めなかったのに古い版（cf-known-rev）だけを引き継ぐと、空の内容でサーバーを上書きしうるため null にする
     _unreadableRaw=raw;
-    _dbRev=null; _dbKnownAt=null; _dbDirty=false;
+    _dbRev=null; _dbKnownAt=null; _dbDirty=false; _dbPending=[];
     toast("保存されていたデータを読めませんでした。次に保存するとき、元のデータを別の場所に残します");
   }
   // 以前この端末だけに持っていた経験値(settings.exp)は、同期される記録へ移す
@@ -220,9 +227,11 @@ function load(rawOverride){
     store.set("sync-dirty", _dbDirty ? "1" : "0");
   }
 }
+/* 他タブの保存（storage イベント等）をこのタブの db へ反映する入口 */
+function reloadFromStorage(raw){ if(raw) load(raw); }
 /* 通常の保存（人の操作）。呼ぶたびに「この端末で今変更した」時刻を刻み、「人の未送信の変更あり」の印を立てる */
 var _editSeq=0; // 人の保存の回数（送信中に新しい編集が入ったかを見分ける）
-function save(){ db.updatedAt=new Date().toISOString(); _editSeq++; _dbDirty=true; _tabEdited=true; store.set("sync-dirty","1"); writeDb(); }
+function save(){ db.updatedAt=new Date().toISOString(); _editSeq++; _dbDirty=true; store.set("sync-dirty","1"); writeDb(); }
 /* 人の操作で変えた内容を保存し、画面を描き直して、自動同期を予約する。同期する内容を変えた操作は、これを通す（予約し忘れると、しばらく他の端末に届かない） */
 function commitChange(){ save(); render(); scheduleAutoSync(); }
 /* 機械の処理（期限切れの自動完了）の保存。同じデータ・同じ時刻からは、どの端末でも同じ結果になるので、
@@ -230,21 +239,22 @@ function commitChange(){ save(); render(); scheduleAutoSync(); }
 function saveAuto(){ db.updatedAt=new Date().toISOString(); writeDb(); }
 /* 人の操作による、まだ送っていない変更があるか。印が無い（この版より前の）端末は、前回同期した時刻との比較で決める */
 function hasUnsyncedChanges(){
-  if(typeof _dbDirty!=="undefined" && _dbDirty!==undefined) return _dbDirty;
+  // 単体テスト（loadAppFunctions）で load() なしに呼ばれる場合のみ旧キーへフォールバックする
+  if(typeof _dbDirty!=="undefined") return _dbDirty;
   var d=store.get("sync-dirty");
   if(d===null) return !!(db.updatedAt && store.get("gh-known-updatedAt")!==db.updatedAt);
   return d==="1";
 }
 /* 送信（PUT）か取り込みが成功したときに、印を消す。mark は送る内容を作った時点の _editSeq。
-   送信中に新しい人の編集が入っていたら（_editSeq が進んでいたら）消さない */
+   送信中に新しい人の編集が入っていたら（_editSeq が進んでいたら）消さない。KEY への永続化は呼び出し側が最後に1回 writeDb() で行う */
 function markClean(mark){
   if(mark===undefined || mark===_editSeq){
-    if(typeof _dbDirty!=="undefined" && _dbDirty!==undefined) _dbDirty=false;
-    if(typeof _tabEdited!=="undefined") _tabEdited=false;
-    store.set("sync-dirty","0");
+    if(typeof _dbDirty!=="undefined") _dbDirty=false;
+    store.set("sync-dirty","0"); // 既存テスト・旧版互換のため併記
   }
 }
-/* 保存データを書く。読めなかった元のデータがあれば、上書きする前に別のキーへ退避する */
+/* 保存データと同期メタデータ（版・前回一致時刻・未送信の印・応答待ち送信）を1回で KEY に書く。
+   読めなかった元のデータがあれば、上書きする前に別のキーへ退避する */
 function writeDb(){
   if(typeof _unreadableRaw!=="undefined" && _unreadableRaw!==null){
     // 前に退避したものが残っていれば上書きしない（2回目以降は別のキーに残す）
@@ -254,10 +264,11 @@ function writeDb(){
     _unreadableRaw=null;
   }
   var packed=Object.assign({}, db);
-  if(typeof _dbRev!=="undefined" && _dbRev!==undefined) packed._localRev=_dbRev;
-  if(typeof _dbKnownAt!=="undefined" && _dbKnownAt!==undefined) packed._localKnownAt=_dbKnownAt;
-  if(typeof _dbDirty!=="undefined" && _dbDirty!==undefined) packed._localDirty=_dbDirty;
-  return store.set(KEY,JSON.stringify(packed));
+  if(typeof _dbRev!=="undefined") packed._localRev=_dbRev;
+  if(typeof _dbKnownAt!=="undefined") packed._localKnownAt=_dbKnownAt;
+  if(typeof _dbDirty!=="undefined") packed._localDirty=_dbDirty;
+  if(typeof _dbPending!=="undefined" && Array.isArray(_dbPending) && _dbPending.length) packed._localPending=_dbPending;
+  store.set(KEY,JSON.stringify(packed));
 }
 /* ゴミ箱の項目を整える。元に戻せない（item が無い）項目は除き、trashId が無い古い形式には振る。
    tidyTrash から使う（読み込み・取り込みの両方） */
@@ -353,9 +364,12 @@ function normalizeItemTypes(it, meta){
   if(fixed.cat!==undefined && typeof fixed.cat!=="string") fixed.cat="その他";
   if(typeof fixed.place==="string" && fixed.place.length>100) fixed.place=fixed.place.slice(0,100); // 登録の画面の上限（100字）に切り詰める。Worker の検査（itemrules.js）と同じ上限
   if(fixed.wcNewDue!==undefined && (typeof fixed.wcNewDue!=="string" || isNaN(new Date(fixed.wcNewDue)))) delete fixed.wcNewDue; // WebClass で変わった締切（日時の文字列だけ。文字列でないと、Worker が保存を断る）
-  if(fixed.rep!==undefined && typeof fixed.rep!=="string") fixed.rep="none";
-  if(fixed.rep && ["weekly","biweekly","monthly","yearly"].indexOf(fixed.rep)<0) fixed.rep="none";
-  if(fixed.skip && !Array.isArray(fixed.skip)) delete fixed.skip;
+  // 開始日時（start）も型と日付の妥当性をここで整える（falsy な ""・0・false や load() 時の不正値も残さない）
+  if(fixed.start!==undefined && fixed.start!==null){
+    if(typeof fixed.start!=="string" || !fixed.start.trim() || isNaN(new Date(fixed.start).getTime())) delete fixed.start;
+  }
+  if(fixed.rep!==undefined && fixed.rep!==null && (typeof fixed.rep!=="string" || ["none","weekly","biweekly","monthly","yearly"].indexOf(fixed.rep)<0)) fixed.rep="none";
+  if(fixed.skip!==undefined && fixed.skip!==null && !Array.isArray(fixed.skip)) delete fixed.skip;
   // 保存（Worker）の検査と同じ形・範囲にそろえる。1件の不正値が残ると、全体の保存が止まるため
   if(Array.isArray(fixed.skip)) fixed.skip=fixed.skip.filter(function(s){ return typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s); });
   ["repCount","repDay","seq"].forEach(function(k){ if(fixed[k]!==undefined && fixed[k]!==null && !(typeof fixed[k]==="number" && isFinite(fixed[k]) && Math.floor(fixed[k])===fixed[k])) delete fixed[k]; });
@@ -387,7 +401,7 @@ function sanitizeIncomingItems(rawItems){
     if(meta.startDropped) startDropped.push(it.title);
     // Z の無い日時は、この端末では端末の時刻（JST）として読まれる。Worker も同じ時刻に読めるよう、Z の付いた形で残す
     fixed.due=due.toISOString();
-    if(fixed.start){
+    if(fixed.start!==undefined && fixed.start!==null){
       var s=new Date(fixed.start);
       if(typeof fixed.start!=="string" || isNaN(s.getTime())) delete fixed.start; // 開始日が壊れていれば無かったことにする
       else fixed.start=s.toISOString();
