@@ -237,3 +237,42 @@ test('取り込みの検証: WebClass で変わった締切（wcNewDue）は、�
   const items = [ok, 'あした', 5, null].map((wcNewDue, i) => ({ id: `i${i}`, title: '架空の課題', due: '2026-12-20T14:59:00.000Z', wcNewDue }));
   assert.deepEqual(Array.from(sanitizeIncomingItems(items).kept, (i) => i.wcNewDue), [ok, undefined, undefined, undefined]);
 });
+
+test('Low: 手編集 JSON の範囲外 repDay・負数 repCount/seq・数値の dmid 等を補正して Worker 保存が通る', async () => {
+  const { sanitizeIncomingItems } = loadAppFunctions(['sanitizeIncomingItems', 'normalizeItemTypes'], { Date, Math, Object, Array });
+  const bad = {
+    ...base,
+    rep: 'monthly',
+    repDay: 32,
+    repCount: -3,
+    seq: -1,
+    dmid: 123456,
+    wcKey: 999,
+    unverified: 'yes',
+  };
+  const r = sanitizeIncomingItems([bad]);
+  assert.equal(r.kept.length, 1);
+  assert.equal('repDay' in r.kept[0], false);
+  assert.equal(r.kept[0].repCount, 0);
+  assert.equal('seq' in r.kept[0], false);
+  assert.equal('dmid' in r.kept[0], false);
+  assert.equal('wcKey' in r.kept[0], false);
+  assert.equal('unverified' in r.kept[0], false);
+
+  const { put } = await setup();
+  assert.equal((await put({ items: [bad] })).status, 400, '補正前なら Worker が 400 で弾く');
+  assert.equal((await put({ items: JSON.parse(JSON.stringify(r.kept)) })).status, 201, '補正後は保存できる');
+});
+
+test('Low: 保存データが壊れて読めなかったときは、旧 cf-known-rev を引き継がない（空データでの上書きを防ぐ）', () => {
+  const mem = new Map([['k', '{broken json'], ['cf-known-rev', '5']]);
+  const ctx = loadAppFunctions(['load', 'cfKnownRev', 'tidyTrash', 'normalizeTrash'], {
+    KEY: 'k', CF_REV_KEY: 'cf-known-rev',
+    store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => { mem.set(k, String(v)); return true; } },
+    toast() {}, writeDb() {},
+    db: { items: [], trash: [], completions: [], settings: {} },
+    _unreadableRaw: null, _dbRev: undefined, _dbKnownAt: undefined, _dbDirty: undefined,
+  });
+  ctx.load();
+  assert.equal(ctx.cfKnownRev(), null, '壊れたデータを読めなかった後は版を引き継がない');
+});

@@ -23,7 +23,8 @@ before(() => { mock.method(console, 'log', () => {}); mock.method(console, 'erro
 after(() => mock.restoreAll());
 
 const FNS = [
-  'cfKnownRev', 'cfSaveRev', 'cfFetchData', 'cfFetchState', 'cfPut', 'cfAskOverwrite', 'remoteHasUnknownChanges',
+  'cfKnownRev', 'cfSaveRev', 'cfKnownUpdatedAt', 'cfSaveKnownUpdatedAt', 'cfPayloadHash', 'cfPendingPush', 'cfClearPendingPush', 'isOwnPendingPush',
+  'cfFetchData', 'cfFetchState', 'cfPut', 'cfAskOverwrite', 'remoteHasUnknownChanges',
   'runAutoSync', 'doSync', 'proceedSync', 'proceedSyncChecked', 'proceedPull', 'getRemoteText', 'autoPullWith', 'backupRemoteBeforeOverwrite', 'syncHint',
   'sanitizeIncomingItems', 'sanitizeIncomingMeta', 'cleanCompletions', 'adoptCompletions', 'adoptIncoming', 'normalizeTrash', 'tidyTrash', 'syncPayload', 'refreshThenAutoComplete', 'autoCompleteOverdueItems', 'cfAutoBlocked', 'cfNoteAuthFailure',
   'cfSnapUrl', 'cfGetJson', 'cfFetchSnapshots', 'cfReadSnapshot', 'fmtSnapAt', 'cfRestoreSnapshot',
@@ -45,14 +46,14 @@ function world() {
     return res.json();
   };
 
-  /** 端末。updatedAt の時刻は端末ごとの時計で決まる（clock で指定） */
-  function device(name, clock) {
-    const mem = new Map();
+  /** 端末。updatedAt の時刻は端末ごとの時計で決まる（clock で指定）。sharedMem を渡すと同じブラウザの別タブを再現できる */
+  function device(name, clock, sharedMem) {
+    const mem = sharedMem || new Map();
     const d = {
       name, toasts: [], confirms: [], dialogs: [], answers: [], states: [], busy: false, pending: 0, delay: 0, down: false, status: { textContent: '' },
       db: { items: [], quarantine: [], updatedAt: null, settings: { dayHour: 9 } },
-      saved: [], local: [], storedCfg: undefined,
-      store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v)) },
+      saved: [], local: [], storedCfg: undefined, mem,
+      store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => { mem.set(k, String(v)); return true; } },
     };
     // intercept(url, opts, 本物の fetch) は応答を返す。応答を差し替えない要求は、本物（Worker）へ回す
     const g = {
@@ -66,12 +67,14 @@ function world() {
       confirm: (m) => { d.confirms.push(m); return d.answers.length ? d.answers.shift() : false; },
       editingBusy: () => d.busy, setSrvState: (st) => d.states.push(st), autoSyncIfConfigured() {},
       _srvState: 'fresh', _deferRefresh: false, _reloadPending: false, _lastRefreshAt: 0, SRV_WAIT_MS: 60,
-      _autoSyncTimer: null, _autoSyncInFlight: null,
+      _autoSyncTimer: null, _autoSyncInFlight: null, _autoSyncQueuedCfg: null, _syncGen: 0,
+      _dbRev: undefined, _dbKnownAt: undefined, _dbDirty: undefined,
       askOverwriteDialog: (losses) => { d.dialogs.push(losses); return Promise.resolve(d.answers.length ? d.answers.shift() : false); },
       RN: () => 'Cloudflare', markSynced() {}, markPulled() {}, saveRaw() {}, render() {}, softRender() {},
       normalizeTrash: (x) => x, cleanCatReminders: (x) => x, cleanCatColors: (x) => x,
       cleanCatIcons: (x) => x, WC: { wcCleanExcluded: (x) => x },
-      _autoSyncBlockedShown: false, _autoSyncFailShown: '', _lastAutoSyncError: null, _staleNoticeShown: false, CF_REV_KEY: 'cf-known-rev', CONFLICT_KEY: 'conflict-log',
+      _autoSyncBlockedShown: false, _autoSyncFailShown: '', _lastAutoSyncError: null, _staleNoticeShown: false,
+      CF_REV_KEY: 'cf-known-rev', CF_PENDING_KEY: 'cf-pending-push', CONFLICT_KEY: 'conflict-log',
       hoursSincePulled: () => null,
       // 起動時の「取り込み → 自動完了」用（本物の applyCompletion / save は画面まわりに依存するので、同じ効果だけ再現する）
       // .ics の書き出し（Worker 優先）用
@@ -818,4 +821,230 @@ test('同期の保存が、null の JSON のエラーを返しても、TypeError
   await A.ctx.doSync(A.cfg, A.status, false).catch(() => {});
   assert.doesNotMatch(A.status.textContent, /Cannot|TypeError|null/);
   assert.match(A.status.textContent, /HTTP 503/);
+});
+
+test('#244: localStorage を共有する2つのタブで、別タブが先に同期しても古いタブが上書きせず衝突として止まる', async () => {
+  const w = world();
+  const shared = new Map();
+  let t = 1;
+  const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
+  const tabA = w.device('TabA', clock, shared);
+  const tabB = w.device('TabB', clock, shared);
+
+  // 初期状態 rev 1 を両方のタブが持っている
+  tabA.edit('レポート');
+  await tabA.sync();
+  await tabB.pull();
+  assert.equal((await w.server()).rev, 1);
+
+  // タブ B で変更して自動同期 → サーバー rev 2
+  tabB.edit('面接');
+  await tabB.auto();
+  assert.equal((await w.server()).rev, 2);
+  assert.deepEqual(titles(await w.server()), ['面接']);
+
+  // タブ A は古い内容のまま編集して自動同期 → 409 で止まり、タブ B の更新を消さない
+  tabA.edit('買い物');
+  await tabA.auto();
+  assert.equal((await w.server()).rev, 2, '古いタブの保存で rev 2 を上書きしない');
+  assert.deepEqual(titles(await w.server()), ['面接']);
+  assert.ok(tabA.toasts.some((m) => /自動同期を止めました/.test(m)), '衝突として知らせる');
+});
+
+test('#251: 遅れて届いた古い GET で、先に保存し終えた予定が画面から消えない', async () => {
+  const w = world();
+  let t = 1;
+  const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
+  const A = w.device('A', clock);
+
+  A.edit('レポート');
+  await A.sync(); // rev 1
+  assert.equal((await w.server()).rev, 1);
+
+  // GET だけ手動で遅らせる
+  let releaseGet;
+  const getBlocked = new Promise((r) => { releaseGet = r; });
+  A.intercept = (u, o, real) => {
+    if (!o || !o.method || o.method === 'GET') return getBlocked.then(() => real(u, o));
+    return real(u, o);
+  };
+  // 先に rev 1 の中身をサーバーから取り出して、GET 応答を rev 1 のまま遅延させる
+  const rev1Res = await w.fetchToWorker('https://x.test/api/data', { headers: { Authorization: `Bearer ${KEY}` } });
+  const rev1Body = await rev1Res.text();
+  A.intercept = (u, o, real) => {
+    if (!o || !o.method || o.method === 'GET') {
+      return getBlocked.then(() => new Response(rev1Body, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    return real(u, o);
+  };
+
+  const pullP = A.ctx.autoPullWith(A.cfg);
+  // 読み込み中に新規登録して PUT が先に成功する（rev 2）
+  A.db.items.push({ id: 'i-interview', title: '面接 13:00', due: '2026-12-01T00:00:00.000Z' });
+  A.db.updatedAt = clock();
+  A.ctx._editSeq += 1;
+  A.store.set('sync-dirty', '1');
+  await A.ctx.runAutoSync(A.cfg);
+  assert.equal((await w.server()).rev, 2);
+  assert.deepEqual(mine(A), ['レポート', '面接 13:00']);
+
+  // 遅れていた GET（rev 1）が届く
+  releaseGet();
+  await pullP;
+  assert.deepEqual(mine(A), ['レポート', '面接 13:00'], '遅れた古い GET で登録済みの予定が消えない');
+  assert.equal(A.ctx.cfKnownRev(), '2', '確認済みの版が 1 に巻き戻らない');
+});
+
+test('#249: 送信がサーバーに届いた直後に応答を失っても、開き直すと自分の更新と分かり同期が止まらない', async () => {
+  const w = world();
+  const shared = new Map();
+  let t = 1;
+  const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
+  const A1 = w.device('A1', clock, shared);
+
+  A1.edit('最初の予定');
+  await A1.sync(); // rev 1
+  assert.equal((await w.server()).rev, 1);
+
+  // 2件目の登録を送信：サーバーには届くが、応答を受け取る前に切断（アプリを閉じた状態）
+  A1.intercept = async (u, o, real) => {
+    if (o && o.method === 'PUT') {
+      await real(u, o); // サーバーは rev 2 に進む
+      throw new Error('aborted'); // 応答はクライアントに届かない
+    }
+    return real(u, o);
+  };
+  A1.edit('送信直後に閉じた予定');
+  await A1.auto();
+  assert.equal((await w.server()).rev, 2, 'サーバーには届いている');
+  assert.equal(A1.ctx.cfKnownRev(), '1', '応答を失ったので端末の版は 1 のまま');
+
+  // アプリを開き直す（同じストレージ・同じ内容・版 1・未送信あり）
+  const A2 = w.device('A2', clock, shared);
+  A2.db.items = JSON.parse(JSON.stringify(A1.db.items));
+  A2.db.updatedAt = A1.db.updatedAt;
+  await A2.autoPull();
+  assert.equal(A2.ctx.cfKnownRev(), '2', '自分の送信が届いていたと分かり、版 2 が確認済みになる');
+  assert.equal(A2.ctx.hasUnsyncedChanges(), false, '追加編集が無ければ同期済みになる');
+
+  // 続けて新しい予定を登録すると、止まらずに rev 3 として送られる
+  A2.edit('開き直した後の予定');
+  await A2.auto();
+  assert.equal((await w.server()).rev, 3, '次の登録も問題なく同期される');
+  assert.deepEqual(titles(await w.server()), ['開き直した後の予定']);
+
+  // 別端末が更新していた場合はこれまでどおり衝突として止まる
+  const B = w.device('B', () => '2026-10-26T11:00:00.000Z');
+  await B.pull();
+  B.edit('別端末の予定');
+  await B.auto(); // rev 4
+  A2.edit('衝突する予定');
+  await A2.auto();
+  assert.equal((await w.server()).rev, 4, '別端末の更新は上書きしない');
+});
+
+test('#250: /api/health が 500 を1回返しても同期が止まり続けず、404 のときだけ Worker 以外とみなす', async () => {
+  const makeProbe = (initialBackend, responder) => {
+    const mem = new Map();
+    if (initialBackend !== undefined) mem.set('sync-backend', initialBackend);
+    const ctx = loadAppFunctions(['cfDetect'], {
+      location: { origin: 'https://x.test', protocol: 'https:' },
+      store: { get: (k) => (mem.has(k) ? mem.get(k) : null), set: (k, v) => mem.set(k, String(v)) },
+      secretGet: async () => 'k'.repeat(32),
+      toast() {}, softRender() {},
+      CF: initialBackend === 'cf' ? true : null,
+      _cfProbe: null, _cfKeyHinted: false,
+      fetch: responder,
+    });
+    return { ctx, mem };
+  };
+
+  // 500 → 200 で回復する（前回の判定が cf なら 500 時も true を保ち、次で再確認する）
+  let calls = 0;
+  const p1 = makeProbe('cf', async () => {
+    calls += 1;
+    if (calls === 1) return new Response('error', { status: 500 });
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  assert.equal(await p1.ctx.cfDetect(), true, '500 のときは前回の判定（cf）を保つ');
+  assert.equal(p1.mem.get('sync-backend'), 'cf', '500 で sync-backend を消さない');
+  assert.equal(await p1.ctx.cfDetect(), true, '次の機会に再確認して正常に戻る');
+  assert.equal(calls, 2, '500 のあと _cfProbe がクリアされ再確認している');
+
+  // 初回（前回の判定なし）で 500 → 200 で回復する
+  let callsInit = 0;
+  const pInit = makeProbe(undefined, async () => {
+    callsInit += 1;
+    if (callsInit === 1) return new Response('error', { status: 500 });
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  assert.equal(await pInit.ctx.cfDetect(), false, '初回 500 ではまだ false 扱い');
+  assert.equal(pInit.ctx.CF, null, '初回 500 では CF を false に固定しない');
+  assert.equal(await pInit.ctx.cfDetect(), true, '回復後は true になる');
+
+  // 404 は Worker 以外とみなして固定する
+  let calls404 = 0;
+  const p404 = makeProbe('cf', async () => { calls404 += 1; return new Response('', { status: 404 }); });
+  assert.equal(await p404.ctx.cfDetect(), false);
+  assert.equal(p404.ctx.CF, false);
+  assert.equal(await p404.ctx.cfDetect(), false);
+  assert.equal(calls404, 1, '404 の結果はキャッシュされる');
+
+  // 通信失敗は前回の判定を保って再確認できる
+  let callsNet = 0;
+  const pNet = makeProbe('cf', async () => {
+    callsNet += 1;
+    if (callsNet === 1) throw new Error('network');
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  assert.equal(await pNet.ctx.cfDetect(), true);
+  assert.equal(await pNet.ctx.cfDetect(), true);
+  assert.equal(callsNet, 2);
+});
+
+test('Low: 自動同期の送信が重なっても自分どうしで 409 にならず、最後の変更まで順に送られる', async () => {
+  const w = world();
+  let t = 1;
+  const clock = () => `2026-10-26T10:00:0${t++}.000Z`;
+  const A = w.device('A', clock);
+  A.edit('1件目');
+  await A.sync(); // rev 1
+
+  let releaseFirst;
+  const firstBlocked = new Promise((r) => { releaseFirst = r; });
+  let putCount = 0;
+  A.intercept = (u, o, real) => {
+    if (o && o.method === 'PUT') {
+      putCount += 1;
+      if (putCount === 1) return firstBlocked.then(() => real(u, o));
+    }
+    return real(u, o);
+  };
+
+  A.edit('2件目');
+  const p1 = A.ctx.runAutoSync(A.cfg);
+  // 1本目の PUT の応答待ちの間にさらに編集して runAutoSync が呼ばれる
+  A.edit('3件目');
+  const p2 = A.ctx.runAutoSync(A.cfg);
+  releaseFirst();
+  await Promise.all([p1, p2]);
+  await settle(A);
+
+  assert.equal(A.toasts.some((m) => /自動同期を止めました/.test(m)), false, '自分どうしで 409 にしない');
+  assert.deepEqual(titles(await w.server()), ['3件目'], '最新の変更までサーバーに反映される');
+});
+
+test('Low: 自動完了の対象でも、編集ダイアログで開いている項目は完了にしない', () => {
+  const w = world();
+  const A = w.device('A', () => '2026-10-26T10:00:00.000Z');
+  A.db.items = [
+    { id: 'ed1', title: '編集中の予定', due: '2020-01-01T00:00:00.000Z', done: false, autoComplete: true },
+    { id: 'ed2', title: '別の予定', due: '2020-01-01T00:00:00.000Z', done: false, autoComplete: true },
+  ];
+  A.ctx.editingId = 'ed1';
+  A.ctx.document = { querySelector: (sel) => (sel === '#dlg[open]' ? {} : null) };
+  const affected = A.ctx.autoCompleteOverdueItems();
+  assert.equal(affected, 1, '編集中の1件は除外し、別の1件だけ完了にする');
+  assert.equal(A.db.items[0].done, false);
+  assert.equal(A.db.items[1].done, true);
 });
