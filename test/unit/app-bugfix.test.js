@@ -245,7 +245,7 @@ test('A4 取り込み（adoptIncoming）で、整理の範囲内のゴミ箱は�
 test('playQuestAccept: 24時間以内でも暦が明日の締切を「今日が締切」と出さない', () => {
   let renderedHtml = '';
   const RealDate = Date;
-  const fixedNow = new RealDate('2026-12-22T20:00:00+09:00');
+  const fixedNow = new RealDate(2026, 11, 22, 20, 0);
   class FakeDate extends RealDate {
     constructor(...args) { super(...(args.length ? args : [fixedNow.getTime()])); }
     static now() { return fixedNow.getTime(); }
@@ -258,7 +258,7 @@ test('playQuestAccept: 24時間以内でも暦が明日の締切を「今日が�
     fmtDue: () => '12/23（水） 10:00',
     setTimeout: () => 0,
   });
-  ctx.playQuestAccept({ title: '明朝の予定', due: new RealDate('2026-12-23T10:00:00+09:00').toISOString(), rep: 'none' });
+  ctx.playQuestAccept({ title: '明朝の予定', due: new RealDate(2026, 11, 23, 10, 0).toISOString(), rep: 'none' });
   assert.doesNotMatch(renderedHtml, /今日が締切/, '明日の締切を今日と出さない');
   assert.match(renderedHtml, /明日が締切|あと1日/);
 });

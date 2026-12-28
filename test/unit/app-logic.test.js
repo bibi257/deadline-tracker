@@ -357,7 +357,7 @@ test('remainText・statusOf: 今日・明日・期間の途中・期限切れ（
   }
 });
 
-test('remainText: 時間帯の予定（同じ日の開始〜締切）は、途中を「進行中」、開始の前は開始までの時間を出す（数日の期間の途中とは別）', () => {
+test('remainText: 開始時刻のある予定（時間帯・数日期間）は、開始後〜締切前を「進行中」、開始前は開始までの時間を出す', () => {
   const { app } = load('2026-01-30 12:00'); // 金曜の昼
   const R = (it) => plain(app.remainText(it));
   const t = (d, h = 0, mi = 0) => iso(2026, 1, d, h, mi);
@@ -1723,7 +1723,7 @@ test('この回だけ別の日へ（登録画面）: 繰り返しの欄は選べ
   assert.match(src, /document\.getElementById\("fRep"\)\.disabled=true;/, '移すときは繰り返しの欄を選べなくする');
   assert.match(src, /document\.getElementById\("fRep"\)\.disabled=false;/, '開き直したら元に戻す');
   assert.match(src, /document\.getElementById\("fAutoComplete"\)\.checked=!!src\.autoComplete;/);
-  assert.match(src, /findOverlaps\(\{start:start,end:end\}, dv, editingId \|\| \(occMove && occMove\.id\)\)/);
+  assert.match(src, /findOverlaps\(range, dv, editingId \|\| \(occMove && occMove\.id\)\)/);
   assert.match(src, /var mv=moveOccurrenceInto\(it, occMove\);/);
   assert.match(src, /の回は休みにしました"\+\(mv\.ended\?"。これが最終回だったので、元の繰り返しは完了になりました":""\)/);
   assert.match(src, /if\(motionOn\(\) && !techoStyle\(\) && !mv\) playQuestAccept\(it\);/, '休みにしたときは、クエストの帯の代わりにトーストで知らせる');

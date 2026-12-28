@@ -9,15 +9,10 @@ function renderWeek(){
   var today=startOfDay(new Date());
   var last=new Date(today.getFullYear(),today.getMonth(),today.getDate()+6,23,59,59);
 
-  // 繰り返しは表示範囲ぶんだけ展開する（カレンダーと同じ処理を流用）
+  // 繰り返しは表示範囲ぶんだけ展開する（開始が今週内で締切が翌週にまたがる期間つき予定も includeSpan で拾う）
   var items=[];
   db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&!i.done; })
-    .forEach(function(i){
-      // 終了が7日より先でも開始が今週内にかかる「期間つきの繰り返し」を拾うため、期間の長さぶん範囲を延ばす（itemsOnDay と同じ）
-      var spanMs=i.start?Math.max(0,parseItemDate(i)-new Date(i.start)):0;
-      var to=spanMs?new Date(last.getTime()+spanMs):last;
-      items=items.concat(expandOccurrences(i, today, to));
-    });
+    .forEach(function(i){ items=items.concat(expandOccurrences(i, today, last, true)); });
 
   var wrap=h('<div class="week"></div>');
   var total=0;
@@ -175,9 +170,9 @@ function weekKey(e, el){
 
 function fmtTime(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
 
-/* 予定が占める時間帯。.ics の書き出しと同じ定義にそろえる：
+/* 予定が占める時間帯（日表示と重複警告で共有する）：
    同じ日の開始があれば開始〜締切（開始＝締切の古い予定も含む。isTimeBlock の「開始が締切より前」とは条件を分ける）、
-   開始なしは「締切の30分前〜締切」。
+   開始なしは「締切の30分前〜締切」（ただし 0:00〜0:29 締切は前日に飛び出さないよう当日 0:00 に丸める。.ics 書き出しはこの丸めを行わない）。
    終日と、日をまたぐ期間つき予定は時間帯を持たないものとして null を返す */
 var EVENT_MINUTES=30;
 function timeRangeOf(it){
@@ -189,7 +184,14 @@ function timeRangeOf(it){
   if(toLocalISO(s)!==toLocalISO(end)) s=startOfDay(end);
   return {start:s, end:end};
 }
-function rangesOverlap(a,b){ return a.start<b.end && b.start<a.end; }
+/* 2つの時間帯が重なるか。0:00 締切や開始＝締切のような幅0分の点も対称に扱う */
+function rangesOverlap(a,b){
+  var aZero=a.start.getTime()===a.end.getTime(), bZero=b.start.getTime()===b.end.getTime();
+  if(aZero && bZero) return a.start.getTime()===b.start.getTime();
+  if(aZero) return b.start<=a.start && a.start<b.end;
+  if(bZero) return a.start<=b.start && b.start<a.end;
+  return a.start<b.end && b.start<a.end;
+}
 
 /* 月カレンダーの複数日帯を日付ごとに割り当てる。表示用の装飾データだけを返す。 */
 function calendarSpanLayout(items, keys, enabled){
@@ -235,9 +237,8 @@ function itemsOnDay(key, opt){
     if(i.done || (opt.excludeId && i.id===opt.excludeId)) return;
     if(opt.cat && opt.cat!=="ALL" && i.cat!==opt.cat) return;
     if(opt.ai==="only"&&!isAiAdded(i) || opt.ai==="hide"&&isAiAdded(i)) return;
-    // 期間つきは開始日から締切日までどこかにかかっていれば拾う
-    var from=i.start?new Date(d0.getTime()-(parseItemDate(i)-new Date(i.start))):d0;
-    expandOccurrences(i, from, new Date(d1.getTime()+(i.start?(parseItemDate(i)-new Date(i.start)):0))).forEach(function(c){
+    // 期間つきは開始日から締切日までどこかにかかっていれば拾う（includeSpan で期間の長さぶん終了側を広げる）
+    expandOccurrences(i, d0, d1, true).forEach(function(c){
       var dueKey=toLocalISO(parseItemDate(c));
       if(dueKey===key || (c.start && key>=toLocalISO(new Date(c.start)) && key<dueKey)) out.push(c);
     });
@@ -292,15 +293,18 @@ function renderDay(){
   var scroll=h('<div class="dv-scroll"></div>'), grid=h('<div class="dv-grid"></div>');
   for(var hr=0;hr<24;hr++) grid.appendChild(h('<div class="dv-hour" data-st="top:calc('+hr+' * var(--hh))">'+hr+':00</div>'));
 
-  // 重なる予定は横に並べる。重なりの塊ごとに列を割り当てる
-  var evs=timed.map(function(i){ var r=timeRangeOf(i); return {it:i, s:r.start, e:r.end}; })
-    .sort(function(a,b){ return a.s-b.s || b.e-a.e; });
+  // 重なる予定は横に並べる。重なりの塊ごとに列を割り当てる（0:00 締切などの幅0分も描画の最小20分ぶんの重なりとして並べる）
+  var evs=timed.map(function(i){
+    var r=timeRangeOf(i);
+    var visEnd=new Date(Math.max(r.end.getTime(), r.start.getTime()+20*60000));
+    return {it:i, s:r.start, e:r.end, ve:visEnd};
+  }).sort(function(a,b){ return a.s-b.s || b.ve-a.ve; });
   var cluster=[], clusterEnd=null;
   function flush(){
     var cols=[];
     cluster.forEach(function(ev){
       var c=0; while(cols[c] && cols[c]>ev.s) c++;
-      cols[c]=ev.e; ev.col=c;
+      cols[c]=ev.ve; ev.col=c;
     });
     cluster.forEach(function(ev){ ev.ncol=cols.length; });
     cluster=[]; clusterEnd=null;
@@ -308,7 +312,7 @@ function renderDay(){
   evs.forEach(function(ev){
     if(clusterEnd && ev.s>=clusterEnd) flush();
     cluster.push(ev);
-    clusterEnd=(!clusterEnd||ev.e>clusterEnd)?ev.e:clusterEnd;
+    clusterEnd=(!clusterEnd||ev.ve>clusterEnd)?ev.ve:clusterEnd;
   });
   flush();
   var hh=44;
@@ -498,10 +502,10 @@ function renderCal(){
   grid.appendChild(h('<div class="dow wk-h" title="その週（日〜土）の未完了の件数">週</div>'));
   var first=new Date(y,m,1), start=new Date(y,m,1-first.getDay());
   var gridEnd=new Date(start.getFullYear(),start.getMonth(),start.getDate()+41,23,59,59);
-  // 繰り返しは表示範囲ぶんだけ展開する
+  // 繰り返しは表示範囲ぶんだけ展開する（月またぎの期間つき繰り返しも含める）
   var items=[];
   db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i))); })
-    .forEach(function(i){ items=items.concat(expandOccurrences(i, start, gridEnd)); });
+    .forEach(function(i){ items=items.concat(expandOccurrences(i, start, gridEnd, true)); });
   var todayKey=toLocalISO(new Date());
   var spanKeys=[];
   for(var si=0;si<42;si++) spanKeys.push(toLocalISO(new Date(start.getFullYear(),start.getMonth(),start.getDate()+si)));

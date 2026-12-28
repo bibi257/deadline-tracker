@@ -30,7 +30,7 @@ function remainText(it){
   var n=daysBetween(now,d);
   // 開始時刻を過ぎて締切前の予定は、同じ日（時間帯）でも数日にまたがる期間でも「進行中」とする（終日の開始日当日は下の「今日 開始」を保つ）
   if(it.start && !it.allDay && new Date(it.start)<=now && now<due) return {n:"—", u:"進行中"};
-  if(n<0) return {n:"—", u:"進行中"};  // 期間の途中
+  if(n<0) return {n:"—", u:"進行中"};  // 終日の複数日期間で、開始日より後かつ締切以前
   if(n===0){
     if(it.allDay) return {n:"今日", u:it.start?"開始":"締切"};
     var h=Math.max(0,Math.floor((d-now)/3600000));

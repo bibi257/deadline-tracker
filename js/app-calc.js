@@ -65,20 +65,22 @@ function advanceRepeating(it){
   return true;
 }
 
-/* 表示用に、繰り返しの回を指定範囲まで展開する（保存はせず、その場で作る） */
-function expandOccurrences(it, fromDate, toDate){
+/* 表示用に、繰り返しの回を指定範囲まで展開する（保存はせず、その場で作る）。
+   includeSpan が真のときは、開始が範囲内で締切が範囲の少し先にかかる期間つき予定も拾えるよう、終了側だけ期間の長さぶん広げる */
+function expandOccurrences(it, fromDate, toDate, includeSpan){
   var out=[];
   if(!it.rep||it.rep==="none"){ out.push(it); return out; }
   var skip=it.skip||[];  // 「この回だけ休み」にした日（YYYY-MM-DD）
   var d=parseItemDate(it), anchor=anchorDayOf(it);
   var span=it.start?(d-new Date(it.start)):0;
+  var endLimit=(includeSpan && span>0)?new Date(toDate.getTime()+span):toDate;
   var limit=(it.repCount&&it.repCount>0)?it.repCount:60; // 無期限でも60回で打ち切る
   // 無期限の繰り返しは、締切が古くても表示範囲の手前まで先に送ってから数える。
   // 数え始めを保存された締切にすると、放置された予定は60回分が過去で尽きて将来の回が出ない
   var k0=0;
   if(!(it.repCount>0)){ for(;d<fromDate && k0<5000;k0++) d=nextOccurrence(d,it.rep,anchor); }
   for(var k=k0;k<k0+limit;k++){
-    if(d>toDate) break;
+    if(d>endLimit) break;
     if(d>=fromDate && skip.indexOf(toLocalISO(d))<0){
       var copy=Object.assign({},it);
       copy.due=d.toISOString();

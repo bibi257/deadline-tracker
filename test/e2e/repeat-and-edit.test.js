@@ -1,4 +1,4 @@
-// PR 2（#246・#258・#257 および関連する編集・カレンダー表示の修正）の E2E 再現テスト。
+// 繰り返し予定の編集・完了取り消し・カレンダー表示・隔離修復に関する E2E テスト（#246, #258, #257 ほか）。
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { at, startApp } from '../support/appPage.js';
@@ -49,7 +49,7 @@ test('#246: 毎月31日の予定を2月28日の回でメモだけ編集しても
   }
 });
 
-test('#258: 休みにした日へ編集で戻すと skip から外れて repCount が戻り、今週・通知・.ics に出る（ほかの休みは残る）', async () => {
+test('#258: 休みにした日へ編集で戻すと skip から外れて repCount が戻り、今週・通知・.ics に出る（未来の休みや手動指定回数は増やさない）', async () => {
   const { page, card, tab, done } = await app.open({
     items: [item('semi', 'ゼミ', '12-24 10:00', { rep: 'weekly', repCount: 3, skip: ['2027-01-07'] })],
   });
@@ -61,7 +61,7 @@ test('#258: 休みにした日へ編集で戻すと skip から外れて repCoun
     await page.waitForFunction(() => toLocalISO(parseItemDate(db.items[0])) === '2026-12-31');
     assert.equal(await page.evaluate(() => db.items[0].repCount), 2);
 
-    // 2. 編集で日付を 12/24 に戻して保存
+    // 2. 編集で日付を 12/24 に戻して保存 → skip から 12/24 が外れ repCount が 3 に戻る
     await card('ゼミ').locator('.more-btn').click();
     await card('ゼミ').getByRole('button', { name: '編集', exact: true }).click();
     await page.locator('#fDate').evaluate((el) => { el.value = '2026-12-24'; el.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -71,93 +71,177 @@ test('#258: 休みにした日へ編集で戻すと skip から外れて repCoun
     assert.deepEqual(it.skip, ['2027-01-07'], '12/24 だけ skip から外れ、ほかの日の休みは残る');
     assert.equal(it.repCount, 3, '休みを戻した分だけ残り回数が +1 される');
 
-    // 今週タブの 12/24 行に表示される
+    // 今週タブ・朝の一覧・.ics にも 12/24 が出て、EXDATE に入っていない
     await tab('week');
     await page.locator('.wday[data-key="2026-12-24"] .witem', { hasText: 'ゼミ' }).waitFor();
-
-    // 朝の一覧と .ics にも 12/24 が出て、EXDATE に入っていない
     const nowMs = new Date('2026-12-24T00:00:00+09:00').getTime();
     const digest = buildDigest({ items: [it] }, { now: nowMs });
     assert.match(digest.content, /ゼミ/);
     assert.match(digest.content, /12\/24/);
     const ics = buildIcs({ items: [it] }, { now: nowMs });
     assert.doesNotMatch(ics.ics, /EXDATE.*20261224/);
+
+    // 3. 未来の休み（2027-01-07）へ進めても、skip は外れるが repCount は増えない
+    await tab('list');
+    await card('ゼミ').locator('.more-btn').click();
+    await card('ゼミ').getByRole('button', { name: '編集', exact: true }).click();
+    await page.locator('#fDate').evaluate((el) => { el.value = '2027-01-07'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.locator('#dlg button[value="save"]').click();
+    const afterFuture = await page.evaluate(() => JSON.parse(JSON.stringify(db.items[0])));
+    assert.equal(afterFuture.skip, undefined, '進めた先の未来の休みも skip から外れる');
+    assert.equal(afterFuture.repCount, 3, '未来の休みでは消費していなかったため repCount は増えない');
   } finally {
     await done();
   }
 });
 
-test('#257: 繰り返しの最終回をカレンダーから「戻す」と、予定も未完了に戻り記録と EXP が取り消される', async () => {
+test('#257: 繰り返しの最終回をカレンダーから「戻す」と、完了記録と EXP が取り消され、休み完了なら skip も外れる', async () => {
   const { page, card, tab, done } = await app.open({
-    items: [item('rep1', '最終ゼミ', '12-24 10:00', { rep: 'weekly', repCount: 1 })],
+    items: [
+      item('rep1', '最終ゼミ', '12-24 10:00', { rep: 'weekly', repCount: 1 }),
+      item('rep2', '休み最終ゼミ', '12-25 10:00', { rep: 'weekly', repCount: 1 }),
+    ],
   });
   try {
-    // 1. 残り1回の繰り返しを完了にする（最終回なので done: true）
+    page.on('dialog', (d) => d.accept());
+    // 1. 残り1回の繰り返しを完了にして、カレンダーから「戻す」
     await card('最終ゼミ').locator('.done-btn').click();
     await page.waitForFunction(() => db.items[0].done === true && db.completions.length === 1);
-
-    // 2. カレンダーから 12/24 を開き、「✓ 済」を展開して「戻す」を押す
     await tab('cal');
     await page.locator('[data-key="2026-12-24"]').click();
     await card('最終ゼミ').locator('.done-summary').click();
     await card('最終ゼミ').getByRole('button', { name: '戻す' }).click();
-
     const state = await page.evaluate(() => ({ done: db.items[0].done, comps: db.completions.length, exp: totalExp() }));
     assert.deepEqual(state, { done: false, comps: 0, exp: 0 }, '元の予定も未完了に戻り、記録と EXP も取り消される');
+
+    // 2. 残り1回の繰り返しを「この回は休み」で完了にしたあと完了タブから「戻す」と skip も外れる
+    await tab('list');
+    await card('休み最終ゼミ').locator('.more-btn').click();
+    await card('休み最終ゼミ').getByRole('button', { name: 'この回は休み' }).click();
+    await page.waitForFunction(() => db.items[1].done === true);
+    await tab('done');
+    await card('休み最終ゼミ').locator('.done-summary').click();
+    await card('休み最終ゼミ').getByRole('button', { name: '戻す' }).click();
+    const skippedUndo = await page.evaluate(() => ({ done: db.items[1].done, skip: db.items[1].skip }));
+    assert.deepEqual(skippedUndo, { done: false, skip: undefined }, '休み完了からの「戻す」で締切日の skip も外れる');
   } finally {
     await done();
   }
 });
 
-test('編集・表示: 期間の開始日空を拒否／今週タブに期間つき繰り返し表示／0:15 締切の日表示位置／隔離項目の全項目修復', async () => {
-  const { page, tab, done } = await app.open({
-    items: [
-      // 今週（12/22〜12/28）の 12/27 に始まり 1/3 に終わる毎月予定
-      item('spanRep', '年末年始の定期作業', '12-22 18:00', {
-        due: new Date('2027-01-03T18:00:00+09:00').toISOString(),
-        start: at('12-27 09:00'),
-        rep: 'monthly',
-      }),
-      // 12/24 0:15 締切（30分前が前日 23:45 になる）
-      item('mid', '深夜提出', '12-24 00:15'),
-    ],
-    quarantine: [{
-      qid: 'q1',
-      reason: 'idが無い、または不正',
-      raw: {
-        title: '壊れた予定',
-        due: at('12-26 14:30'),
-        start: at('12-25 10:00'),
-        cat: '課題',
-        place: 'A棟201',
-        memo: '持ち物あり',
-        rep: 'weekly',
-        repCount: 4,
-        autoComplete: true,
-      },
-    }],
-  });
+test('期間の予定: 開始日が空のままでは保存できず開始日欄へフォーカスが移る', async () => {
+  const { page, done } = await app.open({ items: [] });
   try {
-    // 1. 「期間の予定にする」をオンにして開始日を空のまま保存すると止まる
     await page.locator('#fabAdd').click();
     await page.locator('#fTitle').fill('開始なし期間');
     await page.locator('#dlgMore summary').click();
     await page.locator('#fSpan').check();
     await page.locator('#fStart').evaluate((el) => { el.value = ''; });
     await page.locator('#dlg button[value="save"]').click();
-    assert.equal(await page.locator('#dlg').evaluate((d) => d.open), true, '開始日が空なら保存せずダイアログを開いたままにする');
-    await page.locator('#dlg button[value="cancel"]').click();
+    const res = await page.evaluate(() => ({
+      open: document.getElementById('dlg').open,
+      focusedId: document.activeElement?.id || '',
+    }));
+    assert.equal(res.open, true, '開始日が空なら保存せずダイアログを開いたままにする');
+    assert.equal(res.focusedId, 'fStart-mdate', '開始日の入力ボタンへフォーカスが移る');
+  } finally {
+    await done();
+  }
+});
 
-    // 2. 今週タブに終了が7日より先の期間つき繰り返しが出る
+test('今週タブ: 終了が7日より先の期間つき繰り返し予定も表示される', async () => {
+  const { page, tab, done } = await app.open({
+    items: [{
+      id: 'spanRep',
+      title: '年末年始の定期作業',
+      due: new Date('2027-01-03T18:00:00+09:00').toISOString(),
+      start: at('12-27 09:00'),
+      cat: '課題',
+      rep: 'monthly',
+      done: false,
+    }],
+  });
+  try {
     await tab('week');
     await page.locator('.wday[data-key="2026-12-27"] .witem', { hasText: '年末年始の定期作業' }).waitFor();
+  } finally {
+    await done();
+  }
+});
 
-    // 3. 日表示で 0:15 締切が 23:45 ではなく 0:00（top:0px）に出る
+test('日表示・重複警告: 0:00〜0:29 締切は当日 0:00 に配置され、複数の 0:00 締切も横に並び重複警告も対称に出る', async () => {
+  const { page, tab, done } = await app.open({
+    items: [
+      item('mid1', '深夜提出A', '12-24 00:00'),
+      item('mid2', '深夜提出B', '12-24 00:00'),
+      item('mid3', '深夜提出C', '12-24 00:15'),
+    ],
+  });
+  try {
+    await tab('week');
     await page.locator('.wday[data-key="2026-12-24"] .wday-head').click();
-    const evStyle = await page.locator('.dv-ev', { hasText: '深夜提出' }).getAttribute('style');
-    assert.match(evStyle || '', /top:\s*0px/, '0:15 締切は 0:00 の位置（top:0px）に出る');
+    const styles = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.dv-ev')).map((el) => ({
+        text: el.textContent,
+        style: el.getAttribute('style') || '',
+      }))
+    );
+    assert.equal(styles.length, 3);
+    for (const s of styles) {
+      assert.match(s.style, /top:\s*0px/, '0:00〜0:15 締切は当日 0:00（top:0px）に出る');
+      assert.match(s.style, /width:\s*calc\(33\.3/, '3件すべて横並び（3列）に配置される');
+    }
 
-    // 4. 隔離項目の修復で時刻・場所・繰り返し・開始などが引き継がれる
+    // 登録画面で 12/24 0:00 を入力しても、既存の 0:00 / 0:15 締切との重複警告が出る
+    await page.locator('#fabAdd').click();
+    await page.locator('#fDate').evaluate((el) => { el.value = '2026-12-24'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.locator('#fTime').evaluate((el) => { el.value = '00:00'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    const overlap = await page.evaluate(() => ({
+      hidden: document.getElementById('overlapNote').hidden,
+      text: document.getElementById('overlapNote').textContent,
+    }));
+    assert.equal(overlap.hidden, false, '0:00 入力時にも重複警告が出る');
+    assert.match(overlap.text, /深夜提出A/);
+  } finally {
+    await done();
+  }
+});
+
+test('隔離項目の修復: 全項目・個別色・月末基準日 repDay・due 不正時の start が正しく引き継がれる', async () => {
+  const { page, done } = await app.open({
+    items: [],
+    quarantine: [
+      {
+        qid: 'q1',
+        reason: 'idが無い、または不正',
+        raw: {
+          title: '壊れた月末予定',
+          due: new Date('2027-02-28T14:30:00+09:00').toISOString(),
+          start: new Date('2027-02-27T10:00:00+09:00').toISOString(),
+          cat: '課題',
+          place: 'A棟201',
+          memo: '持ち物あり',
+          rep: 'monthly',
+          repCount: 4,
+          repDay: 31,
+          autoComplete: true,
+          color: '#B2343E',
+        },
+      },
+      {
+        qid: 'q2',
+        reason: 'dueが不正',
+        raw: {
+          title: '締切欠損',
+          due: 'invalid-date',
+          start: at('12-22 08:00'),
+          cat: '課題',
+        },
+      },
+    ],
+  });
+  try {
+    // 1. 色・全項目がフォームとカラーピッカー UI に反映され、保存すると repDay: 31 も引き継がれる
     await page.evaluate(() => openQuarantineFixDialog('q1'));
     const formVals = await page.evaluate(() => ({
       title: document.getElementById('fTitle').value,
@@ -169,18 +253,35 @@ test('編集・表示: 期間の開始日空を拒否／今週タブに期間つ
       start: document.getElementById('fStart').value,
       startTime: document.getElementById('fStartTime').value,
       autoComplete: document.getElementById('fAutoComplete').checked,
+      dlgColor,
+      pickerLabel: document.querySelector('#fColorHost .cp-cur')?.textContent || '',
     }));
     assert.deepEqual(formVals, {
-      title: '壊れた予定',
+      title: '壊れた月末予定',
       time: '14:30',
       place: 'A棟201',
-      rep: 'weekly',
+      rep: 'monthly',
       repCount: '4',
       span: true,
-      start: '2026-12-25',
+      start: '2027-02-27',
       startTime: '10:00',
       autoComplete: true,
+      dlgColor: '#B2343E',
+      pickerLabel: '選択色',
     });
+    await page.locator('#dlg button[value="save"]').click();
+    const saved = await page.evaluate(() => db.items.find((x) => x.title === '壊れた月末予定'));
+    assert.equal(saved.repDay, 31, '隔離修復で月末基準日 repDay が引き継がれる');
+    assert.equal(saved.color, '#B2343E', '個別色が保存される');
+
+    // 2. due が不正でも、当日より前の有効な start が期間開始として残る
+    await page.evaluate(() => openQuarantineFixDialog('q2'));
+    const q2Vals = await page.evaluate(() => ({
+      span: document.getElementById('fSpan').checked,
+      start: document.getElementById('fStart').value,
+      startTime: document.getElementById('fStartTime').value,
+    }));
+    assert.deepEqual(q2Vals, { span: true, start: '2026-12-22', startTime: '08:00' });
     await page.locator('#dlg button[value="cancel"]').click();
   } finally {
     await done();

@@ -17,15 +17,20 @@ dlg.addEventListener("close",function(){
   // キャンセル等で閉じた場合、隔離修復中の状態が残っているとバグの元になるためリセットする
   // (保存成功時は既にnullにしている。ここで消えるのは「修復せず閉じた」場合のみ)
   fixingQuarantineId=null;
+  fixingQuarantineMeta=null;
   occMove=null;
   setTimeout(runDeferredRefresh,0); // 開いている間に保留した、保存先の取り込みを行う
 });
 /* 「この回だけ別の日へ」で開いている登録が、どの回から移すものか（{id, key}）。無いときは null */
 var occMove=null;
-function openDialog(item){
-  occMove=null;
-  document.getElementById("moveOccNote").hidden=true;
-  document.getElementById("fRep").disabled=false; // 「この回だけ別の日へ」で固定した繰り返しの欄を、ふつうに戻す
+function openDialog(item, opt){
+  opt=opt||{};
+  occMove=opt.occMove||null;
+  var moveNoteEl=document.getElementById("moveOccNote");
+  moveNoteEl.hidden=!opt.moveNote;
+  if(opt.moveNote) moveNoteEl.textContent=opt.moveNote;
+  if(opt.disableRep) document.getElementById("fRep").disabled=true;
+  else document.getElementById("fRep").disabled=false; // 「この回だけ別の日へ」で固定した繰り返しの欄を、ふつうに戻す
   editingId=item?item.id:null;
   // AI が足した未確認の項目は、どこから開いても確認として開く（カードの「確認する」・日表示など。保存すると未確認の印を消す）
   confirmingAi=!!(item && item.unverified);
@@ -38,11 +43,12 @@ function openDialog(item){
   var catSel=document.getElementById("fCat");
   catSel.innerHTML="";
   db.categories.forEach(function(c){ var o=document.createElement("option"); o.value=c; o.textContent=c; catSel.appendChild(o); });
-  fillClassSelect(item?item.classId:"");
+  var src=item||opt.initial||null;
+  fillClassSelect(src?src.classId:"");
 
-  // テンプレート欄は新規登録のときだけ出す（編集中に入れ替わると混乱するため）
+  // テンプレート欄は新規登録のときだけ出す（編集中や回の移動中に入れ替わると混乱するため）
   var tplRow=document.getElementById("tplRow"), tplSel=document.getElementById("fTpl");
-  if(!item && db.templates.length){
+  if(!item && !opt.hideTpl && db.templates.length){
     tplRow.hidden=false;
     tplSel.innerHTML="";
     var none=document.createElement("option"); none.value=""; none.textContent="（使わない）"; tplSel.appendChild(none);
@@ -54,35 +60,37 @@ function openDialog(item){
   } else {
     tplRow.hidden=true;
   }
-  if(item){
-    var d=parseItemDate(item);
-    document.getElementById("fTitle").value=item.title;
+  if(src){
+    if(!item){ dlgForm.reset(); endAutoDone=false; }
+    var d=parseItemDate(src);
+    document.getElementById("fTitle").value=src.title||"";
     document.getElementById("fDate").value=toLocalISO(d);
-    document.getElementById("fTime").value=pad(d.getHours())+":"+pad(d.getMinutes());
-    // 削除済みのカテゴリの予定を編集するとき、そのカテゴリを選択肢に1つ足す（設定の「削除しても表示は残る」に合わせる）。
+    document.getElementById("fTime").value=opt.defaultTime?"09:00":(pad(d.getHours())+":"+pad(d.getMinutes()));
+    // 削除済みのカテゴリの予定を編集・移動するとき、そのカテゴリを選択肢に1つ足す（設定の「削除しても表示は残る」に合わせる）。
     // 足さないと catSel.value が "" になり、保存で cat が空になってしまう
-    if(item.cat && db.categories.indexOf(item.cat)<0){
-      var oldOpt=document.createElement("option"); oldOpt.value=item.cat; oldOpt.textContent=item.cat; catSel.appendChild(oldOpt);
+    if(src.cat && db.categories.indexOf(src.cat)<0){
+      var oldOpt=document.createElement("option"); oldOpt.value=src.cat; oldOpt.textContent=src.cat; catSel.appendChild(oldOpt);
     }
-    catSel.value=item.cat||db.categories[0];
-    document.getElementById("fRep").value=item.rep||"none";
-    setRepCountValue(item.repCount==null?15:item.repCount);
-    document.getElementById("fMemo").value=item.memo||"";
-    document.getElementById("fPlace").value=item.place||"";
-    document.getElementById("fAllDay").checked=!!item.allDay;
-    document.getElementById("fAutoComplete").checked=!!item.autoComplete;
-    document.getElementById("fCalShow").checked=!item.calHide;
+    catSel.value=src.cat||db.categories[0];
+    document.getElementById("fRep").value=src.rep||"none";
+    setRepCountValue(src.repCount==null?15:src.repCount);
+    document.getElementById("fMemo").value=src.memo||"";
+    document.getElementById("fPlace").value=src.place||"";
+    document.getElementById("fAllDay").checked=!!src.allDay;
+    document.getElementById("fAutoComplete").checked=!!src.autoComplete;
+    document.getElementById("fCalShow").checked=!src.calHide;
     // 同じ日の開始〜締切（時間帯）は、「時刻」を開始・「終了」を締切として出す。数日にまたがる期間は従来どおり「期間」で出す
-    var tb=isTimeBlock(item);
-    var hasStart=!!item.start && !tb;
+    // 隔離修復で締切が仮日付のときは同日時間帯と誤認しないよう noTimeBlock で期間側へ倒す
+    var tb=!opt.noTimeBlock && isTimeBlock(src);
+    var hasStart=!!src.start && !tb;
     document.getElementById("fSpan").checked=hasStart;
     document.getElementById("fEndTime").value=tb?pad(d.getHours())+":"+pad(d.getMinutes()):"";
     if(tb){
-      var ts=new Date(item.start);
+      var ts=new Date(src.start);
       document.getElementById("fTime").value=pad(ts.getHours())+":"+pad(ts.getMinutes());
     }
     if(hasStart){
-      var s=new Date(item.start);
+      var s=new Date(src.start);
       document.getElementById("fStart").value=toLocalISO(s);
       document.getElementById("fStartTime").value=pad(s.getHours())+":"+pad(s.getMinutes());
     }
@@ -98,7 +106,7 @@ function openDialog(item){
     catSel.value=(filter!=="ALL"&&db.categories.indexOf(filter)>=0)?filter:db.categories[0];
   }
   // 色：既定はカテゴリの色。この締切だけ別の色にもできる
-  dlgColor=item?(normHex(item.color)||null):null;
+  dlgColor=src?(normHex(src.color)||null):null;
   var host=document.getElementById("fColorHost"); host.innerHTML="";
   var cp=colorPicker({value:dlgColor, autoColor:function(){ return catColorRaw(catSel.value); }, autoText:"カテゴリの色", autoLabel:"カテゴリの色に戻す",
     onChange:function(v){ dlgColor=v; }});
@@ -115,37 +123,24 @@ function openDialog(item){
 function openOccurrenceMove(src){
   var key=toLocalISO(parseItemDate(src)), d0=parseItemDate(src), s0=src.start?new Date(src.start):null;
   var tb=isTimeBlock(src), span=!!s0 && !tb; // 同じ日の時間帯（開始〜終了）と、日をまたぐ期間（開始の日〜締切の日）
-  function hm(d){ return pad(d.getHours())+":"+pad(d.getMinutes()); }
-  openDialog(null);
-  occMove={id:src.id, key:key};
-  document.getElementById("fTitle").value=src.title;
-  document.getElementById("fPlace").value=src.place||"";
-  document.getElementById("fMemo").value=src.memo||"";
-  fillClassSelect(src.classId); // 授業とのつながりも写す
-  // 編集のときと同じく、削除済みのカテゴリは選択肢に1つ足してから入れる（足さないと "" になり、保存で cat が空になる）
-  if(src.cat && db.categories.indexOf(src.cat)<0){
-    var mvSel=document.getElementById("fCat"), mvOpt=document.createElement("option");
-    mvOpt.value=src.cat; mvOpt.textContent=src.cat; mvSel.appendChild(mvOpt);
+  var startIso=null;
+  if(tb) startIso=src.start;
+  else if(span){
+    var sk=shiftDateKey(key, -daysBetween(s0, d0));
+    startIso=new Date(sk+"T"+pad(s0.getHours())+":"+pad(s0.getMinutes())+":00").toISOString();
   }
-  document.getElementById("fCat").value=src.cat||db.categories[0];
-  document.getElementById("fDate").value=key;
-  document.getElementById("fAllDay").checked=!!src.allDay;
-  document.getElementById("fTime").value=hm(tb?s0:d0);
-  document.getElementById("fEndTime").value=tb?hm(d0):"";
-  document.getElementById("fSpan").checked=span;
-  if(span){
-    document.getElementById("fStart").value=shiftDateKey(key, -daysBetween(s0, d0));
-    document.getElementById("fStartTime").value=hm(s0);
-  }
-  document.getElementById("fAutoComplete").checked=!!src.autoComplete; // 自動完了は、移した先でも同じに（終わった時刻のあとに超過にしない）
-  document.getElementById("fRep").value="none"; // 新しい予定は繰り返さない（元の繰り返しの回だけを休みにする）
-  document.getElementById("fRep").disabled=true; // 繰り返しを選ぶと、元の回の休みと食い違うので選べなくする
-  refreshDlgColor(normHex(src.color)||null);
-  document.getElementById("tplRow").hidden=true; // テンプレートで上書きすると、その回の内容が消えるので出さない
-  var note=document.getElementById("moveOccNote");
-  note.textContent=keyMD(key)+" の回を休みにして、この予定を作ります";
-  note.hidden=false;
-  syncDialogRows();
+  var init={
+    title:src.title, place:src.place||"", memo:src.memo||"", classId:src.classId||"",
+    cat:src.cat||db.categories[0], due:d0.toISOString(), allDay:!!src.allDay,
+    autoComplete:!!src.autoComplete, rep:"none", repCount:15, calHide:false,
+    color:src.color||null
+  };
+  if(startIso) init.start=startIso;
+  // 新しい予定は繰り返さない（元の繰り返しの回だけを休みにするため fRep は固定し、テンプレート欄も隠す）
+  openDialog(null, {
+    initial:init, hideTpl:true, disableRep:true, occMove:{id:src.id, key:key},
+    moveNote:keyMD(key)+" の回を休みにして、この予定を作ります"
+  });
 }
 var dlgColor=null, dlgColorPicker=null;
 /* テンプレート・自然文入力・修復などでカテゴリ欄を書き換えたあと、色の表示を合わせる */
@@ -231,14 +226,17 @@ function updateOverlapNote(){
   if(!dv || document.getElementById("fAllDay").checked) return;
   var span=document.getElementById("fSpan").checked, sd=document.getElementById("fStart").value;
   if(span && sd && sd!==dv) return; // 日をまたぐ期間は対象外
+  var endT=span?"":document.getElementById("fEndTime").value;
   var bd=buildDueStart({date:dv, time:document.getElementById("fTime").value||"09:00",
-    endTime:span?"":document.getElementById("fEndTime").value,
+    endTime:endT,
     spanStart:(span && sd)?{date:sd, time:document.getElementById("fStartTime").value||"09:00"}:null});
   var end=bd.due;
-  var start=bd.start||new Date(end.getTime()-EVENT_MINUTES*60000); // 開始がなければ「締切の30分前〜締切」
-  if(isNaN(end.getTime()) || isNaN(start.getTime()) || start>=end) return;
+  if(isNaN(end.getTime()) || (bd.start && (isNaN(bd.start.getTime()) || (endT?bd.start>=end:bd.start>end)))) return;
+  // 日表示と同じ timeRangeOf を通すことで、0:00〜0:29 締切の丸めを含めて時間帯の定義を揃える
+  var range=timeRangeOf({due:end.toISOString(), start:bd.start?bd.start.toISOString():undefined});
+  if(!range) return;
   // 「この回だけ別の日へ」で移す前の元の回は、移したあと休みになるので重なりの相手にしない
-  var hits=findOverlaps({start:start,end:end}, dv, editingId || (occMove && occMove.id));
+  var hits=findOverlaps(range, dv, editingId || (occMove && occMove.id));
   if(!hits.length) return;
   var names=hits.slice(0,3).map(function(i){
     var r=timeRangeOf(i);
@@ -285,6 +283,39 @@ function editConflict(items, id, seqAtOpen){
   var cur=items.filter(function(i){ return i.id===id; })[0];
   return !!cur && (cur.seq||0)!==(seqAtOpen||0);
 }
+/* 繰り返し予定の編集で、休みにした日（skip）へ締切を移したときの補正（#258）。
+   - 移した先の日を skip から外す（他の日の休みは残す）。
+   - 繰り返し種別と残り回数欄を触っておらず、元の締切より前の休み回へ戻した場合だけ、
+     休みにしたことで消費済みだった回数ぶん repCount を戻す（未来の休みや手動変更した回数は増やさない）。
+   - 「この回だけ別の日へ」で作った別予定（fromRep=元のid, fromRepKey=元の回の日付）が残っていれば知らせる */
+function adjustSkippedEdit(i, oldDue, oldRep, oldRepCount, oldAnchor, newDue, newDateKey){
+  var res={unskipped:false, addedCount:0, movedDup:false};
+  if(!isRepeating(i) || !Array.isArray(i.skip) || i.skip.indexOf(newDateKey)<0) return res;
+  var oldDateKey=toLocalISO(oldDue);
+  var steps=0;
+  if(i.rep===oldRep && newDateKey<oldDateKey){
+    // 元の締切から前へたどり、途中の回がすべて休みで進んだ場合だけ消費済み回数として数える（完了で進んだ回は数えない）
+    var d=oldDue, skip=i.skip;
+    while(steps<5000){
+      d=prevOccurrence(d, oldRep, oldAnchor); steps++;
+      var k=toLocalISO(d);
+      if(k===newDateKey) break;
+      if(k<newDateKey || skip.indexOf(k)<0){ steps=0; break; }
+    }
+    if(steps>=5000) steps=0;
+  }
+  i.skip=i.skip.filter(function(x){ return x!==newDateKey; });
+  if(!i.skip.length) delete i.skip;
+  res.unskipped=true;
+  if(steps>0){
+    // 残り回数欄を利用者が変えていないときだけ、休みの消費ぶんを自動で戻す
+    if(oldRepCount>0 && i.repCount===oldRepCount){ i.repCount+=steps; res.addedCount=steps; }
+    // 月末丸めの日（例: 3/31 → 2/28）へ巻き戻した場合は、元の月末基準日を保つ
+    if((i.rep==="monthly"||i.rep==="yearly") && oldAnchor!==newDue.getDate()) i.repDay=oldAnchor;
+  }
+  if(db.items.some(function(x){ return x.fromRep===i.id && x.fromRepKey===newDateKey; })) res.movedDup=true;
+  return res;
+}
 dlgForm.addEventListener("submit",function(e){
   var btn=e.submitter||lastSubmitBtn; lastSubmitBtn=null;
   if(!btn||btn.value!=="save") return;
@@ -307,6 +338,8 @@ dlgForm.addEventListener("submit",function(e){
   if(span && !sd){
     e.preventDefault();
     toast("開始日を入力してください");
+    var sb=document.getElementById("fStart-mdate")||document.getElementById("fStart");
+    if(sb && sb.focus) sb.focus();
     return;
   }
   var st=allDay?"00:00":(document.getElementById("fStartTime").value||"09:00");
@@ -328,13 +361,16 @@ dlgForm.addEventListener("submit",function(e){
       toast("この予定は、開いたあとに別の更新で変わりました。いったんやめて開き直し、内容を確かめてから保存してください");
       return;
     }
-    var found=false, movedDup=false;
+    var found=false, skipAdj={unskipped:false, addedCount:0, movedDup:false};
     var newDateKey=toLocalISO(due);
     db.items.forEach(function(i){
       if(i.id!==editingId) return;
       found=true;
-      var oldDateKey=toLocalISO(parseItemDate(i));
+      var oldDue=parseItemDate(i);
+      var oldDateKey=toLocalISO(oldDue);
       var oldRep=i.rep||"none";
+      var oldRepCount=i.repCount||0;
+      var oldAnchor=anchorDayOf(i);
       var dateChanged=(newDateKey!==oldDateKey);
       i.title=title; i.due=due.toISOString(); i.cat=document.getElementById("fCat").value;
       i.rep=rep; i.repCount=repCount; i.memo=document.getElementById("fMemo").value.trim();
@@ -347,18 +383,20 @@ dlgForm.addEventListener("submit",function(e){
       if(start) i.start=start.toISOString(); else delete i.start;
       // 締切の日付か繰り返しの種類が変わったときだけ、月末丸めの基準日を取り直す（メモや時刻の変更では残す。#246）
       if(dateChanged || rep!==oldRep) delete i.repDay;
-      // 休みにした日へ日付を戻したときは skip から外し、残り回数のある予定は戻した1回分を増やす（#258）
-      if(dateChanged && rep!=="none" && Array.isArray(i.skip) && i.skip.indexOf(newDateKey)>=0){
-        i.skip=i.skip.filter(function(x){ return x!==newDateKey; });
-        if(!i.skip.length) delete i.skip;
-        if(i.repCount>0) i.repCount+=1;
-        if(db.items.some(function(x){ return x.fromRep===i.id && x.fromRepKey===newDateKey; })) movedDup=true;
-      }
+      if(dateChanged) skipAdj=adjustSkippedEdit(i, oldDue, oldRep, oldRepCount, oldAnchor, due, newDateKey);
       if(confirmingAi) delete i.unverified; // 未確認の項目は確認として開く（openDialog）ので、保存したら未確認の印を消す
       i.seq=(i.seq||0)+1;
     });
     if(found){
-      toast(confirmingAi?"確認しました":"更新しました。通知を変えるには.icsを取り込み直してください"+(movedDup?"（別の日に移した予定も残っています）":""));
+      if(skipAdj.unskipped){
+        var notes=[];
+        if(skipAdj.addedCount>0) notes.push("この日の休みを外し、残り回数を"+skipAdj.addedCount+"回分戻しました");
+        else notes.push("この日の休みを外しました");
+        if(skipAdj.movedDup) notes.push("別の日に移した予定も残っています（不要なら削除してください）");
+        toast((confirmingAi?"確認しました。":"更新しました。")+notes.join("。"), null, null, 5000);
+      } else {
+        toast(confirmingAi?"確認しました":"更新しました。通知を変えるには.icsを取り込み直してください");
+      }
     } else {
       // 自動反映などで、編集中にこの締切が他の端末から削除されていた場合
       toast("この予定は他の端末で削除されていたため、更新できませんでした");
@@ -377,6 +415,10 @@ dlgForm.addEventListener("submit",function(e){
     if(autoComplete) it.autoComplete=true;
     if(calHide) it.calHide=true;
     if(dlgColor) it.color=dlgColor;
+    // 隔離修復で月末基準日（repDay）を引き継ぐ場合、日付・繰り返し種別が変わっていなければ復元する
+    if(fixingQuarantineId!==null && fixingQuarantineMeta && fixingQuarantineMeta.rep===rep && fixingQuarantineMeta.dateKey===toLocalISO(due)){
+      it.repDay=fixingQuarantineMeta.repDay;
+    }
     // 「この回だけ別の日へ」なら、元の回を休みにして、移した先の予定に元の id と回の日付を残す（元の繰り返しが無ければ何もしない）
     var mv=moveOccurrenceInto(it, occMove); occMove=null;
     db.items.push(it);
@@ -392,6 +434,7 @@ dlgForm.addEventListener("submit",function(e){
       var fq=fixingQuarantineId;
       db.quarantine=db.quarantine.filter(function(q){ return q.qid!==fq; });
       fixingQuarantineId=null;
+      fixingQuarantineMeta=null;
       toast("修復して一覧に戻しました");
     }
   }
