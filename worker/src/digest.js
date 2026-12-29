@@ -13,6 +13,7 @@
 import { occurrences } from './recurrence.js';
 import { dateStr, diffDays, isObj, jpDay, jstDow, jstParts } from './time.js';
 import { APP_NAME } from './brand.js';
+import { isTimeout } from './http.js';
 
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/; // オフセットは -23:59〜+23:59
@@ -363,10 +364,12 @@ export function discordBodies(content) {
 // 送信（Webhook）でやり直すのは、処理されなかったとわかる 429 だけ。やり直しの間は 2 秒あける
 const RETRY_STATUS = 429;
 const RETRY_WAIT_MS = 2000;
+// Discord の応答を待つ上限。discord.js の既定値と同じ。いちばん多い30通ほどが全部遅くても、Cron の実行時間の上限（15分）に収まる
+export const DISCORD_TIMEOUT_MS = 15_000;
 
 /**
  * Webhook に順番に送る。やり直すのは、処理されなかったとわかる 429（回数制限）だけ。
- * 5xx・408・通信エラーは、Discord が受け付けたあとに起きたかもしれないので、やり直さない（同じ通知が二重に届くのを防ぐ。
+ * 5xx・408・通信エラー・時間切れは、Discord が受け付けたあとに起きたかもしれないので、やり直さない（同じ通知が二重に届くのを防ぐ。
  * 送信（mail.js の sendGmail）と同じ方針）。その場合はエラーにし、呼び出し元が送信の失敗として記録する。
  * エラー文に Webhook の URL を含めない。
  */
@@ -377,9 +380,9 @@ export async function postDiscord(url, bodies, { fetchFn = fetch, sleep = (ms) =
       if (attempt > 0) await sleep(RETRY_WAIT_MS);
       let res;
       try {
-        res = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      } catch {
-        failure = '通信エラー';
+        res = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS) });
+      } catch (e) {
+        failure = isTimeout(e) ? '時間切れ。届いている可能性があります' : '通信エラー';
         break;
       }
       if (res.ok) {

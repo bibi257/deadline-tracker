@@ -7,6 +7,7 @@
 // 朝7:57のルーティンは、最新の1通（ふだんは早朝の分）の「■ 今日が締切（N件）」「■ 期限切れ（N件）」の件数を見て通知する。早朝の分の見出しは変えないこと。
 import { addDaysStr, cmpStr, dateStr, diffDays, jstParts, timeStr } from './time.js';
 import { APP_NAME } from './brand.js';
+import { isTimeout } from './http.js';
 import { summarizeWebclassMemoForMail } from './webclass-sync.js';
 
 export const SUBJECT_PREFIX = `【${APP_NAME}】`;
@@ -258,8 +259,11 @@ export function buildRawMessage({ from, to, subject, body, date, messageId }) {
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
-// 送信（POST）は、処理されなかったとわかる 429 だけやり直す。5xx や通信エラーは届いた可能性があり、やり直すと同じメールを2通送るため
+// 送信（POST）は、処理されなかったとわかる 429 だけやり直す。5xx・通信エラー・時間切れは届いた可能性があり、やり直すと同じメールを2通送るため
 const SEND_RETRY_STATUS = new Set([429]);
+// Google の応答を待つ上限。送信はやり直さないので、届いたのに失敗と扱うことが減るように Discord（15秒）より長く待つ。
+// 認証を3回・送信を3回やり直しても、Cron の実行時間の上限（15分）に収まる
+export const GOOGLE_TIMEOUT_MS = 30_000;
 
 /** 設定（シークレット）を読む。そろっていなければ ok が false */
 export function gmailConfig(env) {
@@ -300,18 +304,27 @@ async function readJson(res) {
 
 /** リフレッシュトークンから、メール送信用のアクセストークンを受け取る。エラー文に認証情報を含めない */
 export async function getAccessToken(cfg, { fetchFn, sleep, retries }) {
-  const res = await withRetry(() => fetchFn(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token', client_id: cfg.clientId, client_secret: cfg.clientSecret, refresh_token: cfg.refreshToken,
-    }).toString(),
-  }), { sleep, retries }).catch((e) => {
+  const res = await withRetry(async () => {
+    const r = await fetchFn(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token', client_id: cfg.clientId, client_secret: cfg.clientSecret, refresh_token: cfg.refreshToken,
+      }).toString(),
+      signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+    });
+    // 本文もここで読む。受信の途中の時間切れを、接続の失敗と同じくやり直すため（受け取り直しても害はない）
+    const j = await r.json().catch((e) => {
+      if (r.ok && isTimeout(e)) throw e;
+      return {};
+    });
+    return { ok: r.ok, status: r.status, j };
+  }, { sleep, retries }).catch((e) => {
     // HTTP 応答があった失敗（withRetry が status を入れて投げる）は、切り分けできるようステータスを含める。接続自体の失敗は従来の文
     if (e && e.status) throw new Error(`Google の認証サーバーがエラーを返しました（HTTP ${e.status}）`);
-    throw new Error('Google の認証サーバーに接続できませんでした');
+    throw new Error(`Google の認証サーバーに接続できませんでした${isTimeout(e) ? '（時間切れ）' : ''}`);
   });
-  const j = await readJson(res);
+  const { j } = res;
   if (!res.ok || !j.access_token) {
     const code = typeof j.error === 'string' ? j.error.slice(0, 40) : `HTTP ${res.status}`;
     const hint = code === 'invalid_grant'
@@ -332,13 +345,15 @@ export async function sendGmail(cfg, { subject, body, nowMs, messageId }, { fetc
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ raw }),
+      signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
     }), { sleep, retries, statuses: SEND_RETRY_STATUS, onError: false });
   } catch (e) {
     // 429 が続いたときは、つながらなかったのではなく上限に達している（withRetry は最後の HTTP 状態を status に入れて投げる）
     if (e && e.status === 429) throw new Error('Gmail の送信が上限に達しました（HTTP 429）。しばらくしてから、もう一度お試しください');
+    if (isTimeout(e)) throw new Error('Gmail から応答がありませんでした（時間切れ。届いている可能性があります）');
     throw new Error('Gmail に接続できませんでした');
   }
-  const j = await readJson(res);
+  const j = await readJson(res); // 成功の応答が来ていれば、本文を読めなくても（時間切れを含む）送信済みとして扱う
   if (!res.ok) {
     const msg = typeof j?.error?.message === 'string' ? j.error.message.slice(0, 150) : '';
     throw new Error(`Gmail への送信に失敗しました（HTTP ${res.status}${msg ? `: ${msg}` : ''}）`);
