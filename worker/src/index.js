@@ -692,10 +692,12 @@ export default {
         return await serveIcs(env, request, ics[1]);
       } catch {
         // ここではログに出さない。Workers Logs は、console の行にもアクセスされた URL（ここでは FEED_TOKEN 入り）を付けうるため。
-        // 原因を調べるときは、同じ処理で .ics を作る GET /api/ics を呼ぶ（鍵が URL に入らず、失敗はログに残る）
+        // 調べ方は README の「失敗の原因をログで調べる」
         return text('Server error', 'text/plain; charset=utf-8', 500);
       }
     }
+    // GET 以外や末尾に / の付いた /ics/… は、静的ファイルの配信に渡さない（渡した先の例外が、鍵入りの URL と一緒に記録されないように）
+    if (url.pathname.startsWith('/ics/')) return text('Not found', 'text/plain; charset=utf-8', 404);
     if (!url.pathname.startsWith('/api/')) {
       return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
     }

@@ -388,9 +388,9 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX �
 
 Cloudflare のダッシュボードの「Workers & Pages → `deadline-tracker` → Observability」で、直近 7日間のエラーを確認できます（無料プランは 1日 0.5GB まで）。
 
-* **残さない記録**：アクセスごとの記録（`invocation_logs`）と、外への通信の記録（`traces`）は、`wrangler.jsonc` で切っています。購読用 URL や Discord の Webhook の URL に鍵が入っていて、記録に残りうるためです。オンにしないでください。
-* **購読カレンダー（`/ics/…`）の失敗**：同じ理由でログに出しません。同じ処理の `GET /api/ics` を呼ぶと、原因がログに残ります。
-* **通信の時間切れ**：Discord は 15秒、Google は 30秒応答がなければ切ります。通知とメールの送信は、届いた可能性があるため、時間切れでも送り直しません（「送れませんでした」と出ても、届いていることがあります）。
+* **残さない記録**：アクセスごとの記録（`invocation_logs`）と、外への通信の記録（`traces`）は、`wrangler.jsonc` で切っています。購読用 URL や Discord の Webhook の URL に鍵が入っていて、記録に残りうるためです。オンにしないでください。`/ics/…` の処理が CPU 時間の超過などで Cloudflare に止められたときの記録には、URL が残る可能性があります（自動の伏せ字は、確実ではありません）。
+* **購読カレンダー（`/ics/…`）の失敗**：同じ理由でログに出しません。データの読み込みと `.ics` の作成は `GET /api/ics?memo=0`（`Authorization: Bearer <アクセスキー>` が必要）と共通なので、これを呼ぶと原因がログに残ります。成功した場合は、一時的な失敗か、購読側だけの処理（トークンの照合など）の失敗で、後からは追えません。
+* **通信の時間切れ**：Discord は 15秒、Google は 30秒応答がなければ切ります。定時の通知とメールは、届いた可能性があるため、その場では送り直しません。「送れませんでした」や、次の通知の「届いていない通知」に出ていても、実際には届いていることがあります。週次まとめと Discord の取り込みは、次の回に送り直すので、二重に届くことがあります。
 
 ---
 
@@ -411,7 +411,7 @@ deadline-tracker（Public）
 ├── manifest.webmanifest / service-worker.js / assets/   PWA・オフライン・アイコン（service-worker.js は、スコープの都合で root に置く）
 ├── worker/src/                           Cloudflare Worker 本体（外部依存なし）
 │   ├── index.js                          API ルーティング・認証・rev 衝突検知・世代管理・購読 .ics
-│   ├── http.js                           API のエラー（HttpError）
+│   ├── http.js                           API のエラー（HttpError）、外への通信の時間切れ（秒数と判定）
 │   ├── itemrules.js                      締切 1件の値の検査（実在する日付・範囲）
 │   ├── brand.js                          アプリの名前（APP_NAME）。外に出る文言はこれを使う
 │   ├── digest.js                         Discord 朝一覧の整形・分割送信（2000字制限対応・長い見出しは「（続き）」に分割し、5通を超えた分は「ほか N件」・リトライ）

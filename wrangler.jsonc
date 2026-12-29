@@ -6,8 +6,8 @@
   "compatibility_date": "2026-09-01",
   "workers_dev": true,
   // 失敗の原因を後から追えるように、console と例外の記録を残す（無料プランは1日 0.5GB・最大7日）。
-  // invocation_logs（アクセスごとの記録）と traces（外への通信の記録）は切る。購読用 URL（/ics/<FEED_TOKEN>.ics）や Discord の Webhook の URL には鍵が入っていて、
-  // 記録に残りうるため（自動の伏せ字は経験則で、漏れることがある）
+  // アクセスごとの記録（invocation_logs）と外への通信の記録（traces）は、鍵の入った URL が残りうるので切る（README の「失敗の原因をログで調べる」）。
+  // プレビューも、この設定を引き継ぐ
   "observability": {
     "logs": { "enabled": true, "invocation_logs": false },
     "traces": { "enabled": false }

@@ -7,8 +7,7 @@
 //   DISCORD_SERVERS     元のサーバーの対応表。「ID:表示名」をカンマで区切る。載っていないサーバーは ID のまま
 //
 // ログにはメッセージの本文を出さない（件数とエラーの種類だけ）。
-import { DISCORD_TIMEOUT_MS } from './digest.js';
-import { isTimeout } from './http.js';
+import { DISCORD_TIMEOUT_MS, isTimeout } from './http.js';
 import { dateStr, timeStr } from './time.js';
 
 const API = 'https://discord.com/api/v10';

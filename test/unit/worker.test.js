@@ -263,6 +263,13 @@ test('/ics/<トークン>.ics の失敗は、ログに出さない（ログの�
   assert.equal(log.mock.callCount(), 1);
 });
 
+test('/ics/… は、GET 以外でも末尾に / が付いていても、静的ファイルの配信に渡さず 404（例外と一緒に URL の鍵が記録されないように）', async () => {
+  const { env } = await withData({ ASSETS: { fetch: () => { throw new Error('渡さない'); } } });
+  for (const [method, path] of [['HEAD', `/ics/${FEED_TOKEN}.ics`], ['GET', `/ics/${FEED_TOKEN}.ics/`], ['GET', '/ics/a/b.ics']]) {
+    assert.equal((await worker.fetch(new Request(`https://x.test${path}`, { method }), env)).status, 404);
+  }
+});
+
 test('/api/ics（アプリの書き出し）には、購読用の3行を足さない。出力は今までと同じ', async () => {
   const { env, call } = await withData();
   const res = await get(env, '/api/ics?memo=0', { key: KEY });

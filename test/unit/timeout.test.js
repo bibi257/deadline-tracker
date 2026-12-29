@@ -3,10 +3,11 @@ import { after, afterEach, before, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import worker from '../../worker/src/index.js';
-import { DISCORD_TIMEOUT_MS, postDiscord } from '../../worker/src/digest.js';
+import { postDiscord } from '../../worker/src/digest.js';
 import { fetchChannel, fetchImage } from '../../worker/src/discord.js';
+import { DISCORD_TIMEOUT_MS, GOOGLE_TIMEOUT_MS } from '../../worker/src/http.js';
 import { CRON_MAIL_EVENING, runScheduled } from '../../worker/src/jobs.js';
-import { GOOGLE_TIMEOUT_MS, getAccessToken, sendGmail } from '../../worker/src/mail.js';
+import { getAccessToken, sendGmail } from '../../worker/src/mail.js';
 import { parseNow } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
 
@@ -81,6 +82,12 @@ test('Google の認証: 応答が無いときも、本文が途中で止まっ�
   const e = await getAccessToken(CFG, { fetchFn: bad.fetchFn, sleep, retries: 1 }).catch((x) => x);
   assert.equal(e.message, 'Google の認証サーバーに接続できませんでした（時間切れ）');
   assert.equal(bad.calls.length, 2);
+});
+
+test('Google の認証: 成功の応答の本文が壊れていたときも、やり直す', async () => {
+  let n = 0;
+  const fetchFn = async () => (n++ ? Response.json({ access_token: 'ya29.FAKE' }) : new Response('{"access_'));
+  assert.equal(await getAccessToken(CFG, { fetchFn, sleep, retries: 1 }), 'ya29.FAKE');
 });
 
 test('Discord の読み取り: 応答が無いときも、本文が途中で止まったときも、やり直す（読むだけなので二重にならない）', async () => {
