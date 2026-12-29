@@ -656,9 +656,21 @@ function cardOf(it, opts){
       foldedLabel.setAttribute("aria-expanded",open?"true":"false"); foldedLabel.setAttribute("aria-label","完了した予定: "+it.title+(open?"（詳細を隠す）":"（詳細を表示）")); };
     el.querySelector(".body").insertBefore(foldedLabel,el.querySelector(".body").firstChild);
     add("戻す","",function(){
+      // カレンダーでは完了済みの定期予定も展開コピーが渡ることがあり、同期で db.items が差し替わる場合もあるため元の予定を引き直す（#257）
+      var orig=db.items.filter(function(x){ return x.id===it.id; })[0];
+      if(!orig || !orig.done){ render(); return; }
       // 完了の記録とEXPも取り消す（同じ締切を何度も完了→戻すでEXPが増えないように）
-      if(it.doneLog) db.completions=db.completions.filter(function(c){ return c.id!==it.doneLog; });
-      it.done=false; delete it.doneAt; delete it.doneLog; it.seq=(it.seq||0)+1; unnotePickDone(it.id); save(); render(); scheduleAutoSync();
+      if(orig.doneLog) db.completions=db.completions.filter(function(c){ return c.id!==orig.doneLog; });
+      orig.done=false; delete orig.doneAt; delete orig.doneLog;
+      // 最終回を「この回は休み」で完了にした予定を戻すとき、締切日自身が skip に残っていると各画面・通知から消えるため外す
+      if(isRepeating(orig) && Array.isArray(orig.skip)){
+        var dk=toLocalISO(parseItemDate(orig));
+        if(orig.skip.indexOf(dk)>=0){
+          orig.skip=orig.skip.filter(function(x){ return x!==dk; });
+          if(!orig.skip.length) delete orig.skip;
+        }
+      }
+      orig.seq=(orig.seq||0)+1; unnotePickDone(orig.id); save(); render(); scheduleAutoSync();
     });
   }
   add("削除","danger",function(){ if(confirm("「"+it.title+"」を削除します。よろしいですか？")){ animateCardOut(el, "deleting", "", function(){ deleteItem(it); }); } });
@@ -774,7 +786,7 @@ try{
 
 var toastEl=document.getElementById("toast"), toastTimer=null;
 var toastMsgEl=document.getElementById("toastMsg"), toastActionEl=document.getElementById("toastAction");
-function toast(msg, actionLabel, actionFn){
+function toast(msg, actionLabel, actionFn, ms){
   toastMsgEl.textContent=msg; toastEl.classList.add("on");
   if(actionLabel&&actionFn){
     toastActionEl.textContent=actionLabel;
@@ -785,7 +797,7 @@ function toast(msg, actionLabel, actionFn){
     toastActionEl.onclick=null;
   }
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(function(){ toastEl.classList.remove("on"); }, actionLabel?5000:2600);
+  toastTimer=setTimeout(function(){ toastEl.classList.remove("on"); }, ms||(actionLabel?5000:2600));
 }
 // 帯の × で閉じる（表示中の自動で消える時間も止める）
 document.getElementById("toastClose").onclick=function(){ toastEl.classList.remove("on"); clearTimeout(toastTimer); };

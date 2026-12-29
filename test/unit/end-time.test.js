@@ -65,6 +65,21 @@ test('timeRangeOf: 開始＝締切の同じ日の予定でも、時間帯を返�
   assert.equal(r.end.getTime(), new Date(2026, 11, 1, 14, 30).getTime());
 });
 
+test('timeRangeOf / rangesOverlap: 0:00〜0:29 締切の単発予定は当日 0:00 に丸め、0:00 どうし・0:00〜0:15 とも対称に重なりを検出する', () => {
+  const ctx = loadAppFunctions(['timeRangeOf', 'rangesOverlap'], {}, ['EVENT_MINUTES']);
+  const r15 = ctx.timeRangeOf({ due: iso(2026, 12, 2, 0, 15) });
+  assert.equal(r15.start.getTime(), new Date(2026, 11, 2, 0, 0).getTime());
+  assert.equal(r15.end.getTime(), new Date(2026, 11, 2, 0, 15).getTime());
+  const r00 = ctx.timeRangeOf({ due: iso(2026, 12, 2, 0, 0) });
+  assert.equal(r00.start.getTime(), new Date(2026, 11, 2, 0, 0).getTime());
+  assert.equal(r00.end.getTime(), new Date(2026, 11, 2, 0, 0).getTime());
+  assert.equal(ctx.rangesOverlap(r00, r00), true, '0:00 締切どうしは重なる');
+  assert.equal(ctx.rangesOverlap(r00, r15), true, '0:00 締切と 0:15 締切は重なる');
+  assert.equal(ctx.rangesOverlap(r15, r00), true, '0:15 締切と 0:00 締切も対称に重なる');
+  const rLater = ctx.timeRangeOf({ due: iso(2026, 12, 2, 1, 0) });
+  assert.equal(ctx.rangesOverlap(r00, rLater), false, '離れた時間帯とは重ならない');
+});
+
 test('登録画面: 終了（任意）の欄 #fEndTime があり、値があるときは時刻の欄を「開始」と呼ぶ。日付の欄は期間でなければ「日付」で、締切の注記を付ける', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   assert.match(html, /<div class="field endTimeCell"><span id="endTimeLabel">終了（任意）<\/span><input type="time" id="fEndTime"><\/div>/);

@@ -242,27 +242,39 @@ function purgeTrashItem(trashId){
 /* 隔離した項目を、登録ダイアログを使って修復する。
    壊れたidをそのまま使うと既存の編集ロジックと整合しないため、
    「新規登録」として開き、保存できたら隔離から取り除く方式にする */
-var fixingQuarantineId=null;
+var fixingQuarantineId=null, fixingQuarantineMeta=null;
 function openQuarantineFixDialog(qid){
   var q=db.quarantine.filter(function(x){ return x.qid===qid; })[0];
   if(!q) return;
-  var raw=q.raw||{};
-  // dueが不正な場合はダイアログを開ける形にするため、仮に今日を入れておく（保存時に必ず選び直させる）
-  var seed={
+  var raw=(q.raw && typeof q.raw==="object")?q.raw:{};
+  // due が不正なときは仮に今日を入れ、時刻欄は既定値（09:00）へ倒す
+  var rawDue=new Date(raw.due), dueOk=(typeof raw.due==="string" && !isNaN(rawDue.getTime()));
+  var dueDate=dueOk?rawDue:new Date();
+  // start は有効な日時で、締切が有効なら締切以前のものだけ引き継ぐ（締切が仮日付のときは期間開始として残す）
+  var rawStart=new Date(raw.start), startOk=(typeof raw.start==="string" && !isNaN(rawStart.getTime()) && (!dueOk || rawStart<=dueDate));
+  var cat=(typeof raw.cat==="string"&&db.categories.indexOf(raw.cat)>=0)?raw.cat:db.categories[0];
+  var rep=(typeof raw.rep==="string"&&["weekly","biweekly","monthly","yearly"].indexOf(raw.rep)>=0)?raw.rep:"none";
+  var init={
     title:(typeof raw.title==="string")?raw.title:"",
-    due:(function(){ var d=new Date(raw.due); return isNaN(d.getTime())?new Date().toISOString():raw.due; })(),
-    cat:(typeof raw.cat==="string"&&db.categories.indexOf(raw.cat)>=0)?raw.cat:db.categories[0],
-    memo:(typeof raw.memo==="string")?raw.memo:""
+    memo:(typeof raw.memo==="string")?raw.memo:"",
+    // 場所欄（#fPlace の maxlength=100）に合わせて、壊れた長大文字列は100文字で切る
+    place:(typeof raw.place==="string")?raw.place.slice(0,100):"",
+    cat:cat,
+    classId:(typeof raw.classId==="string")?raw.classId:"",
+    due:dueDate.toISOString(),
+    allDay:raw.allDay===true,
+    autoComplete:raw.autoComplete===true,
+    rep:rep,
+    repCount:(typeof raw.repCount==="number" && isFinite(raw.repCount) && raw.repCount>=0)?Math.floor(raw.repCount):15,
+    calHide:raw.calHide===true,
+    color:(typeof raw.color==="string")?raw.color:null
   };
-  openDialog(null); // 新規登録として開く
-  fixingQuarantineId=qid; // openDialogの後に設定する（開く処理でリセットされないように）
-  document.getElementById("fTitle").value=seed.title;
-  document.getElementById("fMemo").value=seed.memo;
-  document.getElementById("fCat").value=seed.cat;
-  refreshDlgColor();
-  var d=new Date(seed.due);
-  document.getElementById("fDate").value=toLocalISO(d);
-  syncDialogRows();
+  if(startOk) init.start=rawStart.toISOString();
+  // 月末基準日（repDay）はフォームに欄が無いため、月・年の定期予定で同じ日付のまま保存されたときに引き継ぐ
+  var repDay=(dueOk && (rep==="monthly"||rep==="yearly") && typeof raw.repDay==="number" && isFinite(raw.repDay) && raw.repDay>=1 && raw.repDay<=31)?Math.floor(raw.repDay):null;
+  openDialog(null, {initial:init, defaultTime:!dueOk, noTimeBlock:!dueOk}); // 新規登録として開く
+  fixingQuarantineId=qid; // openDialog の後に設定する（開く処理でリセットされないように）
+  fixingQuarantineMeta=repDay?{repDay:repDay, rep:rep, dateKey:toLocalISO(dueDate)}:null;
   toast("内容を修正してから保存してください");
 }
 
