@@ -118,6 +118,14 @@ test('wrangler.jsonc の Cron の式が、コードの定数と同じ', () => {
   assert.equal(JSON.parse(text).triggers.crons.length, 3, '無料プランの Cron Triggers はアカウント全体で5本まで。このWorkerでは3本にまとめる');
 });
 
+test('wrangler.jsonc: ログは残すが、URL が入る記録（アクセスごと・外への通信）は残さない', () => {
+  const config = JSON.parse(readFileSync(new URL('../../wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+  assert.equal(config.observability.logs.enabled, true);
+  assert.equal(config.observability.logs.invocation_logs, false);
+  assert.equal(config.observability.traces.enabled, false);
+  assert.equal(config.previews.observability, undefined, 'previews に書くと、上の設定がプレビューに引き継がれない');
+});
+
 test('Worker の scheduled() が、Cron の式に応じて動く。知らない式は何もしない', async () => {
   const { env, discord } = await setup();
   await worker.scheduled({ cron: CRON_DIGEST }, env);

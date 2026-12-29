@@ -13,6 +13,7 @@
 import { occurrences } from './recurrence.js';
 import { dateStr, diffDays, isObj, jpDay, jstDow, jstParts } from './time.js';
 import { APP_NAME } from './brand.js';
+import { DISCORD_TIMEOUT_MS, isTimeout } from './http.js';
 
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/; // オフセットは -23:59〜+23:59
@@ -360,26 +361,32 @@ export function discordBodies(content) {
   }));
 }
 
+const WEBHOOK = /^https:\/\/(?:[a-z]+\.)?discord(?:app)?\.com\/api\/webhooks\/\S+$/;
+/** シークレットの値を、Discord の Webhook の URL として使える形にする（前後の空白を除く）。URL の形でなければ空文字 */
+export const webhookUrl = (v) => (typeof v === 'string' && WEBHOOK.test(v.trim()) ? v.trim() : '');
+
 // 送信（Webhook）でやり直すのは、処理されなかったとわかる 429 だけ。やり直しの間は 2 秒あける
 const RETRY_STATUS = 429;
 const RETRY_WAIT_MS = 2000;
 
 /**
  * Webhook に順番に送る。やり直すのは、処理されなかったとわかる 429（回数制限）だけ。
- * 5xx・408・通信エラーは、Discord が受け付けたあとに起きたかもしれないので、やり直さない（同じ通知が二重に届くのを防ぐ。
+ * 5xx・408・通信エラー・時間切れは、Discord が受け付けたあとに起きたかもしれないので、やり直さない（同じ通知が二重に届くのを防ぐ。
  * 送信（mail.js の sendGmail）と同じ方針）。その場合はエラーにし、呼び出し元が送信の失敗として記録する。
- * エラー文に Webhook の URL を含めない。
+ * エラー文に Webhook の URL を含めない。時間切れのときは、例外の timeout が true（届いている可能性がある）。
  */
 export async function postDiscord(url, bodies, { fetchFn = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retries = 3 } = {}) {
   for (const body of bodies) {
     let failure = null;
+    let timeout = false;
     for (let attempt = 0; attempt <= retries; attempt++) {
       if (attempt > 0) await sleep(RETRY_WAIT_MS);
       let res;
       try {
-        res = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      } catch {
-        failure = '通信エラー';
+        res = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS) });
+      } catch (e) {
+        timeout = isTimeout(e);
+        failure = timeout ? '時間切れ。届いている可能性があります' : '通信エラー';
         break;
       }
       if (res.ok) {
@@ -389,7 +396,7 @@ export async function postDiscord(url, bodies, { fetchFn = fetch, sleep = (ms) =
       failure = `HTTP ${res.status}`;
       if (res.status !== RETRY_STATUS) break;
     }
-    if (failure !== null) throw new Error(`Discord への送信に失敗しました（${failure}）`);
+    if (failure !== null) throw Object.assign(new Error(`Discord への送信に失敗しました（${failure}）`), { timeout });
   }
   return bodies.length;
 }

@@ -7,6 +7,7 @@
 //   DISCORD_SERVERS     元のサーバーの対応表。「ID:表示名」をカンマで区切る。載っていないサーバーは ID のまま
 //
 // ログにはメッセージの本文を出さない（件数とエラーの種類だけ）。
+import { DISCORD_TIMEOUT_MS, isTimeout } from './http.js';
 import { dateStr, timeStr } from './time.js';
 
 const API = 'https://discord.com/api/v10';
@@ -61,19 +62,19 @@ const jst = (iso) => {
   return Number.isNaN(ms) ? null : `${dateStr(ms)} ${timeStr(ms)}`;
 };
 
-/** 回数制限（429）と一時的な失敗（5xx・通信エラー）は、間を空けて数回やり直す */
+/** 回数制限（429）と一時的な失敗（5xx・通信エラー・時間切れ。本文の受信中も含む）は、間を空けて数回やり直す */
 async function call(url, { token, fetchFn, sleep }) {
   let last;
   for (let attempt = 0; attempt <= RETRIES; attempt++) {
     let res;
     try {
-      res = await fetchFn(url, { headers: { Authorization: `Bot ${token}`, 'User-Agent': 'DiscordBot (deadline-tracker, 1)' } });
+      res = await fetchFn(url, { headers: { Authorization: `Bot ${token}`, 'User-Agent': 'DiscordBot (deadline-tracker, 1)' }, signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS) });
+      if (res.ok) return await res.json();
     } catch (e) {
-      last = new Error(`Discord への接続に失敗しました（${e && e.name ? e.name : 'error'}）`);
+      last = new Error(`Discord への接続に失敗しました（${isTimeout(e) ? '時間切れ' : e && e.name ? e.name : 'error'}）`);
       if (attempt < RETRIES) await sleep(2000 * (attempt + 1));
       continue;
     }
-    if (res.ok) return res.json();
     if (res.status === 429 || res.status >= 500) {
       let wait = 2000 * (attempt + 1);
       if (res.status === 429) {
@@ -176,10 +177,10 @@ export async function fetchImage(env, messageId, n) {
   if (!(a.size > IMAGE_MAX_BYTES)) urls.push(new URL(a.url));
   for (const u of urls) {
     if (u.protocol !== 'https:' || !['cdn.discordapp.com', 'media.discordapp.net'].includes(u.hostname)) continue;
-    const res = await fetchFn(u.href, { redirect: 'manual' }).catch(() => null); // Bot のトークンは付けない
+    const res = await fetchFn(u.href, { redirect: 'manual', signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS) }).catch(() => null); // Bot のトークンは付けない
     const type = res && res.ok ? (res.headers.get('Content-Type') || '').split(';')[0] : '';
     if (!IMAGE_TYPES.includes(type)) continue;
-    const bytes = await readUpTo(res, IMAGE_MAX_BYTES);
+    const bytes = await readUpTo(res, IMAGE_MAX_BYTES).catch(() => null); // 受信の途中で切れた・時間切れなら、次の候補を試す
     if (bytes) return { type, bytes };
   }
   throw new Error('画像を読めないか、大きすぎます');

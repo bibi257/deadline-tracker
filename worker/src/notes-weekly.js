@@ -1,5 +1,6 @@
 import { HttpError } from './http.js';
 import { postDiscord, splitLines } from './digest.js';
+import { recordError } from './error-notify.js';
 import { withRecordRetry } from './discord-import.js';
 import { SECRET_TEXT } from './itemrules.js';
 import { dateStr, jstParts } from './time.js';
@@ -157,7 +158,7 @@ export async function postNotesWeekly(env, nowSec, url, body) {
     // 一時的な失敗は短い間隔で再試行する（上限まで失敗したら印は「送信中」のまま残る。その限界は notes-weekly.test.js に固定してある）
     const sleep = env.SLEEP ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     await withRecordRetry(() => env.DB.prepare('UPDATE notes_weekly SET ok = ?, at = ? WHERE week = ?').bind(NOTE_SENT, nowSec, body.week).run(), sleep)
-      .catch((e) => { console.error('週次まとめの送信済みの記録に失敗しました', e.message); });
+      .catch((e) => { recordError(env, '週次まとめの送信済みの記録に失敗しました', e); });
   }
   return { status: 200, body: { ok: true } };
 }

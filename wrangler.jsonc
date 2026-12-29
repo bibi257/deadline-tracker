@@ -5,6 +5,14 @@
   "main": "worker/src/index.js",
   "compatibility_date": "2026-09-01",
   "workers_dev": true,
+  // エラーの知らせは Discord（worker/src/error-notify.js）が主で、このログは詳しい内容を見るための控え（無料プランは1日 0.5GB・最大7日）。
+  // 要らなくなったら、logs の enabled を false にする（Discord への知らせには影響しない）。
+  // アクセスごとの記録（invocation_logs）と外への通信の記録（traces）は、鍵の入った URL が残りうるので切る（README の「失敗の原因をログで調べる」）。
+  // プレビューも、この設定を引き継ぐ
+  "observability": {
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
   // 画面のファイル（index.html など）を web/ にそろえる。web/ は生成物でコミットしない
   "build": {
     "command": "node scripts/build.mjs"
