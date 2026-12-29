@@ -690,8 +690,9 @@ export default {
       try {
         await initDb(env.DB);
         return await serveIcs(env, request, ics[1]);
-      } catch (e) {
-        console.error(e);
+      } catch {
+        // ここではログに出さない。Workers Logs は、console の行にもアクセスされた URL（ここでは FEED_TOKEN 入り）を付けうるため。
+        // 原因を調べるときは、同じ処理で .ics を作る GET /api/ics を呼ぶ（鍵が URL に入らず、失敗はログに残る）
         return text('Server error', 'text/plain; charset=utf-8', 500);
       }
     }

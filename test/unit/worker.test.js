@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import worker from '../../worker/src/index.js';
@@ -250,6 +250,17 @@ test('/ics/<トークン>.ics は、認証なしでメールなし・メモな�
   const body = await res.text();
   assert.equal(body, withSubscribeLines(expected('deadlines-nomemo.ics')));
   assert.notEqual(body, expected('deadlines-nomemo.ics'), '3行が足されている');
+});
+
+test('/ics/<トークン>.ics の失敗は、ログに出さない（ログの行に URL の鍵が付きうるため）。同じ失敗は /api/ics のログで調べられる', async (t) => {
+  t.after(() => mock.restoreAll());
+  const log = mock.method(console, 'error', () => {});
+  const { env } = await withData();
+  await env.DB.prepare("UPDATE docs SET json = '{' WHERE id = 'main'").run();
+  assert.equal((await get(env, `/ics/${FEED_TOKEN}.ics`)).status, 500);
+  assert.equal(log.mock.callCount(), 0);
+  assert.equal((await get(env, '/api/ics', { key: KEY })).status, 500);
+  assert.equal(log.mock.callCount(), 1);
 });
 
 test('/api/ics（アプリの書き出し）には、購読用の3行を足さない。出力は今までと同じ', async () => {
