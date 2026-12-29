@@ -12,6 +12,7 @@
 //   POST /api/mail              締切のメールを今すぐ自分宛てに送る（手動）
 //   GET  /api/digest            Discord に送る文面を作る（送らない。確認用）。?kind=morning（朝の一覧。既定）|evening（夜の再通知）|weekly（週次レビュー）
 //   POST /api/digest            今すぐ Discord に送る（手動）。?kind= は同じ
+//   POST /api/error-test        エラー用の Webhook（DISCORD_ERROR_WEBHOOK_URL）への試し送り
 //   GET  /api/notify-log        定時の通知が届いたか（種類ごとの最新の成功の時刻と、直近7日の失敗）
 //   GET  /api/discord/preview   Discord の転送用チャンネルの新しいメッセージを中間データにして返す（試し実行。何も保存・投稿しない）
 //                               ?hours=48 で、続きの位置を無視して直近 N 時間分。?raw=1 で API の応答の形（欄の名前だけ）も返す
@@ -32,6 +33,7 @@
 // キーが長いランダム値なので、パスワードのような重いハッシュは使わず（無料プランの CPU 時間 10ms に収める）、定数時間で比べる。
 // 認証の失敗が続いたら、IP ごとに一時的に止める。
 import { buildFeed } from './feed.js';
+import { errorWebhookState, recordError, sendErrorTest, sendErrors, withErrors } from './error-notify.js';
 import { notifyStatus } from './notify.js';
 import { MAX_DATA_BYTES, itemValueProblems, startAfterDue } from './itemrules.js';
 import { buildIcs, SUBSCRIBE_HEADERS } from './ics.js';
@@ -577,6 +579,17 @@ async function postDigest(env, url) {
   return json({ ok: true, sent });
 }
 
+async function postErrorTest(env) {
+  const state = errorWebhookState(env);
+  if (state !== 'ok') throw new HttpError(400, `Cloudflare のシークレット DISCORD_ERROR_WEBHOOK_URL が${state === 'unset' ? '未設定です' : ' Discord の Webhook の URL の形ではありません'}`);
+  try {
+    await sendErrorTest(env);
+  } catch (e) {
+    throw new HttpError(502, e.message);
+  }
+  return json({ ok: true });
+}
+
 async function getDiscordPreview(env, url) {
   const hoursText = url.searchParams.get('hours');
   let since = null;
@@ -654,6 +667,7 @@ async function route(env, request) {
   if (path === '/api/mail' && method === 'POST') return postMail(env, url);
   if (path === '/api/digest' && method === 'GET') return getDigest(env, url);
   if (path === '/api/digest' && method === 'POST') return postDigest(env, url);
+  if (path === '/api/error-test' && method === 'POST') return postErrorTest(env);
   if (path === '/api/feed' && method === 'GET') return getFeed(env, url);
   if (path === '/api/ics' && method === 'GET') return getIcs(env, url);
   if (path === '/api/feed-url' && method === 'GET') return getFeedUrl(env, request);
@@ -676,40 +690,64 @@ async function initDb(db) {
   ready.add(db);
 }
 
-export default {
-  /** Cron Triggers。失敗したら例外のまま返す（ダッシュボードの Cron の履歴に失敗として残る） */
-  async scheduled(event, env) {
-    await initDb(env.DB);
-    await runScheduled(event.cron, env, now(env));
-  },
+/** 知らせに載せる、API の名前。決まった形のパスだけを載せ、番号は伏せる（送られてきた文字をそのまま載せない） */
+const apiName = (method, path) => (/^(?:GET|PUT|POST|HEAD|PATCH|DELETE)$/.test(method) && /^\/api\/[a-z-]{1,20}(?:\/[a-z-]{1,20}|\/\d+)?$/.test(path)
+  ? `API（${method} ${path.replace(/\d+/, ':id')}）` : 'API');
 
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const ics = /^\/ics\/([^/]+)\.ics$/.exec(url.pathname);
-    if (ics && request.method === 'GET') {
-      try {
-        await initDb(env.DB);
-        return await serveIcs(env, request, ics[1]);
-      } catch {
-        // ここではログに出さない。Workers Logs は、console の行にもアクセスされた URL（ここでは FEED_TOKEN 入り）を付けうるため。
-        // 調べ方は README の「失敗の原因をログで調べる」
-        return text('Server error', 'text/plain; charset=utf-8', 500);
-      }
-    }
-    // GET 以外や末尾に / の付いた /ics/… は、静的ファイルの配信に渡さない（渡した先の例外が、鍵入りの URL と一緒に記録されないように）
-    if (url.pathname.startsWith('/ics/')) return text('Not found', 'text/plain; charset=utf-8', 404);
-    if (!url.pathname.startsWith('/api/')) {
-      return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
-    }
-    // CORS は許可しない（アプリは同じオリジンから配信される）。プリフライトは CORS ヘッダーなしで返し、ブラウザに拒否させる
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: SECURITY_HEADERS });
+async function handle(request, env) {
+  const url = new URL(request.url);
+  const ics = /^\/ics\/([^/]+)\.ics$/.exec(url.pathname);
+  if (ics && request.method === 'GET') {
     try {
       await initDb(env.DB);
-      return await route(env, request);
+      return await serveIcs(env, request, ics[1]);
     } catch (e) {
-      if (e instanceof HttpError) return json({ ok: false, error: e.message, ...(e.extra || {}) }, e.status);
-      console.error(e);
-      return json({ ok: false, error: 'サーバーでエラーが発生しました' }, 500);
+      // ログには出さない。Workers Logs は、console の行にもアクセスされた URL（ここでは FEED_TOKEN 入り）を付けうるため。Discord には URL 抜きで知らせる
+      recordError(env, '購読カレンダー（/ics）', e, { log: false });
+      return text('Server error', 'text/plain; charset=utf-8', 500);
     }
+  }
+  // GET 以外や末尾に / の付いた /ics/… は、静的ファイルの配信に渡さない（渡した先の例外が、鍵入りの URL と一緒に記録されないように）
+  if (url.pathname.startsWith('/ics/')) return text('Not found', 'text/plain; charset=utf-8', 404);
+  if (!url.pathname.startsWith('/api/')) {
+    return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+  }
+  // CORS は許可しない（アプリは同じオリジンから配信される）。プリフライトは CORS ヘッダーなしで返し、ブラウザに拒否させる
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: SECURITY_HEADERS });
+  try {
+    await initDb(env.DB);
+    return await route(env, request);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ ok: false, error: e.message, ...(e.extra || {}) }, e.status);
+    recordError(env, apiName(request.method, url.pathname), e);
+    return json({ ok: false, error: 'サーバーでエラーが発生しました' }, 500);
+  }
+}
+
+export default {
+  /** Cron Triggers。失敗したら例外のまま返す（ダッシュボードの Cron の履歴に失敗として残る） */
+  async scheduled(event, rawEnv) {
+    const env = withErrors(rawEnv);
+    try {
+      await initDb(env.DB);
+      await runScheduled(event.cron, env, now(env));
+    } catch (e) {
+      // 途中で控えた例外（メールの失敗など）が、ここまで上がってきたときは、もう一度は足さない
+      for (const x of e instanceof AggregateError ? e.errors : [e]) if (!env.errors.some((r) => r.e === x)) recordError(env, '定時の処理', x);
+      throw e;
+    } finally {
+      await sendErrors(env, now(env));
+    }
+  },
+
+  async fetch(request, rawEnv, ctx) {
+    const env = withErrors(rawEnv);
+    const res = await handle(request, env);
+    if (env.errors.length) {
+      const sending = sendErrors(env, now(env));
+      if (ctx) ctx.waitUntil(sending); // 応答を待たせずに、裏で送りきる
+      else await sending; // テストなど、ctx が無いとき
+    }
+    return res;
   },
 };

@@ -387,8 +387,8 @@ function cfPut(cfg,payload){
 }
 /* ---- 世代バックアップ（Cloudflare）。設定の「バックアップと復元」から、一覧・中身の確認・復元をする ---- */
 function cfSnapUrl(cfg,id){ return cfg.api.replace(/\/data$/,"/snapshots")+(id===undefined?"":"/"+encodeURIComponent(id)); }
-function cfGetJson(cfg,url){
-  return fetch(url,{headers:cfg.headers, cache:"no-store"}).then(function(res){
+function cfGetJson(cfg,url,method){ // method は、省くと GET
+  return fetch(url,{method:method||"GET", headers:cfg.headers, cache:"no-store"}).then(function(res){
     if(!res.ok) return res.json().catch(function(){ return {}; }).then(function(e){
       var err=new Error(e.error||e.message||("HTTP "+res.status));
       err.status=res.status;

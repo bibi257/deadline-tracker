@@ -237,6 +237,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 シークレットを登録するまで外部送信は一切行われません。
 
 * **Discord**：対象チャンネルの「連携サービス」→「ウェブフック」で URL を発行し、シークレット `DISCORD_WEBHOOK_URL`（および任意で `APP_URL`）に登録します。
+* **エラー用の Discord（任意）**：サーバーのエラーを知らせるチャンネルで、もう1つウェブフックを作り、シークレット `DISCORD_ERROR_WEBHOOK_URL` に登録します。設定画面（☰）の「通知」の「エラー通知を試す」で、届くかを確かめられます（[6.7](#67-サーバーのエラーに気づく原因を調べる)）。
 * **Gmail**：Google Cloud で OAuth クライアント（種類は「デスクトップアプリ」）を作成し、`gmail.send` スコープ（`https://www.googleapis.com/auth/gmail.send`）のみのリフレッシュトークンを取得して `GOOGLE_*` と `MAIL_TO` に登録します（OAuth 同意画面は必ず「本番」にしてください。「テスト」のままだと 7日で失効します）。
 * **動作確認**：設定画面（☰）の「よく使うもの」の「Discordへ送る」または `GET /api/digest`・`GET /api/mail` で文面を確認できます。「よく使うもの」の「メールを送る」からは、締切のメールを今すぐ自分宛てに送れます。
 
@@ -284,6 +285,7 @@ Codex・Muse の使用率とリセット時刻、Claude Code のログイン期�
 | `USAGE_TOKEN` | `/api/usage` 専用トークン（`APP_KEY` と別値必須） | 使用量連携時 | `/api/usage` が `503` |
 | `FEED_TOKEN` | 購読用 `.ics` の URL トークン（24 文字以上、`APP_KEY` と別値） | 任意 | `/ics/…` が `404` |
 | `DISCORD_WEBHOOK_URL` | Discord 通知先の Webhook URL | 任意 | Discord 通知を送らない |
+| `DISCORD_ERROR_WEBHOOK_URL` | サーバーのエラーを知らせる Discord の Webhook URL（通知用とは別のもの） | 任意 | エラーを知らせない（メールなどの失敗は、通知用の Webhook に届く） |
 | `DISCORD_BOT_TOKEN` | 転送メッセージを読む Bot のトークン（[docs/DISCORD-IMPORT.md](docs/DISCORD-IMPORT.md)） | 任意 | Discord からの取り込みをしない |
 | `DISCORD_CHANNELS` | 転送用チャンネル。`ID:表示名` をカンマ区切り | 任意 | 同上 |
 | `DISCORD_IMPORT_TOKEN` | Discord 取り込みのジョブ専用の鍵（24 文字以上、`APP_KEY` と別値）。`/api/discord/pending`・`import` だけに使える | 任意 | 取り込みのジョブが `503` |
@@ -384,12 +386,20 @@ npx wrangler d1 time-travel restore <データベース名> --timestamp=<UNIX �
 * [ ] 設定から世代バックアップ一覧の読み込みと「中身」の件数確認ができる
 * [ ] Public リポジトリ内に秘密情報や実データ（`data.json`・CSV 等）が含まれていない
 
-### 6.7 失敗の原因をログで調べる
+### 6.7 サーバーのエラーに気づく・原因を調べる
 
-Cloudflare のダッシュボードの「Workers & Pages → `deadline-tracker` → Observability」で、直近 7日間のエラーを確認できます（無料プランは 1日 0.5GB まで）。
+`DISCORD_ERROR_WEBHOOK_URL` を登録すると、サーバーのエラーが、通知用とは別の Webhook で Discord に届きます（登録のしかたは [Step 3](#step-3discord-と-gmail-を連携する任意)）。
+
+* **届くもの**：画面や API の 500 エラー、定時の処理（通知・メール・バックアップの整理）の失敗、購読カレンダーの失敗。載せるのは、起きた場所・エラーの種類・コードの位置だけです（締切の内容と、鍵の入った URL は載せません）。
+* **届かないもの**：入力の間違いやアクセスキー違い、手動の送信の失敗など、画面やジョブにそのまま理由が返るもの。CPU 時間の超過などで Cloudflare に止められたもの。
+* **「作れませんでした」「メールを送れませんでした」**：登録すると、いつもの通知のチャンネルではなく、エラー用だけに届きます（次の通知の「届いていない通知」の1行は、今までどおり出ます）。
+* **あふれない工夫**：同じエラーは 6時間に 1回、全体で 1時間に 10通までです。回数は D1 に記録し、D1 が使えないときも知らせます（その間は、上限を少し超えて届くことがあります）。
+* **エラー用に送れなかったとき**：いつもの Webhook に送ります。
+
+詳しい内容は、Cloudflare のダッシュボードの「Workers & Pages → `deadline-tracker` → Observability」で見ます（直近 7日間。無料プランは 1日 0.5GB まで）。
 
 * **残さない記録**：アクセスごとの記録（`invocation_logs`）と、外への通信の記録（`traces`）は、`wrangler.jsonc` で切っています。購読用 URL や Discord の Webhook の URL に鍵が入っていて、記録に残りうるためです。オンにしないでください。`/ics/…` の処理が CPU 時間の超過などで Cloudflare に止められたときの記録には、URL が残る可能性があります（自動の伏せ字は、確実ではありません）。
-* **購読カレンダー（`/ics/…`）の失敗**：同じ理由でログに出しません。データの読み込みと `.ics` の作成は `GET /api/ics?memo=0`（`Authorization: Bearer <アクセスキー>` が必要）と共通なので、これを呼ぶと原因がログに残ります。成功した場合は、一時的な失敗か、購読側だけの処理（トークンの照合など）の失敗で、後からは追えません。
+* **購読カレンダー（`/ics/…`）の失敗**：同じ理由でログには出さず、Discord だけに知らせます。詳しく調べるときは、データの読み込みと `.ics` の作成が共通の `GET /api/ics?memo=0`（`Authorization: Bearer <アクセスキー>` が必要）を呼びます。
 * **通信の時間切れ**：Discord は 15秒、Google は 30秒応答がなければ切ります。定時の通知とメールは、届いた可能性があるため、その場では送り直しません。「送れませんでした」や、次の通知の「届いていない通知」に出ていても、実際には届いていることがあります。週次まとめと Discord の取り込みは、次の回に送り直すので、二重に届くことがあります。
 
 ---
@@ -411,6 +421,7 @@ deadline-tracker（Public）
 ├── manifest.webmanifest / service-worker.js / assets/   PWA・オフライン・アイコン（service-worker.js は、スコープの都合で root に置く）
 ├── worker/src/                           Cloudflare Worker 本体（外部依存なし）
 │   ├── index.js                          API ルーティング・認証・rev 衝突検知・世代管理・購読 .ics
+│   ├── error-notify.js                   サーバーのエラーを、別の Webhook で Discord に知らせる
 │   ├── http.js                           API のエラー（HttpError）、外への通信の時間切れ（秒数と判定）
 │   ├── itemrules.js                      締切 1件の値の検査（実在する日付・範囲）
 │   ├── brand.js                          アプリの名前（APP_NAME）。外に出る文言はこれを使う
@@ -472,6 +483,7 @@ deadline-tracker（Public）
 | `GET /api/mail` / `POST /api/mail` | 締切メールのプレビュー生成（`GET`）／即時送信（`POST`）。`?target=today|tomorrow|auto` |
 | `GET /api/digest` / `POST /api/digest` | Discord 通知文面のプレビュー生成（`GET`）／即時送信（`POST`）。`?kind=morning|evening|weekly` |
 | `GET /api/notify-log` | 定期通知の最新成功時刻と直近7日間の失敗履歴を取得 |
+| `POST /api/error-test` | エラー用の Webhook（`DISCORD_ERROR_WEBHOOK_URL`）へ、試しの1通を送る |
 | `GET /api/discord/pending` | 取り込みのジョブ向け：新しいメッセージの中間データと受付番号を取得（`DISCORD_IMPORT_TOKEN` で認証。`?sample=1` は架空データ） |
 | `POST /api/discord/import` | 取り込みのジョブ向け：受付番号と AI の出力を検査する（`DISCORD_IMPORT_TOKEN` で認証。`?dry=1` は検査だけ） |
 | `POST /api/webclass/sync` | WebClass 拡張機能向け：取得した課題・資料データを差分マージ保存する（`WEBCLASS_SYNC_TOKEN` で認証。`?dry=1` は比較のみ、詳細は [docs/WEBCLASS-IMPORT.md](docs/WEBCLASS-IMPORT.md)） |

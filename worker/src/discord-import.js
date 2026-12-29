@@ -11,6 +11,7 @@
 import { HttpError } from './http.js';
 import { collect, fetchImage, saveCursors } from './discord.js';
 import { postDiscord, splitLines } from './digest.js';
+import { recordError } from './error-notify.js';
 import { readConfig } from './jobs.js';
 import { SAMPLE_BATCH, SAMPLE_EXPECT, SAMPLE_FIXED_SHIFTS, SAMPLE_IMAGES, SAMPLE_MESSAGES, SAMPLE_NOW } from './discord-sample.js';
 import { PHOTO_SAMPLES } from './photo-sample.js';
@@ -437,7 +438,7 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
     await withRecordRetry(() => env.DB.batch([
       ...msgIds.map((m) => env.DB.prepare('INSERT OR IGNORE INTO discord_reviewed (message_id, at) VALUES (?, ?)').bind(m, nowSec)),
       env.DB.prepare('DELETE FROM discord_reviewed WHERE at < ?').bind(nowSec - 30 * 86400),
-    ]), sleep).catch((e) => { console.error('Discord の取り込みの記録に失敗しました', e.message); });
+    ]), sleep).catch((e) => { recordError(env, 'Discord の取り込みの記録に失敗しました', e); });
   }
   let added = [];
   if (items.length) {
@@ -447,7 +448,7 @@ export async function postImport(env, nowSec, url, body, deps = {}) {
       return fail(e instanceof HttpError ? e.status : 500, `締切の追加に失敗しました（${e.message}）`, 'Discord の取り込みで、締切の追加に失敗しました。次の回にやり直します');
     }
   }
-  await withRecordRetry(() => saveCursors(env, JSON.parse(row.cursors), nowSec), sleep).catch((e) => { console.error('Discord の取り込みの続きの位置の保存に失敗しました', e.message); });
-  await withRecordRetry(() => env.DB.prepare("UPDATE discord_batch SET status = 'done' WHERE id = ?").bind(body.batch).run(), sleep).catch((e) => { console.error('Discord の取り込みの完了の記録に失敗しました', e.message); });
+  await withRecordRetry(() => saveCursors(env, JSON.parse(row.cursors), nowSec), sleep).catch((e) => { recordError(env, 'Discord の取り込みの続きの位置の保存に失敗しました', e); });
+  await withRecordRetry(() => env.DB.prepare("UPDATE discord_batch SET status = 'done' WHERE id = ?").bind(body.batch).run(), sleep).catch((e) => { recordError(env, 'Discord の取り込みの完了の記録に失敗しました', e); });
   return { ok: true, valid: true, posted, reposting, added: added.length, skipped: items.length - added.length };
 }

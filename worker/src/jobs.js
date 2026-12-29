@@ -1,5 +1,6 @@
 // 定時の処理（Cron Triggers）と、手動で試すための入口。
-import { buildDigest, discordBodies, postDiscord } from './digest.js';
+import { buildDigest, discordBodies, postDiscord, webhookUrl } from './digest.js';
+import { recordError } from './error-notify.js';
 import { buildEvening, buildWeekly } from './review.js';
 import { dateStr, jstDow, timeStr, zonedData } from './time.js';
 import { buildFeed } from './feed.js';
@@ -15,8 +16,6 @@ export const CRON_DIGEST = '47 21 * * *'; // 毎朝 6:47（JST）。Cron は UTC
 export const CRON_MAIL_EVENING = '23 11 * * *'; // 毎日 20:23（JST）→ 翌日分のメール ＋ 月〜土は夜の再通知、日曜は週次レビュー
 export const CRON_MAIL_MORNING = '23 20 * * *'; // 毎日 5:23（JST）→ 当日分のメール ＋ 世代バックアップの間引き・掃除
 
-const WEBHOOK = /^https:\/\/(?:[a-z]+\.)?discord(?:app)?\.com\/api\/webhooks\/\S+$/;
-
 /** 設定（シークレットと変数）を読む。前後の空白は除く */
 export function readConfig(env) {
   const get = (k) => (typeof env[k] === 'string' ? env[k].trim() : '');
@@ -24,7 +23,7 @@ export function readConfig(env) {
   let appUrl = get('APP_URL');
   if (appUrl && !appUrl.endsWith('/')) appUrl += '/';
   return {
-    webhook: WEBHOOK.test(hook) ? hook : '',
+    webhook: webhookUrl(hook),
     webhookSet: !!hook,
     appUrl,
     doneLinks: get('DONE_LINKS') !== '0',
@@ -76,9 +75,9 @@ export async function sendDigest(env, nowMs, kind = 'morning', loaded, note = nu
   try {
     ({ bodies } = await previewDigest(env, nowMs, kind, loaded));
   } catch (e) {
-    console.error(`${KIND_LABEL[kind]}を作れませんでした`, e);
-    // 何も届かないと「今日は締切が無い」と見分けがつかないため、失敗したことを知らせる（作る側の失敗のときだけ）
-    await postDiscord(cfg.webhook, [{ content: `⚠️ ${KIND_LABEL[kind]}を作れませんでした（Worker）。ログを確認してください。` }], sendOpts(env)).catch(() => {});
+    // 何も届かないと「今日は締切が無い」と見分けがつかないため、失敗したことを知らせる（作る側の失敗のときだけ）。
+    // エラー用の Webhook があれば、そちらだけに知らせる（同じ失敗を2か所に出さない）
+    if (!recordError(env, `${KIND_LABEL[kind]}を作れませんでした`, e)) await postDiscord(cfg.webhook, [{ content: `⚠️ ${KIND_LABEL[kind]}を作れませんでした（Worker）。ログを確認してください。` }], sendOpts(env)).catch(() => {});
     throw e;
   }
   if (note && bodies.length) bodies = [...bodies, { content: note, allowed_mentions: { parse: [] } }];
@@ -97,7 +96,7 @@ export async function importStaleNote(env, nowSec) {
   try {
     at = await lastImportAt(env);
   } catch (e) {
-    console.error('Discord の取り込みの記録を読めませんでした', e.message); // 朝の一覧は止めない
+    recordError(env, 'Discord の取り込みの記録を読めませんでした', e); // 朝の一覧は止めない
     return null;
   }
   if (!at || nowSec - at <= IMPORT_STALE_SEC) return null;
@@ -111,7 +110,7 @@ async function safeWebclassStaleNote(env, nowSec) {
   try {
     return await webclassStaleNote(env, nowSec);
   } catch (e) {
-    console.error('WebClass の取り込みの記録を読めませんでした', e.message);
+    recordError(env, 'WebClass の取り込みの記録を読めませんでした', e);
     return null;
   }
 }
@@ -124,7 +123,7 @@ export async function notesStaleNote(env, nowSec) {
     if (await notesWeeklySent(env, week)) return null;
     return `⚠️ claude-notes の週次まとめが届いていません（${week}）`;
   } catch (e) {
-    console.error('claude-notes の週次まとめの記録を読めませんでした', e.message);
+    recordError(env, 'claude-notes の週次まとめの記録を読めませんでした', e);
     return null;
   }
 }
@@ -148,7 +147,7 @@ export async function previewMail(env, nowMs, mode = 'auto', loaded) {
   try {
     webclassFailures = await unresolvedMailFailures(env);
   } catch (e) {
-    console.error('WebClass 取り込みの失敗記録を読めませんでした', e.message); // メール本体は止めない
+    recordError(env, 'WebClass 取り込みの失敗記録を読めませんでした', e); // メール本体は止めない
   }
   const webclassStale = await safeWebclassStaleNote(env, Math.floor(nowMs / 1000));
   return { target, subject, body: buildMailBody(feed, target, { nowMs, webclassFailures, webclassStale }), warnings };
@@ -170,14 +169,13 @@ export async function sendMail(env, nowMs, mode = 'auto', loaded) {
   return { id, subject };
 }
 
-/** Cron のメール。失敗したら、Discord が使えるときは知らせてから例外にする（届かない日に気づけるように） */
+/** Cron のメール。失敗したら、Discord が使えるときは知らせてから例外にする（届かない日に気づけるように）。エラー用の Webhook があれば、そちらだけに知らせる */
 async function runMail(env, nowMs, loaded) {
   try {
     return await sendMail(env, nowMs, 'auto', loaded);
   } catch (e) {
-    console.error('メールを送れませんでした', e.message);
     const hook = readConfig(env).webhook;
-    if (hook) await postDiscord(hook, [{ content: `⚠️ 締切のメールを送れませんでした（Worker）： ${e.message}` }], sendOpts(env)).catch(() => {});
+    if (!recordError(env, '締切のメールを送れませんでした', e) && hook) await postDiscord(hook, [{ content: `⚠️ 締切のメールを送れませんでした（Worker）： ${e.message}` }], sendOpts(env)).catch(() => {});
     throw e;
   }
 }

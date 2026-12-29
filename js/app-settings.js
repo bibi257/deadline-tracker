@@ -154,16 +154,22 @@ function notifyLogSection(){
       : {cls:"note", text:"直近7日で、届かなかった通知はありません。"});
     return rows;
   }));
+  el.appendChild(h('<p class="mt-8">サーバーのエラーは、エラー用の Discord に届きます（登録している場合）。</p>'));
+  var row=h('<div class="row"></div>'), testOut=h('<div class="notify-log" role="status"></div>');
+  row.appendChild(cfCheckButton("エラー通知を試す", "/error-test", testOut, function(){
+    return [{text:"エラー用の Discord に、試しの1通を送りました。"}];
+  }, "POST"));
+  el.append(row,testOut);
   return el;
 }
-/* 押したときだけ Worker の記録（path。/api の後ろ）を読み、結果を out に出すボタン。lines は、読んだ JSON から [{text, cls（あれば）}] を作る関数 */
-function cfCheckButton(label, path, out, lines){
+/* 押したときだけ Worker の記録（path。/api の後ろ）を読み、結果を out に出すボタン。lines は、読んだ JSON から [{text, cls（あれば）}] を作る関数。method は、省くと GET */
+function cfCheckButton(label, path, out, lines, method){
   var b=h('<button type="button" class="btn">'+escHtml(label)+'</button>');
   b.onclick=function(){
     out.textContent="確認しています…";
     getStoredCfConfig().then(function(cfg){
       if(!cfg){ out.textContent="先に「同期とアクセスキー」でアクセスキーを入れてください。"; return; }
-      return cfGetJson(cfg, cfg.api.replace(/\/data$/,path)).then(function(j){
+      return cfGetJson(cfg, cfg.api.replace(/\/data$/,path), method).then(function(j){
         out.textContent="";
         lines(j).forEach(function(l){
           var div=document.createElement("div");
