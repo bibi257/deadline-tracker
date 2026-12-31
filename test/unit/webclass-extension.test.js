@@ -927,3 +927,42 @@ test('詳細の控えの途中の保存に失敗しても、取れた詳細は�
   assert.equal(out.courses[0].status, 'ok');
   assert.equal(w.sent.at(-1).items.filter((it) => /800字で書く/.test(it.bodyText)).length, 12);
 });
+
+test('除外科目の設定で科目が半分以下になっても同期でき、設定を変えずに急減したときは従来どおり止める（#253）', async () => {
+  const w = fakeWebclass({ courses: 6, itemsPerCourse: 2 });
+  // 1回目: 6科目すべてで正常同期
+  const out1 = await w.run();
+  assert.equal(out1.ok, true);
+  assert.equal(out1.courses.length, 6);
+  assert.equal(w.storage.data.dtWcLastCounts.courses, 6);
+  assert.ok(w.storage.data.dtWcLastCounts.scopeKey, '対象設定の指紋を保存する');
+
+  // 2回目: 除外科目に 3 科目を追加（6 → 3 科目、半分）しても急減にならず同期できる
+  const baseSettings = {
+    webclassOrigin: WC_ORIGIN,
+    trackerOrigin: TR_ORIGIN,
+    syncToken: WC_TOKEN,
+    term: '2026-fall',
+    termLabel: '2026年度 後期',
+    excludedCourseIds: ['k100', 'k200', 'k300'],
+  };
+  const out2 = await runDeadlineSync(baseSettings, w.deps);
+  assert.equal(out2.ok, true, '設定変更による減少は count_drop で止めない');
+  assert.equal(out2.courses.length, 3);
+  assert.equal(w.sent.at(-1).courses.length, 3);
+  assert.equal(w.storage.data.dtWcLastCounts.courses, 3, '基準を新しい3科目に更新する');
+
+  // 3回目: 設定を変えずに科目数が 3 → 1 に急減したら count_drop で止める
+  const out3 = await runDeadlineSync(baseSettings, {
+    ...w.deps,
+    fetchFn: async (url, init) => {
+      if (String(url).endsWith('/webclass/')) {
+        return new Response('<section data-term-label="2026年度 後期"><a href="/webclass/course.php/k400/" data-course-id="k400">架空科目k400</a></section>', { status: 200 });
+      }
+      return w.deps.fetchFn(url, init);
+    },
+  });
+  assert.equal(out3.ok, false);
+  assert.equal(out3.reason, 'count_drop');
+});
+

@@ -296,9 +296,22 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
   const itemCache = { ...(saved[STORAGE_KEYS.cache] || {}) };
   const prevCounts = saved[STORAGE_KEYS.lastCounts] || null;
 
-  // 件数急減チェック（科目数が0、または同学期で前回比50%以上急減）
+  // 件数急減チェック（科目数が0、または同じ対象設定で前回比50%以上急減）
+  const excludedKey = Array.isArray(settings.excludedCourseIds)
+    ? [...new Set(settings.excludedCourseIds.map((x) => String(x || '').trim()).filter(Boolean))].sort()
+    : [];
+  const currentScope = JSON.stringify([
+    settings.term || '',
+    settings.termLabel || '',
+    settings.webclassOrigin || '',
+    settings.webclassTopPath || '/webclass/',
+    adapter.id || '',
+    excludedKey,
+  ]);
   const sameTerm = prevCounts && prevCounts.term === settings.term;
-  if (!courses.length || (sameTerm && prevCounts.courses >= 2 && courses.length <= prevCounts.courses * 0.5)) {
+  // 旧版の lastCounts（scopeKey なし）は従来どおり比較を維持し、scopeKey がある場合は対象設定の一致も確認する
+  const sameScope = sameTerm && (!prevCounts.scopeKey || prevCounts.scopeKey === currentScope);
+  if (!courses.length || (sameScope && prevCounts.courses >= 2 && courses.length <= prevCounts.courses * 0.5)) {
     await reportFail('count_drop');
     const out = { ok: false, reason: 'count_drop', error: `コース数の急減を検知しました（今回 ${courses.length} 件）` };
     await saveRunSummary(out);
@@ -515,9 +528,9 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     });
   }
 
-  // 項目数の極端な急減検知（全科目成功なのに前回比50%未満へ急減した場合）
+  // 項目数の極端な急減検知（全科目成功なのに同じ対象設定で前回比50%未満へ急減した場合）
   const allCoursesOk = !budgetExceeded && courseResults.length === courses.length && courseResults.every((c) => c.status === 'ok');
-  if (allCoursesOk && sameTerm && prevCounts.items >= 4 && extractedItems.length < prevCounts.items * 0.5) {
+  if (allCoursesOk && sameScope && prevCounts.items >= 4 && extractedItems.length < prevCounts.items * 0.5) {
     await reportFail('count_drop');
     const out = { ok: false, reason: 'count_drop', error: `項目数の急減を検知しました（前回 ${prevCounts.items} 件 → 今回 ${extractedItems.length} 件）` };
     await saveRunSummary(out);
@@ -576,7 +589,7 @@ export async function runDeadlineSync(rawSettings, deps, opts = {}) {
     : null;
 
   await saveCache(allCoursesOk
-    ? { [STORAGE_KEYS.lastCounts]: { term: settings.term, courses: courses.length, items: extractedItems.length, at: now() } }
+    ? { [STORAGE_KEYS.lastCounts]: { term: settings.term, scopeKey: currentScope, courses: courses.length, items: extractedItems.length, at: now() } }
     : {});
 
   const out = {
