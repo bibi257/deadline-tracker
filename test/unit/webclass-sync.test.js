@@ -1328,4 +1328,32 @@ test('CSV 登録課題の初回同期（linkLegacyCsvItem）で締切が違う�
   assert.equal(doneIt.wcNewDue, undefined, '完了済みなら wcNewDue は付けない');
 });
 
+test('拡張で登録した課題に CSV 互換の wc キーを付与し、未設定の既存拡張項目にも次の同期で補完する（#252）', async () => {
+  const { call, getDoc, putDoc, clock } = await setup();
+  // 1. 新規同期で wc が設定される（80字超の題名でも wc は切り詰め前の題名を使う）
+  const longTitle = `${'長'.repeat(85)}レポート`;
+  await call('POST', '/api/webclass/sync', {
+    body: makeBatch({
+      items: [{ ...makeBatch().items[0], title: longTitle }],
+    }),
+  });
+  let doc = await getDoc();
+  assert.equal(doc.data.items.length, 1);
+  assert.equal(doc.data.items[0].wc, `架空情報システム概論(202600000000000001)\n${longTitle}`);
+
+  // 2. 旧版で取り込まれた wc 無し項目にも、内容変化なしの次同期で wc が補完される
+  delete doc.data.items[0].wc;
+  await putDoc(doc.data, doc.rev);
+  clock.t += 600;
+  const r2 = await call('POST', '/api/webclass/sync', {
+    body: makeBatch({
+      items: [{ ...makeBatch().items[0], title: longTitle }],
+    }),
+  });
+  assert.equal(r2.body.docsChanged, true, 'wc 補完分が保存される');
+  doc = await getDoc();
+  assert.equal(doc.data.items[0].wc, `架空情報システム概論(202600000000000001)\n${longTitle}`);
+});
+
+
 

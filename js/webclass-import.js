@@ -205,12 +205,27 @@ function wcRestoreAfterDelete(arr, item, addedDue, prev){
    state：new（新しい）／changed（登録済みで締切だけ変わった）／excluded（除外済みで締切も同じ。登録済みで締切の変更を見送ったものは item つき）／
    wcDue がある項目は WebClass 側の締切が変わったときだけ changed。wcDue がない旧項目は従来どおりアプリの締切と比べる。
    registered（登録済みで同じ。出さない） */
+function wcBaseKey(k){
+  var nl=String(k||"").indexOf("\n");
+  if(nl<0) return "";
+  return wcKey(wcCourseName(k.slice(0,nl)), k.slice(nl+1));
+}
 function wcPlan(entries, items, excluded, now){
-  var byKey={}, ex={};
-  (items||[]).forEach(function(it){ if(it && typeof it.wc==="string") byKey[it.wc]=it; }); // wc は wcKey で作ったキーそのもの
+  var byKey={}, byBase={}, baseDup={}, ex={};
+  (items||[]).forEach(function(it){
+    if(it && typeof it.wc==="string" && it.wc){
+      byKey[it.wc]=it;
+      var bk=wcBaseKey(it.wc);
+      if(bk){
+        if(byBase[bk] && byBase[bk]!==it) baseDup[bk]=true;
+        else byBase[bk]=it;
+      }
+    }
+  }); // wc は wcKey で作ったキーそのもの
   (excluded||[]).forEach(function(x){ ex[x.k]=x; });
   return entries.map(function(e){
-    var it=byKey[e.key];
+    var bk=wcBaseKey(e.key);
+    var it=byKey[e.key] || (bk && !baseDup[bk] ? byBase[bk] : null);
     var x=ex[e.hash], declined=!!(x && x.due===e.dueText); // 除外したときと締切が同じ
     if(declined) return {e:e, state:"excluded", item:it||null, selected:false};
     if(it){
@@ -224,15 +239,28 @@ function wcPlan(entries, items, excluded, now){
 
 /* 適用時点の締切一覧を使って、登録・更新・除外を決める */
 function wcApplyPlan(rows,sel,items,excluded,today){
-  var byId={}, byKey={}, ex={};
-  (items||[]).forEach(function(it){ if(it){ byId[it.id]=it; if(typeof it.wc==="string") byKey[it.wc]=it; } });
+  var byId={}, byKey={}, byBase={}, baseDup={}, ex={};
+  (items||[]).forEach(function(it){
+    if(it){
+      byId[it.id]=it;
+      if(typeof it.wc==="string" && it.wc){
+        byKey[it.wc]=it;
+        var bk=wcBaseKey(it.wc);
+        if(bk){
+          if(byBase[bk] && byBase[bk]!==it) baseDup[bk]=true;
+          else byBase[bk]=it;
+        }
+      }
+    }
+  });
   (excluded||[]).forEach(function(x){ if(x) ex[x.k]=x; });
   var plan={add:[],update:[],excluded:[],skipped:0};
   (rows||[]).forEach(function(r,i){
-    var e=r.e, current=r.item && byId[r.item.id];
+    var e=r.e, current=r.item && byId[r.item.id], bk=wcBaseKey(e.key);
+    var sameKey=current && (current.wc===e.key || (bk && !baseDup[bk] && wcBaseKey(current.wc)===bk));
     if(sel[i] && !e.noDue){
-      if(r.item){ if(current && current.wc===e.key) plan.update.push({id:current.id,due:e.due.toISOString(),wcDue:e.dueText}); else plan.skipped++; }
-      else if(byKey[e.key]) plan.skipped++;
+      if(r.item){ if(sameKey) plan.update.push({id:current.id,due:e.due.toISOString(),wcDue:e.dueText}); else plan.skipped++; }
+      else if(byKey[e.key] || (bk && !baseDup[bk] && byBase[bk])) plan.skipped++;
       else plan.add.push(e);
       delete ex[e.hash];
     } else if(!sel[i]) ex[e.hash]={k:e.hash,due:e.dueText,at:today};

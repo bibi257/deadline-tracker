@@ -288,3 +288,36 @@ test('コース順はコース名、締切昇順、教材名、元順で並ぶ',
     '第2コース:早い締切', '第2コース:第2回', '第2コース:第10回', '第2コース:締切なし', '第10コース:課題'
   ]);
 });
+
+test('拡張で登録した課題（wc 付き・コースID有無差あり）は CSV 取り込みで新規にならず、締切変更時は既存を更新する（#252）', () => {
+  const csv = [
+    '学部,学科,コース名,教材,締切,実施日,最高点,状態',
+    '工,情,架空情報システム概論(202600000000000001),第5回 設計レポート,2026-12-20 23:59,,,未実施',
+    '工,情,データ構造論(202600000000000002),第2回 小テスト,2026-12-22 17:00,,,未実施',
+  ].join('\n');
+  const { entries } = W.wcParse(csv);
+  const now = new Date('2026-12-16T00:00:00Z');
+  const extItems = [
+    {
+      id: 'ext1', title: '第5回 設計レポート', due: '2026-12-20T14:59:00.000Z',
+      wcKey: 'c1:m1', wc: '架空情報システム概論(202600000000000001)\n第5回 設計レポート',
+    },
+    {
+      id: 'ext2', title: '第2回 小テスト', due: '2026-12-21T08:00:00.000Z',
+      wcKey: 'c2:m2', wc: 'データ構造論\n第2回 小テスト', // コース ID なしの表記ゆれ
+    },
+  ];
+  const rows = W.wcPlan(entries, extItems, [], now);
+  assert.equal(rows[0].state, 'registered', '同じ締切の拡張項目は登録済みになる');
+  assert.equal(rows[0].selected, false);
+  assert.equal(rows[1].state, 'changed', 'コース ID の有無が違っても同一項目として締切変更になる');
+  assert.equal(rows[1].item.id, 'ext2');
+  assert.equal(rows[1].selected, true);
+
+  const plan = W.wcApplyPlan(rows, [false, true], extItems, [], '2026-12-16');
+  assert.equal(plan.add.length, 0, '二重に新規登録しない');
+  assert.equal(plan.update.length, 1);
+  assert.equal(plan.update[0].id, 'ext2');
+  assert.equal(plan.update[0].due, '2026-12-22T08:00:00.000Z');
+});
+

@@ -747,6 +747,7 @@ function createNewWebclassItem(data, items, categories, itemByWcKey, itemById, s
     created: nowIso,
     src: payload.source || 'webclass-ext',
     wcKey: inc.wcKey,
+    wc: legacyWcKey(inc.courseRaw || inc.courseName, inc.title),
   };
   items.push(newItem);
   if (hasDue && done) {
@@ -813,13 +814,20 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
   const dueConflictsStart = !!(existing.start && inc.dueAt && Date.parse(existing.start) > Date.parse(inc.dueAt));
   const reopenAuto = !dueConflictsStart && shouldReopenAutoDone(data, existing, st, inc, userModified, contentChanged, nowSec);
 
+  const expectedWc = legacyWcKey(inc.courseRaw || inc.courseName, inc.title);
+  let wcBackfilled = false;
+  if ((!isStr(existing.wc) || !existing.wc) && expectedWc.trim()) {
+    existing.wc = expectedWc;
+    wcBackfilled = true;
+  }
+
   if (!contentChanged && !reopenAuto) {
     summary.unchanged += 1;
-    if (!stateChanged) return { docsChanged: false, nextState: null };
+    if (!stateChanged) return { docsChanged: wcBackfilled, nextState: null };
     st.user_modified = userModified ? 1 : 0;
     st.reopened_by_user = reopened ? 1 : 0;
     st.updated_at = nowSec;
-    return { docsChanged: false, nextState: st };
+    return { docsChanged: wcBackfilled, nextState: st };
   }
 
   // 提出済みによる自動完了（ただし手動で未完了へ戻した場合は再完了しない。手動完了は絶対に未完了へ戻さない）
@@ -839,6 +847,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
 
   if (!userModified && !dueConflictsStart) {
     existing.title = clipTitle(inc.title);
+    if (expectedWc.trim()) existing.wc = expectedWc;
     if (inc.dueAt) {
       existing.due = new Date(inc.dueAt).toISOString();
       delete existing.allDay;
