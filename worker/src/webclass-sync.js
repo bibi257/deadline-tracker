@@ -710,6 +710,7 @@ function linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, auto
     pushAutoCompletion(data, existing, nowIso);
     summary.autoCompleted += 1;
   }
+  updateNewDue(existing, inc);
   existing.seq = (existing.seq || 0) + 1;
   summary.linkedLegacy += 1;
   itemByWcKey.set(inc.wcKey, existing);

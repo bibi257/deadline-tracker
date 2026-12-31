@@ -1283,3 +1283,49 @@ test('appendWebclassUpdate: 長い手書きメモ（欄の前・後ろ・更新�
   assert.doesNotMatch(mailSummary, /後ろに書いた手書きメモ/);
 });
 
+test('CSV 登録課題の初回同期（linkLegacyCsvItem）で締切が違うときは wcNewDue を付け、同じ・完了済みは付けない（#254）', async () => {
+  const legacyDoc = {
+    items: [
+      {
+        id: 'csv-early', title: '第5回 設計レポート', due: '2026-12-31T14:59:00.000Z',
+        cat: '課題', rep: 'none', repCount: 0, memo: 'コース：架空情報システム概論', done: false,
+        wc: '架空情報システム概論(202600000000000001)\n第5回 設計レポート',
+      },
+      {
+        id: 'csv-same', title: '締切一致レポート', due: '2026-12-20T14:59:00.000Z',
+        cat: '課題', rep: 'none', repCount: 0, memo: '', done: false,
+        wc: '架空情報システム概論(202600000000000001)\n締切一致レポート',
+      },
+      {
+        id: 'csv-done', title: '完了済みレポート', due: '2026-12-31T14:59:00.000Z',
+        cat: '課題', rep: 'none', repCount: 0, memo: '', done: true,
+        wc: '架空情報システム概論(202600000000000001)\n完了済みレポート',
+      },
+    ],
+    categories: ['課題', '提出物', 'その他'],
+    completions: [],
+    updatedAt: '2026-12-16T00:00:00.000Z',
+  };
+  const { call, getDoc } = await setup(legacyDoc);
+  const baseItem = makeBatch().items[0];
+  const r = await call('POST', '/api/webclass/sync', {
+    body: makeBatch({
+      items: [
+        { ...baseItem, wcKey: 'c1:m1', title: '第5回 設計レポート', dueAt: '2026-12-28T17:00:00+09:00' },
+        { ...baseItem, wcKey: 'c1:m2', title: '締切一致レポート', dueAt: '2026-12-20T23:59:00+09:00' },
+        { ...baseItem, wcKey: 'c1:m3', title: '完了済みレポート', dueAt: '2026-12-28T17:00:00+09:00' },
+      ],
+    }),
+  });
+  assert.equal(r.body.summary.linkedLegacy, 3);
+  const items = (await getDoc()).data.items;
+  const early = items.find((x) => x.id === 'csv-early');
+  const same = items.find((x) => x.id === 'csv-same');
+  const doneIt = items.find((x) => x.id === 'csv-done');
+  assert.equal(early.due, '2026-12-31T14:59:00.000Z', '元の締切は上書きしない');
+  assert.equal(early.wcNewDue, '2026-12-28T08:00:00.000Z', '早まった締切を wcNewDue で知らせる');
+  assert.equal(same.wcNewDue, undefined, '締切が同じなら wcNewDue は付けない');
+  assert.equal(doneIt.wcNewDue, undefined, '完了済みなら wcNewDue は付けない');
+});
+
+
