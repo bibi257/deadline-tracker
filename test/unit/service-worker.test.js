@@ -48,8 +48,8 @@ test('締切データ（/api/）と購読用の .ics（/ics/）は、Service Wor
   assert.equal(responded, true, '画面の殻（index.html）は取り扱う');
 });
 
-/** fetch ハンドラを動かし、{ response, cached }（cache.put された [キー, 応答]）を返す。net は fetch の挙動、hit は caches.match の結果 */
-async function runFetch(url, { net, hit } = {}) {
+/** fetch ハンドラを動かし、{ response, cached }（cache.put された [キー, 応答]）を返す。net は fetch の挙動、hit は caches.match の結果（または Map/関数） */
+async function runFetch(url, { net, hit, mode } = {}) {
   const handlers = {};
   const cached = [];
   const ctx = vm.createContext({
@@ -57,15 +57,20 @@ async function runFetch(url, { net, hit } = {}) {
     caches: {
       keys: async () => [], delete: async () => true,
       open: async () => ({ put: async (k, v) => { cached.push([k, v]); }, addAll: async () => {} }),
-      match: async (req, opts) => { ctx.__matchArgs = { url: req.url, opts }; return hit; },
+      match: async (req, opts) => {
+        const reqUrl = typeof req === 'string' ? req : req.url;
+        ctx.__matchArgs = { url: reqUrl, opts };
+        if (typeof hit === 'function') return hit(reqUrl, opts);
+        return hit;
+      },
     },
-    location: { origin: 'https://x.test' },
+    location: { origin: 'https://x.test', href: 'https://x.test/service-worker.js' },
     fetch: net,
     URL, Request, Response, Promise, Math, Date, Object, Array, String, JSON,
   });
   vm.runInContext(SRC, ctx);
   let response; const waits = [];
-  handlers.fetch({ request: { method: 'GET', url }, respondWith: (p) => { response = p; }, waitUntil: (p) => waits.push(p) });
+  handlers.fetch({ request: { method: 'GET', url, mode }, respondWith: (p) => { response = p; }, waitUntil: (p) => waits.push(p) });
   const res = await response;
   await Promise.all(waits);
   return { res, cached, ctx };
@@ -98,3 +103,64 @@ test('POST など GET 以外・別オリジン（フォントなど）には関�
   handlers.fetch({ request: { method: 'GET', url: 'https://fonts.gstatic.com/x.woff2' }, respondWith: () => { responded = true; } });
   assert.equal(responded, false);
 });
+
+test('転送済みの応答（redirected: true）とオフラインの /index.html 起動を壊さない（#247）', async () => {
+  // 1. manifest.webmanifest の start_url と shortcuts は ./ を使う（Cloudflare の /index.html → / 転送を避ける）
+  const manifest = JSON.parse(readFileSync(new URL('../../manifest.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(manifest.start_url, './');
+  for (const sc of manifest.shortcuts) {
+    assert.ok(!sc.url.includes('index.html'), `shortcut url に index.html が残っている: ${sc.url}`);
+  }
+
+  // 2. CORE_FILES には ./ を入れ、転送される ./index.html は入れない
+  const core = /const CORE_FILES = \[([\s\S]*?)\];/.exec(SRC);
+  assert.ok(core);
+  const files = [...core[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(files.includes('./'));
+  assert.ok(!files.includes('./index.html'), '転送済みの応答がキャッシュされないよう ./index.html は含めない');
+
+  // 3. オンラインで転送された応答（redirected: true）を受け取っても、そのまま返すだけでキャッシュしない
+  const redirectedRes = new Response('<html>', { status: 200 });
+  Object.defineProperty(redirectedRes, 'redirected', { value: true });
+  const online = await runFetch('https://x.test/index.html', { net: async () => redirectedRes });
+  assert.equal(online.res.status, 200);
+  assert.deepEqual(online.cached, [], 'redirected: true の応答はキャッシュしない');
+
+  // 4. オフラインで /index.html や /index.html?action=add を開いたとき、キャッシュにある ./ を返す
+  const shell = new Response('shell-root', { status: 200 });
+  const store = (reqUrl) => (reqUrl === 'https://x.test/' ? shell.clone() : undefined);
+  for (const target of ['https://x.test/index.html', 'https://x.test/index.html?action=add', 'https://x.test/?action=week']) {
+    const off = await runFetch(target, { mode: 'navigate', net: async () => { throw new TypeError('offline'); }, hit: store });
+    assert.equal(off.res.status, 200, target);
+    assert.equal(await off.res.text(), 'shell-root', target);
+    assert.equal(off.res.redirected, false, target);
+  }
+
+  // 5. 古いキャッシュに redirected: true の /index.html が残っていても使わず、./ の非転送応答を返す
+  const poisonedStore = (reqUrl) => {
+    if (reqUrl.startsWith('https://x.test/index.html')) {
+      const bad = new Response('poisoned', { status: 200 });
+      Object.defineProperty(bad, 'redirected', { value: true });
+      return bad;
+    }
+    if (reqUrl === 'https://x.test/') return shell.clone();
+    return undefined;
+  };
+  const rescued = await runFetch('https://x.test/index.html?action=add', {
+    mode: 'navigate',
+    net: async () => { throw new TypeError('offline'); },
+    hit: poisonedStore,
+  });
+  assert.equal(rescued.res.status, 200);
+  assert.equal(await rescued.res.text(), 'shell-root');
+  assert.equal(rescued.res.redirected, false);
+
+  // 6. 未保存の別ページ（/never-opened.html 等）の navigate は引き続き 503
+  const missing = await runFetch('https://x.test/never-opened.html', {
+    mode: 'navigate',
+    net: async () => { throw new TypeError('offline'); },
+    hit: store,
+  });
+  assert.equal(missing.res.status, 503);
+});
+

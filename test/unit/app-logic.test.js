@@ -2011,3 +2011,78 @@ test('wcNewDueOf: 知らせる締切があるときだけ Date を返す（#227�
   }
   assert.equal(wcNewDueOf(undefined), null);
 });
+
+test('buildICS / buildIcs: 毎月・毎年1日の早朝の予定は UTC で前月末日になるため、BYMONTHDAY=-1 で毎回の締切日が日本時間の1日にそろう（#245）', () => {
+  const { app } = load('2026-11-20 12:00', { catReminders: CAT_REMINDERS });
+  const now = parseNow('2026-11-20 12:00');
+  const items = [
+    // 毎月 12/1 8:30 締切（開始なし -> DTSTART は 11/30 23:00Z）
+    { id: 'f1', title: '毎月1日早朝', rep: 'monthly', due: iso(2026, 12, 1, 8, 30), skip: ['2027-03-01', '2028-03-01'], cat: '課題' },
+    // 毎月 1/1 9:00 締切（開始なし -> DTSTART は 12/31 23:30Z）
+    { id: 'f2', title: '毎月1日9時', rep: 'monthly', due: iso(2026, 1, 1, 9, 0), cat: '課題' },
+    // 毎月 12/1 10:00 締切だが開始が 8:30（DTSTART は 11/30 23:30Z）
+    { id: 'f3', title: '毎月1日開始早朝', rep: 'monthly', start: iso(2026, 12, 1, 8, 30), due: iso(2026, 12, 1, 10, 0), cat: '仕事' },
+    // 毎年 2027/3/1 8:30 締切（うるう年の 2028/3/1 も 2/29 23:00Z になる）
+    { id: 'f4', title: '毎年3月1日早朝', rep: 'yearly', due: iso(2027, 3, 1, 8, 30), skip: ['2028-03-01'], cat: '課題' },
+    // 毎年 2027/1/1 8:30 締切（DTSTART は前年 12/31 23:00Z）
+    { id: 'f5', title: '毎年1月1日早朝', rep: 'yearly', due: iso(2027, 1, 1, 8, 30), cat: '課題' },
+    // 毎月 12/1 10:00 締切（開始なし -> DTSTART は 12/1 00:30Z なので BYMONTHDAY=-1 を付けない）
+    { id: 'f6', title: '毎月1日10時', rep: 'monthly', due: iso(2026, 12, 1, 10, 0), cat: '課題' },
+    // 毎月 12/1 終日（DATE 形式なので BYMONTHDAY=-1 を付けない）
+    { id: 'f7', title: '毎月1日終日', rep: 'monthly', due: iso(2026, 12, 1, 23, 59), allDay: true, cat: '課題' },
+  ];
+  const sorted = [...items].sort((a, b) => (new Date(a.start || a.due) - new Date(b.start || b.due)) || (new Date(a.due) - new Date(b.due)));
+  const fromApp = app.buildICS(sorted);
+  const { ics: fromWorker } = buildIcs({ items, catReminders: CAT_REMINDERS }, { now, dayHour: 9 });
+  assert.equal(fromApp, fromWorker, 'アプリと Worker の .ics が1文字まで一致する');
+
+  const events = [];
+  for (const l of fromWorker.replace(/\r\n /g, '').split('\r\n')) {
+    if (l === 'BEGIN:VEVENT') events.push([]);
+    else if (events.length && l !== 'END:VEVENT') events[events.length - 1].push(l);
+  }
+  const ev = (id) => events.find((e) => e.includes(`UID:${id}@deadline-tracker`));
+
+  assert.ok(ev('f1').includes('DTSTART:20261130T230000Z'));
+  assert.ok(ev('f1').includes('RRULE:FREQ=MONTHLY;BYMONTHDAY=-1'));
+  // 2027-03-01（非うるう年 -> 2/28 23:00Z）と 2028-03-01（うるう年 -> 2/29 23:00Z）の EXDATE が、展開される月末と一致する
+  assert.deepEqual(ev('f1').filter((l) => l.startsWith('EXDATE')), ['EXDATE:20270228T230000Z', 'EXDATE:20280229T230000Z']);
+  assert.ok(ev('f2').includes('DTSTART:20251231T233000Z'));
+  assert.ok(ev('f2').includes('RRULE:FREQ=MONTHLY;BYMONTHDAY=-1'));
+  assert.ok(ev('f3').includes('DTSTART:20261130T233000Z'));
+  assert.ok(ev('f3').includes('RRULE:FREQ=MONTHLY;BYMONTHDAY=-1'));
+  assert.ok(ev('f4').includes('DTSTART:20270228T230000Z'));
+  assert.ok(ev('f4').includes('RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1'));
+  assert.deepEqual(ev('f4').filter((l) => l.startsWith('EXDATE')), ['EXDATE:20280229T230000Z']);
+  assert.ok(ev('f5').includes('DTSTART:20261231T230000Z'));
+  assert.ok(ev('f5').includes('RRULE:FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=-1'));
+  assert.ok(ev('f6').includes('RRULE:FREQ=MONTHLY'));
+  assert.ok(ev('f7').includes('RRULE:FREQ=MONTHLY'));
+
+  // 実際の展開（UTC の毎月末日 / 毎年2月末日 + 9時間30分 = JST の締切）がすべて JST 1日になることも確かめる
+  const expandMonthlyLast = (startUtcIso, count, durMs) => {
+    const start = new Date(startUtcIso);
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const y = start.getUTCFullYear();
+      const m = start.getUTCMonth() + i;
+      const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      const occ = new Date(Date.UTC(y, m, lastDay, start.getUTCHours(), start.getUTCMinutes(), start.getUTCSeconds()));
+      const dueJst = new Date(occ.getTime() + durMs + 9 * 3600000);
+      out.push(dueJst.toISOString().slice(0, 16).replace('T', ' '));
+    }
+    return out;
+  };
+  assert.deepEqual(
+    expandMonthlyLast('2026-11-30T23:00:00Z', 6, 30 * 60000),
+    ['2026-12-01 08:30', '2027-01-01 08:30', '2027-02-01 08:30', '2027-03-01 08:30', '2027-04-01 08:30', '2027-05-01 08:30']
+  );
+  // 毎年 3/1 8:30（BYMONTH=2;BYMONTHDAY=-1）はうるう年 2028 も 3/1 8:30 になる
+  const yearlyMar1 = [2027, 2028, 2029].map((y) => {
+    const lastFeb = new Date(Date.UTC(y, 2, 0)).getUTCDate();
+    const occ = new Date(Date.UTC(y, 1, lastFeb, 23, 0, 0));
+    return new Date(occ.getTime() + 30 * 60000 + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+  });
+  assert.deepEqual(yearlyMar1, ['2027-03-01 08:30', '2028-03-01 08:30', '2029-03-01 08:30']);
+});
+

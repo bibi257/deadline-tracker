@@ -8,7 +8,6 @@
 const CACHE_NAME = "deadline-tracker-dev";
 const CORE_FILES = [
   "./",
-  "./index.html",
   "./js/app-calc.js",
   "./js/webclass-import.js",
   "./js/timetable-calc.js",
@@ -70,12 +69,16 @@ self.addEventListener("fetch", (event) => {
   // Worker の API（締切データそのもの）と購読用 .ics は、保存も古い内容の返却もしない（個人情報を端末のキャッシュに残さないため）
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ics/")) return;
 
+  const isNavigate = event.request.mode === "navigate";
+  const rootUrl = location.href ? new URL("./", location.href).href : url.origin + "/";
+  const rootPath = new URL(rootUrl).pathname;
+
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        // 正常な応答だけを保存する。更新確認用の「?_=時刻」などクエリ付きのURLは
-        // 毎回別物として溜まり続けるので、クエリを外した1件として上書き保存する
-        if (res.ok) {
+        // 正常かつ未転送の応答だけを保存する（Cloudflare の /index.html → / 転送済みの応答を保存すると、
+        // オフラインの画面移動でブラウザがエラーにするため: #247）。クエリ付きのURLはクエリを外して1件に上書きする
+        if (res.ok && !res.redirected) {
           const copy = res.clone();
           const key = url.origin + url.pathname;
           // 保存が終わる前に Service Worker が止められないよう、待ってもらう
@@ -84,9 +87,20 @@ self.addEventListener("fetch", (event) => {
         return res;
       })
       // オフライン時は、?export=all などクエリ付きで開かれても同じページを返す。
-      // 一度も開いていないページなどキャッシュにも無いときは、真っ白にせず理由を出す
-      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((hit) => hit || new Response(
-        "オフラインのため開けません。電波のある場所で一度開くと、次からはオフラインでも使えます。",
-        { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } })))
+      // 古いホーム画面アイコン（start_url が /index.html）からの起動でも開けるよう、
+      // 画面移動で一致しない・または転送済み応答しか無い場合は保存済みの "./" を返す。
+      // 一度も開いていない別ページなどキャッシュにも無いときは、真っ白にせず理由を出す
+      .catch(async () => {
+        const hit = await caches.match(event.request, { ignoreSearch: true });
+        if (hit && !(isNavigate && hit.redirected)) return hit;
+        if (isNavigate && (url.pathname === rootPath || url.pathname === rootPath + "index.html")) {
+          const shell = await caches.match(new Request(rootUrl));
+          if (shell && !shell.redirected) return shell;
+        }
+        return new Response(
+          "オフラインのため開けません。電波のある場所で一度開くと、次からはオフラインでも使えます。",
+          { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }
+        );
+      })
   );
 });

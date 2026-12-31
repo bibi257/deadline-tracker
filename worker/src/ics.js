@@ -85,16 +85,20 @@ function reminderLabel(n, dueMs = null, hasStart = false, span = false) {
 /**
  * 毎月・毎年で基準日が29〜31日のとき、無い月は月末に丸める（アプリと同じ）ための RRULE の追加分。
  * 素の FREQ=MONTHLY は31日が無い月を飛ばしてしまうため、「基準日」と「月末」のうち早い方（BYSETPOS=1）を指定する。
+ * また、毎月・毎年1日の早朝（時刻つき）は UTC の DTSTART が前月の末日になるため、「前月の末日（BYMONTHDAY=-1）」で指定する（#245）。
  * DTSTART は時刻つきなら UTC、終日なら日付で書くため、締切日(JST)との日数差 diff を引いて合わせる。
  */
 function monthEndRule(it, rep, due, start, begin, allDay) {
   if (rep !== 'monthly' && rep !== 'yearly') return '';
   const dueJ = jstParts(due);
   const anchor = Number.isInteger(it.repDay) ? it.repDay : dueJ.d;
-  if (anchor < 29) return '';
   const first = allDay ? dateStr(start ?? due) : new Date(begin).toISOString().slice(0, 10);
   const diff = diffDays(dateStr(due), first);
   const firstMonth = Number(first.slice(5, 7));
+  if (!allDay && dueJ.d === 1 && anchor === 1 && diff === 1 && firstMonth !== dueJ.mo) {
+    return rep === 'yearly' ? `;BYMONTH=${firstMonth};BYMONTHDAY=-1` : ';BYMONTHDAY=-1';
+  }
+  if (anchor < 29) return '';
   if (diff < 0 || anchor - diff < 1 || firstMonth !== dueJ.mo) return ''; // 月をまたぐ期間つきなどは表せないので、従来どおりにする
   let rule = `;BYMONTHDAY=${anchor - diff},${-(1 + diff)};BYSETPOS=1`;
   if (rep === 'yearly') rule = `;BYMONTH=${firstMonth}${rule}`;

@@ -3,7 +3,7 @@
   "short_name": "期日帳",
   "description": "予定と締切を1つのカレンダーで管理し、カレンダー通知とチャット通知に渡すツール",
   "lang": "ja",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -31,7 +31,7 @@
     {
       "name": "予定を登録",
       "short_name": "登録",
-      "url": "./index.html?action=add",
+      "url": "./?action=add",
       "icons": [
         {
           "src": "assets/icon-192.png",
@@ -43,7 +43,7 @@
     {
       "name": "今週の予定",
       "short_name": "今週",
-      "url": "./index.html?action=week",
+      "url": "./?action=week",
       "icons": [
         {
           "src": "assets/icon-192.png",
