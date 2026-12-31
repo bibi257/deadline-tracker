@@ -292,8 +292,47 @@ function savedDetail(memo) {
 }
 
 /**
+ * 備考末尾の領域を「【WebClass更新 ...】見出し＋続く・行」の更新ブロックと、
+ * それ以外の手書きメモに分解する。
+ * 注意: 更新ブロックの直下に空行なしで「・」から始まる行を手書きした場合は
+ * 更新ブロックの一部とみなされる（空行で区切られた部分・または「・」以外の行を手書きとして扱う）。
+ */
+function splitWebclassTail(text) {
+  const trimmed = isStr(text) ? text.trim() : '';
+  if (!trimmed) return [];
+  const segs = [];
+  for (const para of trimmed.split(/\n{2,}/)) {
+    const lines = para.split('\n');
+    let userBuf = [];
+    const flushUser = () => {
+      const t = userBuf.join('\n').trim();
+      if (t) segs.push({ type: 'user', text: t });
+      userBuf = [];
+    };
+    for (let i = 0; i < lines.length; ) {
+      if (lines[i].startsWith('【WebClass更新 ')) {
+        flushUser();
+        const upd = [lines[i]];
+        i += 1;
+        while (i < lines.length && lines[i].startsWith('・')) {
+          upd.push(lines[i]);
+          i += 1;
+        }
+        segs.push({ type: 'update', text: upd.join('\n') });
+      } else {
+        userBuf.push(lines[i]);
+        i += 1;
+      }
+    }
+    flushUser();
+  }
+  return segs;
+}
+
+/**
  * 変更済み項目の備考末尾に更新履歴を追記する。
- * ユーザーの手書き領域・自動ブロックのリンクと終了マーカーは維持し、上限超過時は古い【WebClass更新 ...】から間引く。
+ * ユーザーの手書き領域（自動ブロックの前・後ろ・更新ブロックの間）と自動ブロック本体は維持し、
+ * 上限超過時は古い【WebClass更新 ...】ブロックのみを先頭から間引く。
  */
 export function appendWebclassUpdate(currentMemo, syncAtText, diffLines) {
   const base = isStr(currentMemo) ? currentMemo.trimEnd() : '';
@@ -303,20 +342,32 @@ export function appendWebclassUpdate(currentMemo, syncAtText, diffLines) {
 
   const endIdx = base.indexOf(WC_AUTO_END);
   const splitAt = endIdx >= 0 ? endIdx + WC_AUTO_END.length : 0;
-  const head = splitAt > 0 ? base.slice(0, splitAt).trimEnd() : base;
-  const tail = splitAt > 0 ? base.slice(splitAt).trim() : '';
-  const blocks = tail ? tail.split(/\n{2,}(?=【WebClass更新 )/).filter(Boolean) : [];
-  blocks.push(entry);
-  while (blocks.length > 1 && `${head}\n\n${blocks.join('\n\n')}`.length > MAX_MEMO_LEN) {
-    blocks.shift();
+  const head = splitAt > 0 ? base.slice(0, splitAt).trimEnd() : '';
+  const tail = splitAt > 0 ? base.slice(splitAt).trim() : base;
+  const segs = splitWebclassTail(tail);
+  const joinAll = (list) => {
+    const parts = [];
+    if (head) parts.push(head);
+    for (const s of list) parts.push(s.text);
+    return parts.join('\n\n');
+  };
+
+  segs.push({ type: 'update', text: entry });
+  while (joinAll(segs).length > MAX_MEMO_LEN) {
+    const oldIdx = segs.findIndex((s, i) => i < segs.length - 1 && s.type === 'update');
+    if (oldIdx < 0) break;
+    segs.splice(oldIdx, 1);
   }
-  combined = head ? `${head}\n\n${blocks.join('\n\n')}` : blocks.join('\n\n');
+  combined = joinAll(segs);
   if (combined.length <= MAX_MEMO_LEN) return combined;
 
-  // head 自体が長い場合は更新行を短縮して末尾へ残し、head（手書き＋自動ブロック末尾）は壊さない
-  const room = MAX_MEMO_LEN - head.length - 4;
-  if (room >= 24) return `${head}\n\n${entry.slice(0, room - 1)}…`;
-  return head;
+  // 古い更新をすべて間引いても収まらない場合は、head と手書き領域をすべて残し、今回の追記を短縮または省く
+  segs.pop();
+  const preserved = joinAll(segs);
+  const sepLen = preserved ? 2 : 0;
+  const room = MAX_MEMO_LEN - preserved.length - sepLen;
+  if (room >= 24) return preserved ? `${preserved}\n\n${entry.slice(0, room - 1)}…` : `${entry.slice(0, room - 1)}…`;
+  return preserved;
 }
 
 /**
@@ -338,8 +389,9 @@ export function summarizeWebclassMemoForMail(memo) {
   const parts = [pick('科目'), pick('種類'), pick('提出状況')].filter(Boolean);
   const summary = parts.length ? `[WebClass] ${parts.join('／')}` : '[WebClass] 自動取得';
 
-  const latestUpdate = after
-    ? after.split(/\n{2,}(?=【WebClass更新 )/).filter(Boolean).slice(-1)[0].replace(/\s+/g, ' ').trim()
+  const updateBlocks = after ? splitWebclassTail(after).filter((s) => s.type === 'update') : [];
+  const latestUpdate = updateBlocks.length
+    ? updateBlocks[updateBlocks.length - 1].text.replace(/\s+/g, ' ').trim()
     : '';
 
   const out = [];

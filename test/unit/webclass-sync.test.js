@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import worker from '../../worker/src/index.js';
 import { CRON_DIGEST, previewMail, runScheduled } from '../../worker/src/jobs.js';
 import { runMaintenance } from '../../worker/src/maintenance.js';
-import { FAIL_MAIL_THRESHOLD, SYNC_STALE_MAX_SEC, SYNC_STALE_SEC, WC_AUTO_END, WC_AUTO_START, sanitizeBodyText, summarizeWebclassMemoForMail, webclassStaleNote } from '../../worker/src/webclass-sync.js';
+import { FAIL_MAIL_THRESHOLD, SYNC_STALE_MAX_SEC, SYNC_STALE_SEC, WC_AUTO_END, WC_AUTO_START, appendWebclassUpdate, sanitizeBodyText, summarizeWebclassMemoForMail, webclassStaleNote } from '../../worker/src/webclass-sync.js';
 import { parseNow } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
 
@@ -1252,3 +1252,34 @@ test('取り込みの状況（summary）は APP_KEY で読める。取り込み�
   assert.equal(body.state, 'failed');
   assert.equal(body.failures[0].text, 'ログイン切れのため取り込めませんでした');
 });
+
+test('appendWebclassUpdate: 長い手書きメモ（欄の前・後ろ・更新の間）を消さず、古い更新ブロックだけ間引く（#255）', () => {
+  const auto = `${WC_AUTO_START}\n【科目】架空情報システム概論\n${'あ'.repeat(1200)}\n${WC_AUTO_END}`;
+
+  // 1. 自動取得欄のすぐ後ろに長い手書きメモがある場合
+  const memoAfter = `${auto}\n\n【自分のメモ】${'い'.repeat(2700)}`;
+  const r1 = appendWebclassUpdate(memoAfter, '2026/12/27 09:00', ['締切変更：A → B']);
+  assert.ok(r1.length <= 4000, `上限以内: ${r1.length}`);
+  assert.ok(r1.includes(`【自分のメモ】${'い'.repeat(2700)}`), '欄のすぐ後ろの手書きメモがまるごと残る');
+
+  // 2. 更新ブロックの後ろ・間に書いた手書きメモも残し、古い更新ブロックから先に間引く
+  let m = `【前の手書き】重要メモ\n\n${auto}\n\n【欄の直後の手書き】消えないで`;
+  m = appendWebclassUpdate(m, '2026/12/20 09:00', [`更新1：${'う'.repeat(800)}`]);
+  m = `${m}\n\n【更新の後ろの手書き】${'え'.repeat(900)}`;
+  m = appendWebclassUpdate(m, '2026/12/21 09:00', [`更新2：${'お'.repeat(800)}`]);
+  m = appendWebclassUpdate(m, '2026/12/22 09:00', [`更新3：${'か'.repeat(500)}`]);
+  assert.ok(m.length <= 4000, `上限以内: ${m.length}`);
+  assert.ok(m.includes('【前の手書き】重要メモ'), '欄の前の手書きが残る');
+  assert.ok(m.includes('【欄の直後の手書き】消えないで'), '欄の後ろの手書きが残る');
+  assert.ok(m.includes(`【更新の後ろの手書き】${'え'.repeat(900)}`), '更新の後ろの手書きが残る');
+  assert.ok(!m.includes('【WebClass更新 2026/12/20 09:00】'), 'いちばん古い更新1が先に間引かれる');
+  assert.ok(m.includes('【WebClass更新 2026/12/22 09:00】'), '最新の更新3は残る');
+
+  // 3. summarizeWebclassMemoForMail も後ろの手書きメモを最新更新と混同しない
+  const mailSummary = summarizeWebclassMemoForMail(
+    `${WC_AUTO_START}\n【科目】架空科目\n【種類】課題\n【提出状況】未提出\n${WC_AUTO_END}\n\n【WebClass更新 2026/12/20 09:00】\n・締切変更：A → B\n\n後ろに書いた手書きメモ`,
+  );
+  assert.match(mailSummary, /【WebClass更新 2026\/12\/20 09:00】 ・締切変更：A → B$/);
+  assert.doesNotMatch(mailSummary, /後ろに書いた手書きメモ/);
+});
+
