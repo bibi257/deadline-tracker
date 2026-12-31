@@ -110,11 +110,15 @@ function shiftToDay(it, dateKey){
 function monthEndRule(it, due, begin){
   if(it.rep!=="monthly" && it.rep!=="yearly") return "";
   var a=anchorDayOf(it);
-  if(a<29) return "";
   var first;
   if(it.allDay){ var s0=it.start?new Date(it.start):due; first={y:s0.getFullYear(), m:s0.getMonth(), d:s0.getDate()}; }
   else first={y:begin.getUTCFullYear(), m:begin.getUTCMonth(), d:begin.getUTCDate()};
   var diff=Math.round((Date.UTC(due.getFullYear(),due.getMonth(),due.getDate())-Date.UTC(first.y,first.m,first.d))/86400000);
+  // 毎月・毎年1日の早朝（時刻つき）は UTC で前月末日になるため、「前月の末日」で指定する（#245。worker/src/ics.js と同じ規則）
+  if(!it.allDay && due.getDate()===1 && a===1 && diff===1 && first.m!==due.getMonth()){
+    return it.rep==="yearly" ? ";BYMONTH="+(first.m+1)+";BYMONTHDAY=-1" : ";BYMONTHDAY=-1";
+  }
+  if(a<29) return "";
   if(diff<0 || a-diff<1 || first.m!==due.getMonth()) return ""; // 月をまたぐ期間つきなどは従来どおり
   var rule=";BYMONTHDAY="+(a-diff)+","+(-(1+diff))+";BYSETPOS=1";
   return it.rep==="yearly" ? ";BYMONTH="+(first.m+1)+rule : rule;
