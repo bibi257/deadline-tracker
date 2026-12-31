@@ -304,11 +304,24 @@ function quickActionsPanel(){
   return el;
 }
 
+/* 端末のタイムゾーンが日本時間（UTC+9 / getTimezoneOffset()===-540）以外なら、
+   通知・集計が日本時間基準であることの案内文を返す。JST のときは ""（#265） */
+function nonJstNoticeText(offsetMin){
+  var m=typeof offsetMin==="number" ? offsetMin : new Date().getTimezoneOffset();
+  if(m===-540) return "";
+  var sign=m<=0?"+":"-";
+  var abs=Math.abs(m), hh=Math.floor(abs/60), mm=abs%60;
+  var utc="UTC"+sign+String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0");
+  return "この端末のタイムゾーンは "+utc+" です。通知・集計は日本時間（UTC+09:00）基準のため、日付が1日ずれることがあります。";
+}
+
 function renderSettings(){
   // 保存先の判定（欄の状態に使う）。終わったら描き直す。欄より前に呼ぶ
   if(CF===null) cfDetect().then(function(){ if(CF!==null && view==="set") render(); });
   // よく使うもの：目次とグループより前（画面のいちばん上）に置く
   main.appendChild(quickActionsPanel());
+  var tzNote=nonJstNoticeText();
+  if(tzNote) main.appendChild(h('<div class="sec tz-notice" role="status"><p class="note m0">'+escHtml(tzNote)+'</p></div>'));
   // 節は、よく使う・困ったときに見る順のグループに並べる（作る順番は変えず、置き先だけを決める）
   var groups={sync:[],notify:[],cat:[],display:[],data:[],about:[]};
   function put(g,el){ groups[g].push(el); }
