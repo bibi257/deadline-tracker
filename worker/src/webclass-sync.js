@@ -645,13 +645,23 @@ function reopenAutoDone(data, existing) {
   }
 }
 
+function sameIsoDue(a, b) {
+  const pa = a || '';
+  const pb = b || '';
+  if (pa === pb) return true;
+  if (!pa || !pb) return false;
+  const ta = Date.parse(pa);
+  const tb = Date.parse(pb);
+  return !Number.isNaN(ta) && !Number.isNaN(tb) && ta === tb;
+}
+
 function buildDiffLines(state, incoming, wasMissing) {
   const diffs = [];
   if (wasMissing) diffs.push('WebClass上で再表示されました');
   if (state.last_title !== incoming.title) diffs.push(`題名変更：${state.last_title} → ${incoming.title}`);
   const prevDue = state.last_due || '';
   const nextDue = incoming.dueAt || '';
-  if (prevDue !== nextDue) {
+  if (!sameIsoDue(prevDue, nextDue)) {
     const fmt = (iso) => (iso ? fmtJstDateTime(Date.parse(iso)) : 'なし');
     diffs.push(`締切変更：${fmt(prevDue)} → ${fmt(nextDue)}`);
   }
@@ -861,7 +871,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
     if (dueConflictsStart) userModified = true;
     const diffs = buildDiffLines(st, inc, wasMissing);
     existing.memo = appendWebclassUpdate(existing.memo, syncAtText, diffs);
-    if ((st.last_due || '') !== (inc.dueAt || '')) updateNewDue(existing, inc);
+    if (!sameIsoDue(st.last_due, inc.dueAt)) updateNewDue(existing, inc);
     existing.seq = (existing.seq || 0) + 1;
     summary.appended += 1;
   }
@@ -1201,3 +1211,49 @@ export async function getWebclassStatus(env) {
     })),
   };
 }
+
+/**
+ * 世代バックアップ復元や強制上書き（PUT /api/data?backup=1 / ?force=1）のあと、
+ * webclass_item_state のうち未削除（user_deleted = 0）の行を復元後のデータと突き合わせる。
+ * - 復元後の items にも trash にも無い行は、復元で消えた項目とみなして状態を消す（次の同期で再登録される）
+ * - 復元後の items にあるが内容ハッシュが変わった行（古い締切に戻った等）も状態を消す（次の同期で差分追記＋wcNewDue 通知）
+ * - user_deleted = 1 の行（利用者が削除した項目）は触らず、復活させない
+ */
+export async function reconcileWebclassStateAfterRestore(env, data) {
+  let rows;
+  try {
+    ({ results: rows } = await env.DB.prepare('SELECT wc_key, item_id, last_item_hash FROM webclass_item_state WHERE user_deleted = 0').all());
+  } catch {
+    return 0;
+  }
+  if (!rows || !rows.length) return 0;
+  const byWcKey = new Map();
+  const byId = new Map();
+  for (const it of (Array.isArray(data?.items) ? data.items : [])) {
+    if (!isObj(it)) continue;
+    if (it.id !== undefined) byId.set(it.id, it);
+    if (isStr(it.wcKey) && it.wcKey) byWcKey.set(it.wcKey, it);
+  }
+  const trashWcKeys = new Set();
+  const trashIds = new Set();
+  for (const t of (Array.isArray(data?.trash) ? data.trash : [])) {
+    const it = isObj(t?.item) ? t.item : (isObj(t) ? t : null);
+    if (!it) continue;
+    if (it.id !== undefined) trashIds.add(it.id);
+    if (isStr(it.wcKey) && it.wcKey) trashWcKeys.add(it.wcKey);
+  }
+  const toDelete = [];
+  for (const st of rows) {
+    const existing = byWcKey.get(st.wc_key) || byId.get(st.item_id);
+    if (!existing) {
+      if (trashWcKeys.has(st.wc_key) || trashIds.has(st.item_id)) continue;
+      toDelete.push(st.wc_key);
+    } else if (itemHash(existing) !== st.last_item_hash) {
+      toDelete.push(st.wc_key);
+    }
+  }
+  if (!toDelete.length) return 0;
+  await env.DB.batch(toDelete.map((k) => env.DB.prepare('DELETE FROM webclass_item_state WHERE wc_key = ?').bind(k)));
+  return toDelete.length;
+}
+

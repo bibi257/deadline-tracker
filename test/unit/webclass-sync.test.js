@@ -1355,5 +1355,63 @@ test('拡張で登録した課題に CSV 互換の wc キーを付与し、未�
   assert.equal(doc.data.items[0].wc, `架空情報システム概論(202600000000000001)\n${longTitle}`);
 });
 
+test('世代バックアップ復元後、消えた WebClass 課題は再登録され、古い締切は wcNewDue で知らされ、ユーザー削除済みは復活しない（#248）', async () => {
+  const { call, getDoc, putDoc, clock } = await setup();
+  const base = makeBatch().items[0];
+  const item1Day1 = { ...base, wcKey: 'c1:m1', title: '課題1', dueAt: '2026-12-22T23:59:00+09:00' };
+  const item3Del = { ...base, wcKey: 'c1:m3', title: '削除する課題', dueAt: '2026-12-23T23:59:00+09:00' };
+  const item4Keep = { ...base, wcKey: 'c1:m4', title: '変わらない課題', dueAt: '2026-12-25T23:59:00+09:00' };
+
+  // 1日目: 課題1・課題3・課題4を同期
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ items: [item1Day1, item3Del, item4Keep] }) });
+  let doc = await getDoc();
+  assert.equal(doc.data.items.length, 3);
+
+  // 利用者が課題3を削除し、ゴミ箱も空にして通常保存 → 同期で user_deleted=1 を確定
+  doc.data.items = doc.data.items.filter((x) => x.wcKey !== 'c1:m3');
+  doc.data.trash = [];
+  await putDoc(doc.data, doc.rev);
+  clock.t += 600;
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ items: [item1Day1, item3Del, item4Keep] }) });
+  const day1Snap = (await getDoc()).data;
+
+  // 2日目: 課題1の締切が 12/19 に早まり、課題2（12/24）が追加される
+  const item1Day2 = { ...item1Day1, dueAt: '2026-12-19T23:59:00+09:00' };
+  const item2Day2 = { ...base, wcKey: 'c1:m2', title: '課題2', dueAt: '2026-12-24T23:59:00+09:00' };
+  clock.t += 86400;
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ items: [item1Day2, item2Day2, item3Del, item4Keep] }) });
+  doc = await getDoc();
+  assert.equal(doc.data.items.length, 3, '課題1・課題2・課題4の3件');
+
+  // 1日目の世代バックアップに戻す（cfRestoreSnapshot と同じく PUT /api/data?backup=1）
+  const restoreRes = await call('PUT', '/api/data?backup=1', {
+    key: APP_KEY,
+    headers: { 'If-Match': String(doc.rev) },
+    body: { ...day1Snap, updatedAt: '2026-12-18T00:00:00.000Z' },
+  });
+  assert.equal(restoreRes.status, 200);
+
+  // 復元後の同期（WebClass 側は2日目と同じ状態）
+  clock.t += 3600;
+  const rAfter = await call('POST', '/api/webclass/sync', {
+    body: makeBatch({ items: [item1Day2, item2Day2, item3Del, item4Keep] }),
+  });
+  assert.equal(rAfter.status, 200);
+  assert.equal(rAfter.body.summary.added, 1, '復元で消えた課題2が再登録される');
+  assert.equal(rAfter.body.summary.appended, 1, '古い締切に戻った課題1は差分追記＋wcNewDue で知らせる');
+  assert.equal(rAfter.body.summary.unchanged, 1, '変化の無い課題4は余計な更新をしない');
+  assert.equal(rAfter.body.summary.skippedDeleted, 1, '利用者が削除した課題3は復活させない');
+
+  doc = await getDoc();
+  const it1 = doc.data.items.find((x) => x.wcKey === 'c1:m1');
+  const it2 = doc.data.items.find((x) => x.wcKey === 'c1:m2');
+  const it3 = doc.data.items.find((x) => x.wcKey === 'c1:m3');
+  assert.ok(it2, '課題2が存在する');
+  assert.equal(it2.due, '2026-12-24T14:59:00.000Z');
+  assert.equal(it1.wcNewDue, '2026-12-19T14:59:00.000Z', '課題1の新しい締切が wcNewDue で知らされる');
+  assert.equal(it3, undefined, '課題3は復活しない');
+});
+
+
 
 
