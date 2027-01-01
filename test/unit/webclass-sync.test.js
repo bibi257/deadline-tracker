@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import worker from '../../worker/src/index.js';
 import { CRON_DIGEST, previewMail, runScheduled } from '../../worker/src/jobs.js';
 import { runMaintenance } from '../../worker/src/maintenance.js';
-import { FAIL_MAIL_THRESHOLD, SYNC_STALE_MAX_SEC, SYNC_STALE_SEC, WC_AUTO_END, WC_AUTO_START, sanitizeBodyText, summarizeWebclassMemoForMail, webclassStaleNote } from '../../worker/src/webclass-sync.js';
+import { FAIL_MAIL_THRESHOLD, SYNC_STALE_MAX_SEC, SYNC_STALE_SEC, WC_AUTO_END, WC_AUTO_START, appendWebclassUpdate, sanitizeBodyText, summarizeWebclassMemoForMail, webclassStaleNote } from '../../worker/src/webclass-sync.js';
 import { parseNow } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
 
@@ -1252,3 +1252,166 @@ test('取り込みの状況（summary）は APP_KEY で読める。取り込み�
   assert.equal(body.state, 'failed');
   assert.equal(body.failures[0].text, 'ログイン切れのため取り込めませんでした');
 });
+
+test('appendWebclassUpdate: 長い手書きメモ（欄の前・後ろ・更新の間）を消さず、古い更新ブロックだけ間引く（#255）', () => {
+  const auto = `${WC_AUTO_START}\n【科目】架空情報システム概論\n${'あ'.repeat(1200)}\n${WC_AUTO_END}`;
+
+  // 1. 自動取得欄のすぐ後ろに長い手書きメモがある場合
+  const memoAfter = `${auto}\n\n【自分のメモ】${'い'.repeat(2700)}`;
+  const r1 = appendWebclassUpdate(memoAfter, '2026/12/27 09:00', ['締切変更：A → B']);
+  assert.ok(r1.length <= 4000, `上限以内: ${r1.length}`);
+  assert.ok(r1.includes(`【自分のメモ】${'い'.repeat(2700)}`), '欄のすぐ後ろの手書きメモがまるごと残る');
+
+  // 2. 更新ブロックの後ろ・間に書いた手書きメモも残し、古い更新ブロックから先に間引く
+  let m = `【前の手書き】重要メモ\n\n${auto}\n\n【欄の直後の手書き】消えないで`;
+  m = appendWebclassUpdate(m, '2026/12/20 09:00', [`更新1：${'う'.repeat(800)}`]);
+  m = `${m}\n\n【更新の後ろの手書き】${'え'.repeat(900)}`;
+  m = appendWebclassUpdate(m, '2026/12/21 09:00', [`更新2：${'お'.repeat(800)}`]);
+  m = appendWebclassUpdate(m, '2026/12/22 09:00', [`更新3：${'か'.repeat(500)}`]);
+  assert.ok(m.length <= 4000, `上限以内: ${m.length}`);
+  assert.ok(m.includes('【前の手書き】重要メモ'), '欄の前の手書きが残る');
+  assert.ok(m.includes('【欄の直後の手書き】消えないで'), '欄の後ろの手書きが残る');
+  assert.ok(m.includes(`【更新の後ろの手書き】${'え'.repeat(900)}`), '更新の後ろの手書きが残る');
+  assert.ok(!m.includes('【WebClass更新 2026/12/20 09:00】'), 'いちばん古い更新1が先に間引かれる');
+  assert.ok(m.includes('【WebClass更新 2026/12/22 09:00】'), '最新の更新3は残る');
+
+  // 3. summarizeWebclassMemoForMail も後ろの手書きメモを最新更新と混同しない
+  const mailSummary = summarizeWebclassMemoForMail(
+    `${WC_AUTO_START}\n【科目】架空科目\n【種類】課題\n【提出状況】未提出\n${WC_AUTO_END}\n\n【WebClass更新 2026/12/20 09:00】\n・締切変更：A → B\n\n後ろに書いた手書きメモ`,
+  );
+  assert.match(mailSummary, /【WebClass更新 2026\/12\/20 09:00】 ・締切変更：A → B$/);
+  assert.doesNotMatch(mailSummary, /後ろに書いた手書きメモ/);
+});
+
+test('CSV 登録課題の初回同期（linkLegacyCsvItem）で締切が違うときは wcNewDue を付け、同じ・完了済みは付けない（#254）', async () => {
+  const legacyDoc = {
+    items: [
+      {
+        id: 'csv-early', title: '第5回 設計レポート', due: '2026-12-31T14:59:00.000Z',
+        cat: '課題', rep: 'none', repCount: 0, memo: 'コース：架空情報システム概論', done: false,
+        wc: '架空情報システム概論(202600000000000001)\n第5回 設計レポート',
+      },
+      {
+        id: 'csv-same', title: '締切一致レポート', due: '2026-12-20T14:59:00.000Z',
+        cat: '課題', rep: 'none', repCount: 0, memo: '', done: false,
+        wc: '架空情報システム概論(202600000000000001)\n締切一致レポート',
+      },
+      {
+        id: 'csv-done', title: '完了済みレポート', due: '2026-12-31T14:59:00.000Z',
+        cat: '課題', rep: 'none', repCount: 0, memo: '', done: true,
+        wc: '架空情報システム概論(202600000000000001)\n完了済みレポート',
+      },
+    ],
+    categories: ['課題', '提出物', 'その他'],
+    completions: [],
+    updatedAt: '2026-12-16T00:00:00.000Z',
+  };
+  const { call, getDoc } = await setup(legacyDoc);
+  const baseItem = makeBatch().items[0];
+  const r = await call('POST', '/api/webclass/sync', {
+    body: makeBatch({
+      items: [
+        { ...baseItem, wcKey: 'c1:m1', title: '第5回 設計レポート', dueAt: '2026-12-28T17:00:00+09:00' },
+        { ...baseItem, wcKey: 'c1:m2', title: '締切一致レポート', dueAt: '2026-12-20T23:59:00+09:00' },
+        { ...baseItem, wcKey: 'c1:m3', title: '完了済みレポート', dueAt: '2026-12-28T17:00:00+09:00' },
+      ],
+    }),
+  });
+  assert.equal(r.body.summary.linkedLegacy, 3);
+  const items = (await getDoc()).data.items;
+  const early = items.find((x) => x.id === 'csv-early');
+  const same = items.find((x) => x.id === 'csv-same');
+  const doneIt = items.find((x) => x.id === 'csv-done');
+  assert.equal(early.due, '2026-12-31T14:59:00.000Z', '元の締切は上書きしない');
+  assert.equal(early.wcNewDue, '2026-12-28T08:00:00.000Z', '早まった締切を wcNewDue で知らせる');
+  assert.equal(same.wcNewDue, undefined, '締切が同じなら wcNewDue は付けない');
+  assert.equal(doneIt.wcNewDue, undefined, '完了済みなら wcNewDue は付けない');
+});
+
+test('拡張で登録した課題に CSV 互換の wc キーを付与し、未設定の既存拡張項目にも次の同期で補完する（#252）', async () => {
+  const { call, getDoc, putDoc, clock } = await setup();
+  // 1. 新規同期で wc が設定される（80字超の題名でも wc は切り詰め前の題名を使う）
+  const longTitle = `${'長'.repeat(85)}レポート`;
+  await call('POST', '/api/webclass/sync', {
+    body: makeBatch({
+      items: [{ ...makeBatch().items[0], title: longTitle }],
+    }),
+  });
+  let doc = await getDoc();
+  assert.equal(doc.data.items.length, 1);
+  assert.equal(doc.data.items[0].wc, `架空情報システム概論(202600000000000001)\n${longTitle}`);
+
+  // 2. 旧版で取り込まれた wc 無し項目にも、内容変化なしの次同期で wc が補完される
+  delete doc.data.items[0].wc;
+  await putDoc(doc.data, doc.rev);
+  clock.t += 600;
+  const r2 = await call('POST', '/api/webclass/sync', {
+    body: makeBatch({
+      items: [{ ...makeBatch().items[0], title: longTitle }],
+    }),
+  });
+  assert.equal(r2.body.docsChanged, true, 'wc 補完分が保存される');
+  doc = await getDoc();
+  assert.equal(doc.data.items[0].wc, `架空情報システム概論(202600000000000001)\n${longTitle}`);
+});
+
+test('世代バックアップ復元後、消えた WebClass 課題は再登録され、古い締切は wcNewDue で知らされ、ユーザー削除済みは復活しない（#248）', async () => {
+  const { call, getDoc, putDoc, clock } = await setup();
+  const base = makeBatch().items[0];
+  const item1Day1 = { ...base, wcKey: 'c1:m1', title: '課題1', dueAt: '2026-12-22T23:59:00+09:00' };
+  const item3Del = { ...base, wcKey: 'c1:m3', title: '削除する課題', dueAt: '2026-12-23T23:59:00+09:00' };
+  const item4Keep = { ...base, wcKey: 'c1:m4', title: '変わらない課題', dueAt: '2026-12-25T23:59:00+09:00' };
+
+  // 1日目: 課題1・課題3・課題4を同期
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ items: [item1Day1, item3Del, item4Keep] }) });
+  let doc = await getDoc();
+  assert.equal(doc.data.items.length, 3);
+
+  // 利用者が課題3を削除し、ゴミ箱も空にして通常保存 → 同期で user_deleted=1 を確定
+  doc.data.items = doc.data.items.filter((x) => x.wcKey !== 'c1:m3');
+  doc.data.trash = [];
+  await putDoc(doc.data, doc.rev);
+  clock.t += 600;
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ items: [item1Day1, item3Del, item4Keep] }) });
+  const day1Snap = (await getDoc()).data;
+
+  // 2日目: 課題1の締切が 12/19 に早まり、課題2（12/24）が追加される
+  const item1Day2 = { ...item1Day1, dueAt: '2026-12-19T23:59:00+09:00' };
+  const item2Day2 = { ...base, wcKey: 'c1:m2', title: '課題2', dueAt: '2026-12-24T23:59:00+09:00' };
+  clock.t += 86400;
+  await call('POST', '/api/webclass/sync', { body: makeBatch({ items: [item1Day2, item2Day2, item3Del, item4Keep] }) });
+  doc = await getDoc();
+  assert.equal(doc.data.items.length, 3, '課題1・課題2・課題4の3件');
+
+  // 1日目の世代バックアップに戻す（cfRestoreSnapshot と同じく PUT /api/data?backup=1）
+  const restoreRes = await call('PUT', '/api/data?backup=1', {
+    key: APP_KEY,
+    headers: { 'If-Match': String(doc.rev) },
+    body: { ...day1Snap, updatedAt: '2026-12-18T00:00:00.000Z' },
+  });
+  assert.equal(restoreRes.status, 200);
+
+  // 復元後の同期（WebClass 側は2日目と同じ状態）
+  clock.t += 3600;
+  const rAfter = await call('POST', '/api/webclass/sync', {
+    body: makeBatch({ items: [item1Day2, item2Day2, item3Del, item4Keep] }),
+  });
+  assert.equal(rAfter.status, 200);
+  assert.equal(rAfter.body.summary.added, 1, '復元で消えた課題2が再登録される');
+  assert.equal(rAfter.body.summary.appended, 1, '古い締切に戻った課題1は差分追記＋wcNewDue で知らせる');
+  assert.equal(rAfter.body.summary.unchanged, 1, '変化の無い課題4は余計な更新をしない');
+  assert.equal(rAfter.body.summary.skippedDeleted, 1, '利用者が削除した課題3は復活させない');
+
+  doc = await getDoc();
+  const it1 = doc.data.items.find((x) => x.wcKey === 'c1:m1');
+  const it2 = doc.data.items.find((x) => x.wcKey === 'c1:m2');
+  const it3 = doc.data.items.find((x) => x.wcKey === 'c1:m3');
+  assert.ok(it2, '課題2が存在する');
+  assert.equal(it2.due, '2026-12-24T14:59:00.000Z');
+  assert.equal(it1.wcNewDue, '2026-12-19T14:59:00.000Z', '課題1の新しい締切が wcNewDue で知らされる');
+  assert.equal(it3, undefined, '課題3は復活しない');
+});
+
+
+
+

@@ -292,8 +292,47 @@ function savedDetail(memo) {
 }
 
 /**
+ * 備考末尾の領域を「【WebClass更新 ...】見出し＋続く・行」の更新ブロックと、
+ * それ以外の手書きメモに分解する。
+ * 注意: 更新ブロックの直下に空行なしで「・」から始まる行を手書きした場合は
+ * 更新ブロックの一部とみなされる（空行で区切られた部分・または「・」以外の行を手書きとして扱う）。
+ */
+function splitWebclassTail(text) {
+  const trimmed = isStr(text) ? text.trim() : '';
+  if (!trimmed) return [];
+  const segs = [];
+  for (const para of trimmed.split(/\n{2,}/)) {
+    const lines = para.split('\n');
+    let userBuf = [];
+    const flushUser = () => {
+      const t = userBuf.join('\n').trim();
+      if (t) segs.push({ type: 'user', text: t });
+      userBuf = [];
+    };
+    for (let i = 0; i < lines.length; ) {
+      if (lines[i].startsWith('【WebClass更新 ')) {
+        flushUser();
+        const upd = [lines[i]];
+        i += 1;
+        while (i < lines.length && lines[i].startsWith('・')) {
+          upd.push(lines[i]);
+          i += 1;
+        }
+        segs.push({ type: 'update', text: upd.join('\n') });
+      } else {
+        userBuf.push(lines[i]);
+        i += 1;
+      }
+    }
+    flushUser();
+  }
+  return segs;
+}
+
+/**
  * 変更済み項目の備考末尾に更新履歴を追記する。
- * ユーザーの手書き領域・自動ブロックのリンクと終了マーカーは維持し、上限超過時は古い【WebClass更新 ...】から間引く。
+ * ユーザーの手書き領域（自動ブロックの前・後ろ・更新ブロックの間）と自動ブロック本体は維持し、
+ * 上限超過時は古い【WebClass更新 ...】ブロックのみを先頭から間引く。
  */
 export function appendWebclassUpdate(currentMemo, syncAtText, diffLines) {
   const base = isStr(currentMemo) ? currentMemo.trimEnd() : '';
@@ -303,20 +342,32 @@ export function appendWebclassUpdate(currentMemo, syncAtText, diffLines) {
 
   const endIdx = base.indexOf(WC_AUTO_END);
   const splitAt = endIdx >= 0 ? endIdx + WC_AUTO_END.length : 0;
-  const head = splitAt > 0 ? base.slice(0, splitAt).trimEnd() : base;
-  const tail = splitAt > 0 ? base.slice(splitAt).trim() : '';
-  const blocks = tail ? tail.split(/\n{2,}(?=【WebClass更新 )/).filter(Boolean) : [];
-  blocks.push(entry);
-  while (blocks.length > 1 && `${head}\n\n${blocks.join('\n\n')}`.length > MAX_MEMO_LEN) {
-    blocks.shift();
+  const head = splitAt > 0 ? base.slice(0, splitAt).trimEnd() : '';
+  const tail = splitAt > 0 ? base.slice(splitAt).trim() : base;
+  const segs = splitWebclassTail(tail);
+  const joinAll = (list) => {
+    const parts = [];
+    if (head) parts.push(head);
+    for (const s of list) parts.push(s.text);
+    return parts.join('\n\n');
+  };
+
+  segs.push({ type: 'update', text: entry });
+  while (joinAll(segs).length > MAX_MEMO_LEN) {
+    const oldIdx = segs.findIndex((s, i) => i < segs.length - 1 && s.type === 'update');
+    if (oldIdx < 0) break;
+    segs.splice(oldIdx, 1);
   }
-  combined = head ? `${head}\n\n${blocks.join('\n\n')}` : blocks.join('\n\n');
+  combined = joinAll(segs);
   if (combined.length <= MAX_MEMO_LEN) return combined;
 
-  // head 自体が長い場合は更新行を短縮して末尾へ残し、head（手書き＋自動ブロック末尾）は壊さない
-  const room = MAX_MEMO_LEN - head.length - 4;
-  if (room >= 24) return `${head}\n\n${entry.slice(0, room - 1)}…`;
-  return head;
+  // 古い更新をすべて間引いても収まらない場合は、head と手書き領域をすべて残し、今回の追記を短縮または省く
+  segs.pop();
+  const preserved = joinAll(segs);
+  const sepLen = preserved ? 2 : 0;
+  const room = MAX_MEMO_LEN - preserved.length - sepLen;
+  if (room >= 24) return preserved ? `${preserved}\n\n${entry.slice(0, room - 1)}…` : `${entry.slice(0, room - 1)}…`;
+  return preserved;
 }
 
 /**
@@ -338,8 +389,9 @@ export function summarizeWebclassMemoForMail(memo) {
   const parts = [pick('科目'), pick('種類'), pick('提出状況')].filter(Boolean);
   const summary = parts.length ? `[WebClass] ${parts.join('／')}` : '[WebClass] 自動取得';
 
-  const latestUpdate = after
-    ? after.split(/\n{2,}(?=【WebClass更新 )/).filter(Boolean).slice(-1)[0].replace(/\s+/g, ' ').trim()
+  const updateBlocks = after ? splitWebclassTail(after).filter((s) => s.type === 'update') : [];
+  const latestUpdate = updateBlocks.length
+    ? updateBlocks[updateBlocks.length - 1].text.replace(/\s+/g, ' ').trim()
     : '';
 
   const out = [];
@@ -593,13 +645,23 @@ function reopenAutoDone(data, existing) {
   }
 }
 
+function sameIsoDue(a, b) {
+  const pa = a || '';
+  const pb = b || '';
+  if (pa === pb) return true;
+  if (!pa || !pb) return false;
+  const ta = Date.parse(pa);
+  const tb = Date.parse(pb);
+  return !Number.isNaN(ta) && !Number.isNaN(tb) && ta === tb;
+}
+
 function buildDiffLines(state, incoming, wasMissing) {
   const diffs = [];
   if (wasMissing) diffs.push('WebClass上で再表示されました');
   if (state.last_title !== incoming.title) diffs.push(`題名変更：${state.last_title} → ${incoming.title}`);
   const prevDue = state.last_due || '';
   const nextDue = incoming.dueAt || '';
-  if (prevDue !== nextDue) {
+  if (!sameIsoDue(prevDue, nextDue)) {
     const fmt = (iso) => (iso ? fmtJstDateTime(Date.parse(iso)) : 'なし');
     diffs.push(`締切変更：${fmt(prevDue)} → ${fmt(nextDue)}`);
   }
@@ -658,6 +720,7 @@ function linkLegacyCsvItem(data, legacyByKey, itemByWcKey, stateByKey, inc, auto
     pushAutoCompletion(data, existing, nowIso);
     summary.autoCompleted += 1;
   }
+  updateNewDue(existing, inc);
   existing.seq = (existing.seq || 0) + 1;
   summary.linkedLegacy += 1;
   itemByWcKey.set(inc.wcKey, existing);
@@ -694,6 +757,7 @@ function createNewWebclassItem(data, items, categories, itemByWcKey, itemById, s
     created: nowIso,
     src: payload.source || 'webclass-ext',
     wcKey: inc.wcKey,
+    wc: legacyWcKey(inc.courseRaw || inc.courseName, inc.title),
   };
   items.push(newItem);
   if (hasDue && done) {
@@ -760,13 +824,20 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
   const dueConflictsStart = !!(existing.start && inc.dueAt && Date.parse(existing.start) > Date.parse(inc.dueAt));
   const reopenAuto = !dueConflictsStart && shouldReopenAutoDone(data, existing, st, inc, userModified, contentChanged, nowSec);
 
+  const expectedWc = legacyWcKey(inc.courseRaw || inc.courseName, inc.title);
+  let wcBackfilled = false;
+  if ((!isStr(existing.wc) || !existing.wc) && expectedWc.trim()) {
+    existing.wc = expectedWc;
+    wcBackfilled = true;
+  }
+
   if (!contentChanged && !reopenAuto) {
     summary.unchanged += 1;
-    if (!stateChanged) return { docsChanged: false, nextState: null };
+    if (!stateChanged) return { docsChanged: wcBackfilled, nextState: null };
     st.user_modified = userModified ? 1 : 0;
     st.reopened_by_user = reopened ? 1 : 0;
     st.updated_at = nowSec;
-    return { docsChanged: false, nextState: st };
+    return { docsChanged: wcBackfilled, nextState: st };
   }
 
   // 提出済みによる自動完了（ただし手動で未完了へ戻した場合は再完了しない。手動完了は絶対に未完了へ戻さない）
@@ -786,6 +857,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
 
   if (!userModified && !dueConflictsStart) {
     existing.title = clipTitle(inc.title);
+    if (expectedWc.trim()) existing.wc = expectedWc;
     if (inc.dueAt) {
       existing.due = new Date(inc.dueAt).toISOString();
       delete existing.allDay;
@@ -799,7 +871,7 @@ function updateExistingWebclassItem(data, existing, st, stateByKey, inc, autoHas
     if (dueConflictsStart) userModified = true;
     const diffs = buildDiffLines(st, inc, wasMissing);
     existing.memo = appendWebclassUpdate(existing.memo, syncAtText, diffs);
-    if ((st.last_due || '') !== (inc.dueAt || '')) updateNewDue(existing, inc);
+    if (!sameIsoDue(st.last_due, inc.dueAt)) updateNewDue(existing, inc);
     existing.seq = (existing.seq || 0) + 1;
     summary.appended += 1;
   }
@@ -1139,3 +1211,49 @@ export async function getWebclassStatus(env) {
     })),
   };
 }
+
+/**
+ * 世代バックアップ復元や強制上書き（PUT /api/data?backup=1 / ?force=1）のあと、
+ * webclass_item_state のうち未削除（user_deleted = 0）の行を復元後のデータと突き合わせる。
+ * - 復元後の items にも trash にも無い行は、復元で消えた項目とみなして状態を消す（次の同期で再登録される）
+ * - 復元後の items にあるが内容ハッシュが変わった行（古い締切に戻った等）も状態を消す（次の同期で差分追記＋wcNewDue 通知）
+ * - user_deleted = 1 の行（利用者が削除した項目）は触らず、復活させない
+ */
+export async function reconcileWebclassStateAfterRestore(env, data) {
+  let rows;
+  try {
+    ({ results: rows } = await env.DB.prepare('SELECT wc_key, item_id, last_item_hash FROM webclass_item_state WHERE user_deleted = 0').all());
+  } catch {
+    return 0;
+  }
+  if (!rows || !rows.length) return 0;
+  const byWcKey = new Map();
+  const byId = new Map();
+  for (const it of (Array.isArray(data?.items) ? data.items : [])) {
+    if (!isObj(it)) continue;
+    if (it.id !== undefined) byId.set(it.id, it);
+    if (isStr(it.wcKey) && it.wcKey) byWcKey.set(it.wcKey, it);
+  }
+  const trashWcKeys = new Set();
+  const trashIds = new Set();
+  for (const t of (Array.isArray(data?.trash) ? data.trash : [])) {
+    const it = isObj(t?.item) ? t.item : (isObj(t) ? t : null);
+    if (!it) continue;
+    if (it.id !== undefined) trashIds.add(it.id);
+    if (isStr(it.wcKey) && it.wcKey) trashWcKeys.add(it.wcKey);
+  }
+  const toDelete = [];
+  for (const st of rows) {
+    const existing = byWcKey.get(st.wc_key) || byId.get(st.item_id);
+    if (!existing) {
+      if (trashWcKeys.has(st.wc_key) || trashIds.has(st.item_id)) continue;
+      toDelete.push(st.wc_key);
+    } else if (itemHash(existing) !== st.last_item_hash) {
+      toDelete.push(st.wc_key);
+    }
+  }
+  if (!toDelete.length) return 0;
+  await env.DB.batch(toDelete.map((k) => env.DB.prepare('DELETE FROM webclass_item_state WHERE wc_key = ?').bind(k)));
+  return toDelete.length;
+}
+

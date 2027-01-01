@@ -45,7 +45,7 @@ import { HttpError, readJson } from './http.js';
 import { DISCORD_SCHEMA, collect } from './discord.js';
 import { DISCORD_IMPORT_SCHEMA, getImage, getPending, postImport } from './discord-import.js';
 import { NOTES_WEEKLY_SCHEMA, getNotesWeekly, postNotesWeekly } from './notes-weekly.js';
-import { WEBCLASS_SYNC_SCHEMA, getWebclassStatus, getWebclassSummary, postWebclassFailure, postWebclassSync } from './webclass-sync.js';
+import { WEBCLASS_SYNC_SCHEMA, getWebclassStatus, getWebclassSummary, postWebclassFailure, postWebclassSync, reconcileWebclassStateAfterRestore } from './webclass-sync.js';
 
 const MIN_KEY_LENGTH = 24;
 const ITEM_STRING_KEYS = ['title', 'due', 'start', 'memo', 'place', 'cat', 'rep', 'pick', 'wc', 'wcDue', 'wcNewDue', 'wcKey', 'src', 'dmid', 'ev', 'sender', 'srv', 'conf', 'aiNote', 'addedAt', 'fromRep', 'fromRepKey', 'classId']; // 項目の中で、あれば文字列でなければならない値
@@ -401,6 +401,7 @@ async function putData(env, request, url) {
     throw new HttpError(409, '他の端末の更新があります。読み込んでからやり直してください', { rev: now2 });
   }
   const rev = await env.DB.prepare('SELECT rev FROM docs WHERE id = ?').bind(DOC_ID).first('rev');
+  if (backup || force) await reconcileWebclassStateAfterRestore(env, data);
   return json({ ok: true, rev, savedAt: t });
 }
 

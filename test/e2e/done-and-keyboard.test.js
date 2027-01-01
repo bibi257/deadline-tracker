@@ -150,3 +150,79 @@ test('今週と日の表示を、キーボードだけで開ける（#228）', a
   assert.equal(await page.locator('#fTitle').inputValue(), '統計の課題');
   await done();
 });
+
+test('日付ピッカーで矢印・PageUp/PageDown・Home/End が閉じずに動き、Enter で選べる（#256）', async () => {
+  const { page, card, done } = await app.open({
+    items: [item('a', '統計の課題', '12-22 15:00')],
+  });
+  await page.getByRole('button', { name: '登録' }).click();
+  await page.locator('#fDate').evaluate((el) => { el.value = '2026-01-31'; });
+  const btn = page.locator('#fDate-mdate');
+  const pop = page.locator('#fDate-calendar');
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await pop.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.date), '2026-01-31');
+
+  await page.keyboard.press('PageDown');
+  assert.equal(await pop.isVisible(), true, 'PageDown で閉じない');
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.date), '2026-02-28', '1/31 の翌月は 2/28 に丸める');
+
+  await page.keyboard.press('PageUp');
+  assert.equal(await pop.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.date), '2026-01-28');
+
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await pop.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.date), '2026-01-29');
+
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await pop.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.date), '2026-02-05');
+
+  await page.keyboard.press('Home');
+  assert.equal(await pop.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.date), '2026-02-01');
+
+  await page.keyboard.press('End');
+  assert.equal(await pop.isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.date), '2026-02-07');
+
+  await page.keyboard.press('Enter');
+  assert.equal(await pop.isVisible(), false);
+  assert.equal(await page.locator('#fDate').inputValue(), '2026-02-07');
+
+  // Escape と Tab と外クリックで閉じる
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await pop.isVisible(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await pop.isVisible(), false);
+
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await pop.isVisible(), true);
+  await page.keyboard.press('Tab');
+  assert.equal(await pop.isVisible(), false, 'Tab で外に出ると閉じる');
+
+  await btn.click();
+  assert.equal(await pop.isVisible(), true);
+  await page.locator('#fTitle').click();
+  assert.equal(await pop.isVisible(), false, '外を押すと閉じる');
+  await page.keyboard.press('Escape');
+
+  // カードの「別の日へ」でも矢印キーで動かして Enter で選べる
+  await card('統計の課題').getByRole('button', { name: 'ほかの操作' }).click();
+  await card('統計の課題').getByRole('button', { name: '別の日へ' }).click();
+  const movePop = card('統計の課題').locator('.mdate-pop');
+  assert.equal(await movePop.isVisible(), true);
+  const initialDate = await page.evaluate(() => document.activeElement?.dataset?.date);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await movePop.isVisible(), true, '別の日へでも矢印キーで閉じない');
+  const nextDate = await page.evaluate(() => document.activeElement?.dataset?.date);
+  assert.notEqual(nextDate, initialDate);
+  await page.keyboard.press('Enter');
+  assert.equal(await movePop.isVisible(), false);
+  await done();
+});
+
