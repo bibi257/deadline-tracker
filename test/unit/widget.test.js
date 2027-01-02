@@ -71,7 +71,7 @@ const allDayLastSecond = (title, k) => {
 };
 
 /** ウィジェットを作り、組み立てられた ListWidget を返す */
-async function run({ family = 'medium', events = [], hasCalendar = true, calendars = ['期日帳'] } = {}) {
+async function run({ family = 'medium', events = [], hasCalendar = true, calendars = ['期日帳'], widgetParameter = '' } = {}) {
   let captured = null;
   Color.made = [];
   const globals = {
@@ -89,7 +89,7 @@ async function run({ family = 'medium', events = [], hasCalendar = true, calenda
     ListWidget,
     Size,
     config: { runsInWidget: true, widgetFamily: family },
-    args: { widgetParameter: '' },
+    args: { widgetParameter },
     Script: { setWidget(w) { captured = w; }, complete() {} },
   };
   const names = Object.keys(globals);
@@ -179,13 +179,13 @@ test('同じ日の二行目は日付の欄が空（欄の幅は残る）', async
   assert.equal(r[2].labelText, wd(4), '別の日の行は文字を出す');
 });
 
-test('超えた件数：中は最後の行の下に「ほかN件 · 範囲」', async () => {
-  // 8件のうち、先頭6件を表示。残りは 7 日後と 8 日後（どちらも日付形式）
+test('超えた件数：中は max-1 行を表示し、最後の行に「ほかN件 · 範囲」を出す（#271）', async () => {
+  // 8件のうち、先頭5件を表示（+「ほかN件」で計6行）。残りは 6 日後〜8 日後
   const events = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => ev(`t${k}`, k));
   const w = await run({ family: 'medium', events });
-  assert.equal(rows(w).length, 6);
+  assert.equal(rows(w).length, 5);
   const last = texts(w).at(-1);
-  assert.equal(last.text, `ほか2件 · ${md(7)}〜${md(8)}`);
+  assert.equal(last.text, `ほか3件 · ${md(6)}〜${md(8)}`);
   assert.equal(last.font.size, 10);
   assert.equal(last.font.weight, 'regular');
   assert.equal(last.textColor.hex, HEX.sub);
@@ -193,38 +193,41 @@ test('超えた件数：中は最後の行の下に「ほかN件 · 範囲」', 
 });
 
 test('超えた件数：範囲の始めと終わりが同じ日なら「ほかN件 · 日付」', async () => {
-  const events = [1, 2, 3, 4, 5, 6, 7].map((k) => ev(`t${k}`, k));
+  const events = [1, 2, 3, 4, 5, 7, 7].map((k, i) => ev(`t${i}`, k));
   const last = texts(await run({ family: 'medium', events })).at(-1);
-  assert.equal(last.text, `ほか1件 · ${md(7)}`);
+  assert.equal(last.text, `ほか2件 · ${md(7)}`);
 });
 
-test('超えた件数：小は「ほかN件」だけ', async () => {
+test('超えた件数：小は max-1 行を表示し「ほかN件」だけ', async () => {
   const events = [1, 2, 3, 4, 5, 6, 7].map((k) => ev(`t${k}`, k));
   const w = await run({ family: 'small', events });
-  assert.equal(rows(w).length, 5);
-  assert.equal(texts(w).at(-1).text, 'ほか2件');
+  assert.equal(rows(w).length, 4);
+  assert.equal(texts(w).at(-1).text, 'ほか3件');
 });
 
 test('超えた件数：隠れた中に超過があれば先頭に「超過含む」、色は超過の色', async () => {
-  // 締切は古い順に並ぶので、超過が7件あると、いちばん新しい超過（1日前）が隠れる
+  // 締切は古い順に並ぶので、超過が7件あると、先頭5件が表示され新しい超過2件（-2日・-1日）が隠れる
   const events = [1, 2, 3, 4, 5, 6, 7].map((k) => ev(`o${k}`, -k));
   const last = texts(await run({ family: 'medium', events })).at(-1);
-  assert.equal(last.text, `超過含む ほか1件 · ${md(-1)}`);
+  assert.equal(last.text, `超過含む ほか2件 · ${md(-2)}〜${md(-1)}`);
   assert.equal(last.textColor.hex, HEX.over);
 });
 
 test('超えた件数：小で隠れた中に超過があれば「超過含む ほかN件」、色は超過の色', async () => {
   const events = [1, 2, 3, 4, 5, 6, 7].map((k) => ev(`o${k}`, -k));
   const last = texts(await run({ family: 'small', events })).at(-1);
-  assert.equal(last.text, '超過含む ほか2件');
+  assert.equal(last.text, '超過含む ほか3件');
   assert.equal(last.textColor.hex, HEX.over);
 });
 
-test('件数の上限：中は6件、大は16件、小は5件まで表示', async () => {
+test('件数の上限：上限以内は中6・大16・小5件、超過時は「ほかN件」の枠を空けて max-1 件表示', async () => {
   const many = (n) => Array.from({ length: n }, (_, i) => ev(`t${i}`, i + 1));
-  assert.equal(rows(await run({ family: 'medium', events: many(10) })).length, 6);
-  assert.equal(rows(await run({ family: 'large', events: many(17) })).length, 16);
-  assert.equal(rows(await run({ family: 'small', events: many(9) })).length, 5);
+  assert.equal(rows(await run({ family: 'medium', events: many(6) })).length, 6);
+  assert.equal(rows(await run({ family: 'large', events: many(16) })).length, 16);
+  assert.equal(rows(await run({ family: 'small', events: many(5) })).length, 5);
+  assert.equal(rows(await run({ family: 'medium', events: many(10) })).length, 5);
+  assert.equal(rows(await run({ family: 'large', events: many(17) })).length, 15);
+  assert.equal(rows(await run({ family: 'small', events: many(9) })).length, 4);
 });
 
 test('行の間隔：行と行の間は 2、ヘッダーの後は 3、最後は上そろえのための間隔（引数なし）', async () => {
@@ -310,10 +313,10 @@ test('読み取りの先の境界：+89 日の締切は入り、+91 日の締切
 });
 
 test('超えた件数の範囲：隠れた 20 日先の締切も範囲の終わりに入る', async () => {
-  // 6件まで表示。隠れるのは 20 日先と 25 日先の二件（どちらも 14 日を超える）
+  // 超過時は5件まで表示。隠れるのは 6 日先・20 日先・25 日先の3件
   const events = [1, 2, 3, 4, 5, 6, 20, 25].map((k) => ev(`t${k}`, k));
   const last = texts(await run({ family: 'medium', events })).at(-1);
-  assert.equal(last.text, `ほか2件 · ${md(20)}〜${md(25)}`);
+  assert.equal(last.text, `ほか3件 · ${md(6)}〜${md(25)}`);
 });
 
 test('時刻の表示：時刻つきの締切が今日・明日なら、タイトルの前に時刻（HH:MM）', async () => {
@@ -426,3 +429,25 @@ test('カレンダーの名前: 無関係なカレンダーしかなければ、
   const w = await run({ calendars: ['仕事', '家族'], events: [ev('予定', 1)] });
   assert.equal(texts(w)[0].text, 'カレンダー『期日帳』を購読してください');
 });
+
+test('カレンダーのURLフォールバック: クエリ付き長いトークンURLに一致し、短い無関係URLには誤一致しない（#271）', async () => {
+  // 短い /ics/holiday.ics には誤一致しない
+  const miss = await run({ calendars: ['https://other.example/ics/holiday.ics'], events: [ev('祝日', 1)] });
+  assert.equal(texts(miss)[0].text, 'カレンダー『期日帳』を購読してください');
+
+  // 長いトークン＋クエリ文字列付きの購読 URL には一致する
+  const hit = await run({
+    calendars: ['https://other.example/ics/holiday.ics', 'https://tracker.example/ics/FEED-TOKEN-0123456789abcdef.ics?v=2'],
+    events: [ev('トークン一致の予定', 1)],
+  });
+  assert.equal(rows(hit)[0].titleText, '17:00 トークン一致の予定');
+
+  // widgetParameter にアプリ URL があれば同じホストを優先する
+  const byHost = await run({
+    calendars: ['https://tracker.example/ics/short.ics?k=1'],
+    widgetParameter: 'https://tracker.example/',
+    events: [ev('同一ホストの予定', 1)],
+  });
+  assert.equal(rows(byHost)[0].titleText, '17:00 同一ホストの予定');
+});
+

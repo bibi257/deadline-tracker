@@ -59,10 +59,27 @@ function label(days, due, family) {
   return { text: fmtDate(due, family), color: COLOR.normal };
 }
 
-async function load(now) {
-  // iOS は購読カレンダーの名前を、.ics の名前でなく購読 URL にすることがある。URL の形（/ics/ を含む）でも探す
+function findCalendar(cals, appUrl) {
+  const byName = cals.find((c) => CAL_NAMES.includes(c.title));
+  if (byName) return byName;
+  // iOS は購読カレンダーの名前を、.ics の名前でなく購読 URL にすることがある。
+  // Parameter にアプリ URL があれば同じホストの /ics/*.ics を優先し、無ければ長いトークン付き URL に絞って誤一致を防ぐ（#271）
+  let host = '';
+  const m = /^https?:\/\/([^/?#]+)/i.exec(appUrl || '');
+  if (m) host = m[1].toLowerCase();
+  if (host) {
+    const byOrigin = cals.find((c) => {
+      const u = /^https?:\/\/([^/?#]+)(\/ics\/[^/?#]+\.ics)(?:[?#].*)?$/i.exec(c.title || '');
+      return !!(u && u[1].toLowerCase() === host);
+    });
+    if (byOrigin) return byOrigin;
+  }
+  return cals.find((c) => /^https?:\/\/[^/?#]+\/ics\/[A-Za-z0-9_-]{16,}\.ics(?:[?#].*)?$/i.test(c.title || '')) || null;
+}
+
+async function load(now, appUrl) {
   const cals = await Calendar.forEvents();
-  const cal = cals.find((c) => CAL_NAMES.includes(c.title)) || cals.find((c) => /\/ics\/[^/]+\.ics$/.test(c.title));
+  const cal = findCalendar(cals, appUrl);
   if (!cal) return null;
   // 締切を過ぎた未完了の締切も購読に残るので、30日前から読む。
   // 先の 90 日までを読むので、遠い締切も件数（ヘッダー）と「ほかN件」の範囲に入る
@@ -83,9 +100,10 @@ function message(text) {
 
 async function build() {
   const now = new Date();
+  const url = (args.widgetParameter || '').trim();
   let items;
   try {
-    items = await load(now);
+    items = await load(now, url);
   } catch (e) {
     return message('カレンダーを読めませんでした。Scriptable にカレンダーへのアクセスを許可してください');
   }
@@ -126,7 +144,9 @@ async function build() {
   }
 
   let prevText = null;
-  const shown = items.slice(0, max);
+  // 「ほかN件」の行が出る場合は1行分を空け、小画面 iPhone で末尾が見切れないようにする（#271）
+  const limit = items.length > max ? Math.max(1, max - 1) : max;
+  const shown = items.slice(0, limit);
   for (let i = 0; i < shown.length; i++) {
     const it = shown[i];
     const days = dayOf(it);
@@ -160,7 +180,7 @@ async function build() {
   }
 
   // 件数の上限を超えたら、最後に残りの件数と締切日の範囲を出す（隠れた中に超過があれば先頭に「超過含む」）
-  const hidden = items.slice(max);
+  const hidden = items.slice(limit);
   if (hidden.length) {
     const n = hidden.length;
     const first = fmtDate(hidden[0].due, family);
@@ -185,7 +205,6 @@ async function build() {
   w.refreshAfterDate = new Date(next ? Math.min(next, soon) : soon);
 
   // タップで開く先はスクリプトに書かず、Parameter で渡す。空なら何も開かない
-  const url = (args.widgetParameter || '').trim();
   if (/^https?:\/\//.test(url)) w.url = url;
   return w;
 }

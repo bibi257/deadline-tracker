@@ -2,7 +2,7 @@
 import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../worker/src/index.js';
-import { describeError } from '../../worker/src/error-notify.js';
+import { describeError, sendErrorTest } from '../../worker/src/error-notify.js';
 import { CRON_DIGEST, CRON_MAIL_EVENING, CRON_MAIL_MORNING } from '../../worker/src/jobs.js';
 import { parseNow } from '../../worker/src/time.js';
 import { createD1 } from '../support/d1Shim.js';
@@ -207,3 +207,27 @@ test('describeError: 自分で組み立てた文と D1 の文だけを使い、�
   assert.equal(describeError('文字列'), 'Error');
   assert.equal(describeError(null), 'Error');
 });
+
+test('1時間上限を超えたあとに起きた未送信エラーは6時間抑制されず、1時間後に再発すれば通知される（#266）', async () => {
+  const s = await setup();
+  s.env.DB = { ...s.env.DB, batch: async () => { throw new Error('D1_ERROR: down'); } };
+  // 10件の異なるエラーで1時間上限に達する
+  for (let i = 0; i < 10; i++) await s.call('GET', `/api/cap${'abcdefghij'[i]}`);
+  assert.equal(s.errors().length, 10);
+  // 11件目の新規エラーは上限超過のため未送信。D1 にも err:<line> を書かない
+  await s.call('GET', '/api/unsentaftercap');
+  assert.equal(s.errors().length, 10);
+  const supRow = await s.env.DB.prepare("SELECT k FROM limits WHERE k LIKE '%unsentaftercap%'").first();
+  assert.equal(supRow, null, '未送信のエラーが limits に通知済みとして記録されないこと');
+  // 1時間後（6時間未満）に同じエラーが再発したら通知される
+  s.clock.t += 3600;
+  await s.call('GET', '/api/unsentaftercap');
+  assert.equal(s.errors().length, 11);
+  assert.match(s.errors()[10].text, /\/api\/unsentaftercap/);
+});
+
+test('sendErrorTest 単体呼び出しでも Webhook 未設定・不正 URL で明確にエラーになる（#266）', () => {
+  assert.throws(() => sendErrorTest({ DISCORD_ERROR_WEBHOOK_URL: '' }), /Webhook/);
+  assert.throws(() => sendErrorTest({ DISCORD_ERROR_WEBHOOK_URL: 'https://example.com/nope' }), /Webhook/);
+});
+

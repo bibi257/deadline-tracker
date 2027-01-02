@@ -8,7 +8,7 @@ import { CRON_DIGEST, previewMail, runScheduled } from '../../worker/src/jobs.js
 import { runMaintenance } from '../../worker/src/maintenance.js';
 import { FAIL_MAIL_THRESHOLD, SYNC_STALE_MAX_SEC, SYNC_STALE_SEC, WC_AUTO_END, WC_AUTO_START, appendWebclassUpdate, sanitizeBodyText, summarizeWebclassMemoForMail, webclassStaleNote } from '../../worker/src/webclass-sync.js';
 import { parseNow } from '../../worker/src/time.js';
-import { createD1 } from '../support/d1Shim.js';
+import { createD1, withFailingWrites } from '../support/d1Shim.js';
 
 before(() => {
   mock.method(console, 'log', () => {});
@@ -1411,6 +1411,28 @@ test('世代バックアップ復元後、消えた WebClass 課題は再登録�
   assert.equal(it1.wcNewDue, '2026-12-19T14:59:00.000Z', '課題1の新しい締切が wcNewDue で知らされる');
   assert.equal(it3, undefined, '課題3は復活しない');
 });
+
+test('docs 更新と同時に webclass_item_state 書き込みが失敗した場合、docs もロールバックされて状態がズレない（#270）', async () => {
+  const s = await setup();
+  const revBefore = (await s.getDoc()).rev;
+  // webclass_item_state への書き込みだけを失敗させる
+  const failingDb = withFailingWrites(s.env.DB, /INSERT OR REPLACE INTO webclass_item_state/i);
+  const failingEnv = { ...s.env, DB: failingDb };
+  const res = await worker.fetch(new Request('https://x.test/api/webclass/sync', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${WC_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(makeBatch()),
+  }), failingEnv);
+  assert.equal(res.status, 500, 'バッチ書き込み失敗はエラー応答になる');
+
+  // docs もロールバックされて rev も items も変化していないこと
+  const afterDoc = await s.getDoc();
+  assert.equal(afterDoc.rev, revBefore, 'docs の rev が進んでいないこと');
+  assert.equal(afterDoc.data.items.length, 0, 'docs に未追跡の項目が残っていないこと');
+  const states = (await s.env.DB.prepare('SELECT * FROM webclass_item_state').all()).results;
+  assert.equal(states.length, 0, 'webclass_item_state も空のまま');
+});
+
 
 
 

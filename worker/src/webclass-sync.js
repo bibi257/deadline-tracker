@@ -1063,6 +1063,27 @@ async function syncFailureRecords(env, nowSec, body, nearLimit) {
   return failedCourses;
 }
 
+function buildStateStatements(env, nextStates, guard = null) {
+  const dedup = new Map();
+  for (const st of nextStates) dedup.set(st.wc_key, st);
+  const cols = 'wc_key, item_id, term, course_id, last_title, last_due, last_status, last_auto_hash, last_item_hash, '
+    + 'user_modified, auto_done, reopened_by_user, missing_notified, user_deleted, last_seen_at, updated_at';
+  const sql = guard
+    ? `INSERT OR REPLACE INTO webclass_item_state (${cols}) `
+      + 'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? '
+      + 'WHERE EXISTS (SELECT 1 FROM docs WHERE id = ? AND rev = ?)'
+    : `INSERT OR REPLACE INTO webclass_item_state (${cols}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  return [...dedup.values()].map((st) => {
+    const params = [
+      st.wc_key, st.item_id, st.term, st.course_id, st.last_title, st.last_due, st.last_status,
+      st.last_auto_hash, st.last_item_hash, st.user_modified, st.auto_done, st.reopened_by_user,
+      st.missing_notified, st.user_deleted, st.last_seen_at, st.updated_at,
+    ];
+    if (guard) params.push(guard.docId, guard.rev);
+    return env.DB.prepare(sql).bind(...params);
+  });
+}
+
 /** POST /api/webclass/sync */
 export async function postWebclassSync(env, nowSec, url, body, deps) {
   const dry = url.searchParams.get('dry') === '1';
@@ -1081,25 +1102,17 @@ export async function postWebclassSync(env, nowSec, url, body, deps) {
 
   let finalPlan = null;
   let savedBytes = 0;
-  await deps.mutateDoc(async (data) => {
+  // docs 更新時は webclass_item_state を同じ D1 batch トランザクションへ含め、失敗時に状態がズレないよう原子的に更新する（#270）
+  const docUpdated = await deps.mutateDoc(async (data) => {
     const existingStates = await loadStates();
     finalPlan = planMerge(data, existingStates, body, nowSec);
     return finalPlan.docsChanged;
-  }, (exactBytes) => { savedBytes = exactBytes; });
+  }, (exactBytes) => { savedBytes = exactBytes; }, (guard) => (
+    finalPlan?.nextStates?.length ? buildStateStatements(env, finalPlan.nextStates, guard) : []
+  ));
 
-  if (finalPlan.nextStates.length) {
-    const dedup = new Map();
-    for (const st of finalPlan.nextStates) dedup.set(st.wc_key, st);
-    const stmts = [...dedup.values()].map((st) => env.DB.prepare(
-      'INSERT OR REPLACE INTO webclass_item_state ('
-        + 'wc_key, item_id, term, course_id, last_title, last_due, last_status, last_auto_hash, last_item_hash, '
-        + 'user_modified, auto_done, reopened_by_user, missing_notified, user_deleted, last_seen_at, updated_at'
-        + ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(
-      st.wc_key, st.item_id, st.term, st.course_id, st.last_title, st.last_due, st.last_status,
-      st.last_auto_hash, st.last_item_hash, st.user_modified, st.auto_done, st.reopened_by_user,
-      st.missing_notified, st.user_deleted, st.last_seen_at, st.updated_at,
-    ));
+  if (finalPlan.nextStates.length && !docUpdated) {
+    const stmts = buildStateStatements(env, finalPlan.nextStates);
     const sleep = env.SLEEP ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     await withRecordRetry(async () => {
       for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));

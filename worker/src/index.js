@@ -410,7 +410,7 @@ async function putData(env, request, url) {
  * mutate(data) が true を返したときだけ保存する（変更が0件なら rev を進めない）。
  * 版が衝突したら読み直して最大4回やり直す。保存前の内容は putData と同じ間隔で世代バックアップに残す。
  */
-async function mutateDoc(env, mutate, onBytes) {
+async function mutateDoc(env, mutate, onBytes, extraStmts) {
   const warnThreshold = Math.floor(MAX_DATA_BYTES * 0.75);
   const measureExact = (str) => (str.length * 3 < warnThreshold ? str.length * 3 : enc.encode(str).length);
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -430,9 +430,10 @@ async function mutateDoc(env, mutate, onBytes) {
     const last = await env.DB.prepare('SELECT MAX(at) AS at FROM snapshots').first('at');
     const stmts = [];
     if (last === null || t - last >= SNAPSHOT_INTERVAL) stmts.push(env.DB.prepare('INSERT INTO snapshots (at, rev, json) VALUES (?, ?, ?)').bind(t, cur.rev, cur.json));
+    const extra = extraStmts ? extraStmts({ docId: DOC_ID, rev: cur.rev }) : [];
     const upd = env.DB.prepare('UPDATE docs SET json = ?, rev = rev + 1, updated_at = ?, saved_at = ? WHERE id = ? AND rev = ?')
       .bind(text, data.updatedAt, t, DOC_ID, cur.rev);
-    const results = await env.DB.batch([...stmts, upd]);
+    const results = await env.DB.batch([...stmts, ...extra, upd]);
     if (results[results.length - 1].meta.changes === 1) {
       if (onBytes) onBytes(measureExact(text));
       return true;
@@ -655,7 +656,7 @@ async function route(env, request) {
       return json(result.body, result.status);
     }
     const result = await postWebclassSync(env, now(env), url, await readJson(request, 1_200_000), {
-      mutateDoc: (mutate, onBytes) => mutateDoc(env, mutate, onBytes),
+      mutateDoc: (mutate, onBytes, extraStmts) => mutateDoc(env, mutate, onBytes, extraStmts),
       loadDoc: () => loadRaw(env),
     });
     return json(result.body, result.status);

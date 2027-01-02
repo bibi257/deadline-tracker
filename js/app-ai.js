@@ -29,7 +29,9 @@ function aiGroupNotice(){
   groups.forEach(function(g){
     var row=h('<div class="ai-group"><span></span><button type="button" class="btn">まとめて確認</button></div>');
     row.querySelector("span").textContent="「"+g[0].title+"」など"+g.length+"件が未確認です"; // 題名は、いちばん早い予定のもの
-    row.querySelector("button").onclick=function(){ openAiGroup(g[0].dmid); };
+    var btn=row.querySelector("button");
+    btn.setAttribute("aria-label","まとめて確認: 「"+g[0].title+"」など"+g.length+"件");
+    btn.onclick=function(){ openAiGroup(g[0].dmid); };
     el.appendChild(row);
   });
   return el;
@@ -48,10 +50,10 @@ function openAiGroup(dmid){
   var go=dlg.querySelector('[data-act="go"]');
   function split(){ return {keep:group.filter(function(it,i){ return boxes[i].checked; }), drop:group.filter(function(it,i){ return !boxes[i].checked; })}; }
   function label(){ var s=split(); go.textContent=(s.keep.length?s.keep.length+"件を確定":"")+(s.keep.length&&s.drop.length?"・":"")+(s.drop.length?s.drop.length+"件を削除":""); }
-  /* 開いたときから変わったか：消えた・内容が変わった（seq）・ほかで確認済みになった */
+  /* 開いたときから変わったか：消えた・内容が変わった（seq）・ほかで確認済みや完了になった（#269） */
   function changed(it,i){
     var cur=db.items.find(function(x){ return x.id===it.id; });
-    return !cur || (cur.seq||0)!==seqs[i] || !cur.unverified;
+    return !cur || (cur.seq||0)!==seqs[i] || !cur.unverified || !!cur.done;
   }
   group.forEach(function(it){
     var row=h('<div class="ai-gitem" role="listitem"><label><input type="checkbox" checked><span class="wc-body"><b class="ai-gwhen num"></b><span class="wc-title"></span><span class="note ai-gev"></span></span></label><button type="button" class="act">直す</button></div>');
@@ -63,7 +65,10 @@ function openAiGroup(dmid){
     boxes.push(box);
     box.onchange=label;
     fix.setAttribute("aria-label","直す: "+aiWhen(it)+" "+it.title);
-    fix.onclick=function(){ dlg.close(); openDialog(it); };
+    fix.onclick=function(){
+      dlg.close();
+      openDialog(it, { onClose: function(){ openAiGroup(dmid); } });
+    };
     dlg.querySelector(".wc-list").appendChild(row);
   });
   label();
