@@ -214,23 +214,24 @@ test('styles.css: 予定カードは日付半券・ミシン目・本文・完�
   assert.match(components, /\.left \.u\{[^}]*line-height:1\.4/);
 });
 
-test('半券: 半券の列は60px、残りの単位は1語で折らず、日付・曜日を出さない。墨の券は従来の地と影', () => {
+test('半券: 半券の列は60px、残りの単位は1語で折らず、日付・曜日を出さない。墨紺青の券は不透明な面と影', () => {
   assert.match(components, /grid-template-columns:60px 12px minmax\(0,1fr\) 48px/);
   assert.match(components, /\.left \.u\{[^}]*white-space:nowrap/);
   const view = read('js/app-view.js');
   assert.match(view, /stub-pre/);
-  assert.doesNotMatch(view, /stub-month|同じ日|DOW\[d\.getDay\(\)\]\+'曜/);
+  assert.match(view, /同じ日/);
+  assert.doesNotMatch(view, /stub-month|DOW\[d\.getDay\(\)\]\+'曜/);
   assert.doesNotMatch(view, /r\.n\+" "\+r\.u\+\(r\.w\?/);
   assert.match(components, /\.card\.stale \.left\{background-image:repeating-linear-gradient/);
-  assert.match(components, /html\[data-theme="dark"\] \.card\{background:color-mix\([^}]*var\(--sticky-tint\)[^}]*box-shadow:var\(--shadow-sticky\)/);
+  assert.match(components, /html\[data-theme="dark"\] \.card\{background:var\(--color-card-bg\);box-shadow:var\(--shadow-sticky\)/);
   assert.match(components, /\.dv-ev\.soon\{border-color:var\(--color-status-soon-text\);background:var\(--color-status-soon-bg\)\}/);
 });
 
-test('styles.css: 状態面は超過と今日だけ。操作ボタンは44pxを保つ', () => {
+test('styles.css: 半券の着色は超過（赤）と今日（橙）だけ、それ以外は無彩色。操作ボタンは44pxを保つ', () => {
   assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
-  // 今日の半券の地はカテゴリの色（利用者の指定）。オレンジの今日の面は使わない
-  assert.doesNotMatch(components, /\.card\.today \.left\{[^}]*background/);
-  assert.match(compBlock('.left'), /background:color-mix\(in srgb,var\(--card-col,var\(--color-background-muted\)\) var\(--stub-tint\),var\(--color-card-bg\)\)/);
+  assert.match(components, /\.card\.today \.left\{[^}]*background:var\(--color-status-today-bg\)/);
+  assert.match(compBlock('.left'), /background:var\(--color-background-muted\)/);
+  assert.doesNotMatch(compBlock('.left'), /--card-col/);
   assert.doesNotMatch(components, /\.card\.(?:soon|near|far) \.left\{/);
   assert.match(compBlock('.card .done-btn'), /width:var\(--target-min\);height:var\(--target-min\)/);
   assert.match(components, /\.acts \.more-btn\{[^}]*min-width:44px;min-height:44px/);
@@ -517,8 +518,7 @@ test('半券: 券の縁・面・完了操作の寸法を守り、装飾は件数
   assert.doesNotMatch(head, /--img-fold/);
   assert.match(components, /\.perforation\{[^}]*radial-gradient/);
   assert.match(components, /\.card\.over \.left\{[^}]*background:var\(--color-status-overdue-bg\)/);
-  // 今日の半券の地はカテゴリの色（利用者の指定）。オレンジの今日の面は使わない
-  assert.doesNotMatch(components, /\.card\.today \.left\{[^}]*background/);
+  assert.match(components, /\.card\.today \.left\{[^}]*background:var\(--color-status-today-bg\)/);
 });
 
 test('半券: 完了と「…」は44px以上の操作領域を持つ', () => {
@@ -861,3 +861,49 @@ test('書体: CSS で使う太さは、どれも Google Fonts の IBM Plex Sans 
   assert.ok(!used.has(undefined), '定義のない太さの変数を使っていない');
   assert.deepEqual([...used].filter((w) => !loaded.has(w)).sort(), []);
 });
+
+test('深藍v4: ライト深藍(#3649B8)・ダーク墨紺青(#6F85EE/#101219/#1B1E2A)とテーマ表示名を保つ', () => {
+  assert.equal(THEME_BLOCKS.kaki['--color-accent'].toUpperCase(), '#3649B8');
+  assert.equal(THEME_BLOCKS.kaki['--color-background-body'].toUpperCase(), '#E8ECF3');
+  assert.equal(THEME_BLOCKS.dark['--color-accent'].toUpperCase(), '#6F85EE');
+  assert.equal(THEME_BLOCKS.dark['--color-background-body'].toUpperCase(), '#101219');
+  assert.equal(THEME_BLOCKS.dark['--color-card-bg'].toUpperCase(), '#1B1E2A');
+  const b = boot({ dark: false });
+  assert.deepEqual({ ...b.win.THEME_NAMES }, { kaki: '深藍', dark: '墨紺青' });
+});
+
+test('深藍v4: 今週の時間軸グリッドは上部固定帯・左固定時刻軸・44px操作領域と重なり列割り当てを持つ', async () => {
+  assert.match(compBlock('.wgrid-head'), /position:sticky;top:0/);
+  assert.match(compBlock('.wgrid-hours'), /position:sticky;left:0/);
+  assert.match(compBlock('.wk-mode-btn'), /min-height:var\(--target-min\)/);
+  assert.match(compBlock('.wgrid-day-btn'), /min-height:var\(--target-min\)/);
+  assert.match(compBlock('.two'), /minmax\(0,1fr\)/);
+  const { loadAppFunctions } = await import('../support/appFns.js');
+  const ctx = loadAppFunctions(['layoutDayEvents'], {
+    timeRangeOf: (i) => ({ start: new Date(i.s), end: new Date(i.e) }),
+  });
+  const res = ctx.layoutDayEvents([
+    { id: '1', s: '2027-01-02T09:00:00', e: '2027-01-02T10:30:00' },
+    { id: '2', s: '2027-01-02T10:00:00', e: '2027-01-02T11:00:00' },
+    { id: '3', s: '2027-01-02T14:00:00', e: '2027-01-02T15:00:00' },
+  ]);
+  assert.equal(res.length, 3);
+  assert.equal(res[0].ncol, 2);
+  assert.equal(res[1].ncol, 2);
+  assert.notEqual(res[0].col, res[1].col);
+  assert.equal(res[2].ncol, 1);
+  assert.equal(res[2].col, 0);
+});
+
+test('深藍v4 A11y: タブの左右矢印・Home/End移動とロービングtabindex、集計カウントアップの読み上げ保護を持つ', () => {
+  const appJs = read('js/app.js');
+  const viewJs = read('js/app-view.js');
+  const listJs = read('js/app-list.js');
+  assert.match(appJs, /ArrowRight/);
+  assert.match(appJs, /ArrowLeft/);
+  assert.match(appJs, /Home/);
+  assert.match(appJs, /End/);
+  assert.match(viewJs, /setAttribute\("tabindex"/);
+  assert.match(listJs, /data-to="\+n\+'" aria-hidden="true"[^>]*>'\+n\+'<\/span><span class="visually-hidden"[^>]*>'\+n\+'件<\/span>|data-to="'\+n\+'" aria-hidden="true">'\+n\+'<\/span><span class="visually-hidden">'\+n\+'件<\/span>/);
+});
+
