@@ -13,18 +13,22 @@ var dlg=document.getElementById("dlg"), dlgForm=document.getElementById("dlgForm
   enhanceTime(document.getElementById(p[0]),{labelledby:p[1]});
 });
 [["fStart","startDateLabel"],["fDate","dueLabel"]].forEach(function(p){ enhanceDate(document.getElementById(p[0]),{labelledby:p[1]}); });
+var dlgOnClose=null;
 dlg.addEventListener("close",function(){
   // キャンセル等で閉じた場合、隔離修復中の状態が残っているとバグの元になるためリセットする
   // (保存成功時は既にnullにしている。ここで消えるのは「修復せず閉じた」場合のみ)
   fixingQuarantineId=null;
   fixingQuarantineMeta=null;
   occMove=null;
-  setTimeout(runDeferredRefresh,0); // 開いている間に保留した、保存先の取り込みを行う
+  var cb=dlgOnClose;
+  dlgOnClose=null;
+  setTimeout(function(){ runDeferredRefresh(); if(cb) cb(); },0); // 開いている間に保留した取り込みと、戻り先の画面（一括確認等）を開く
 });
 /* 「この回だけ別の日へ」で開いている登録が、どの回から移すものか（{id, key}）。無いときは null */
 var occMove=null;
 function openDialog(item, opt){
   opt=opt||{};
+  dlgOnClose=typeof opt.onClose==="function"?opt.onClose:null;
   occMove=opt.occMove||null;
   var moveNoteEl=document.getElementById("moveOccNote");
   moveNoteEl.hidden=!opt.moveNote;

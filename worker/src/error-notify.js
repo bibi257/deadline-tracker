@@ -52,6 +52,23 @@ const within = (promise, ms) => {
   return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), ms); })]).finally(() => clearTimeout(timer));
 };
 
+/** key の現在の回数を確認する（D1 には書かない）。期限切れなら 0 */
+async function peek(env, key, t) {
+  if (!memory.has(env.DB)) memory.set(env.DB, new Map());
+  const map = memory.get(env.DB);
+  for (const [k, v] of map) if (v.until <= t) map.delete(k);
+  const cached = map.get(key);
+  if (cached) return cached.n;
+  try {
+    const row = await within(env.DB.prepare('SELECT n, until FROM limits WHERE k = ?1').bind(key).first(), DB_WAIT_MS);
+    if (row && row.until > t) {
+      map.set(key, { n: row.n, until: row.until });
+      return row.n;
+    }
+  } catch { /* D1 が使えないときはメモリ上の回数だけで判断 */ }
+  return 0;
+}
+
 /** key の、windowSec 秒の間の回数を1つ進めて返す。max を超えていたら、D1 には書かない */
 async function hit(env, key, t, windowSec, max) {
   if (!memory.has(env.DB)) memory.set(env.DB, new Map());
@@ -79,14 +96,24 @@ export async function sendErrors(env, nowSec) {
   const hook = errorWebhook(env);
   if (!hook || !env.errors.length) return;
   try {
-    const lines = [];
+    // 1時間上限に既に達しているときは、個別エラーを「通知済み扱い」にせず終わる（#266）
+    if (await peek(env, 'err:*', nowSec) >= TOTAL_MAX) return;
+    const seen = new Set();
+    const candidates = [];
     for (const { label, e } of env.errors) {
       const line = `- **${label}**：${describeError(e)}`;
+      if (seen.has(line)) continue;
+      seen.add(line);
+      if (await peek(env, `err:${line}`, nowSec) < 1) candidates.push(line);
+    }
+    if (!candidates.length) return;
+    const total = await hit(env, 'err:*', nowSec, TOTAL_SEC, TOTAL_MAX);
+    if (total > TOTAL_MAX) return;
+    const lines = [];
+    for (const line of candidates) {
       if (await hit(env, `err:${line}`, nowSec, SAME_SEC, 1) === 1) lines.push(line);
     }
     if (!lines.length) return;
-    const total = await hit(env, 'err:*', nowSec, TOTAL_SEC, TOTAL_MAX);
-    if (total > TOTAL_MAX) return;
     if (total === TOTAL_MAX) lines.push('-# エラーが多いため、しばらく（最大1時間）お知らせを止めます');
     const bodies = bodiesOf([`🚨 サーバーでエラーが起きました（${dateStr(nowSec * 1000)} ${timeStr(nowSec * 1000)}）`, ...lines].join('\n'));
     try {
@@ -103,4 +130,8 @@ export async function sendErrors(env, nowSec) {
 }
 
 /** 試し送り（回数は数えない）。送れなければ例外 */
-export const sendErrorTest = (env) => postDiscord(errorWebhook(env), bodiesOf('🧪 エラー通知の試し送りです。サーバーでエラーが起きると、ここに届きます。'), sendOpts(env));
+export function sendErrorTest(env) {
+  const hook = errorWebhook(env);
+  if (!hook) throw new Error('エラー通知用の Webhook URL が未設定または不正です');
+  return postDiscord(hook, bodiesOf('🧪 エラー通知の試し送りです。サーバーでエラーが起きると、ここに届きます。'), sendOpts(env));
+}

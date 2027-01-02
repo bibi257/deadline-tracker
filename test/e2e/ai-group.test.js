@@ -26,18 +26,27 @@ test('同じ写真の予定を日付順に並べ、まとめて確定する。�
   await done();
 });
 
-test('「直す」はその予定の確認の画面を開く。開いている間に変わった予定は確定しない', async () => {
+test('「直す」はその予定の確認の画面を開き、閉じると一括確認へ戻る。開いている間に変わった・完了した予定は確定しない（#269）', async () => {
   const { page, done } = await app.open({ items: items() });
-  await page.getByRole('button', { name: 'まとめて確認' }).click();
+  const btn = page.getByRole('button', { name: 'まとめて確認' });
+  assert.match(await btn.getAttribute('aria-label'), /架空店.*3件/);
+  await btn.click();
   await page.locator('.ai-gitem').first().getByRole('button').click();
   assert.equal(await page.locator('#dlgTitle').innerText(), 'AIの追加を確認');
   await page.locator('#dlg button[value="save"]').click();
   assert.equal(await page.evaluate(() => 'unverified' in db.items.find((i) => i.id === 'a')), false);
-  await page.getByRole('button', { name: 'まとめて確認' }).click();
+  // 保存後に残りの未確認が2件以上あるため、自動で一括確認ダイアログへ戻る
+  await page.locator('.ai-gitem').first().waitFor({ state: 'visible' });
   assert.equal(await page.locator('.ai-gitem').count(), 2);
+  // seq 変化での競合検知
   await page.evaluate(() => { db.items[0].seq = 9; });
   await page.getByRole('button', { name: '2件を確定' }).click();
   assert.equal(await page.evaluate(() => db.items.filter((i) => i.unverified).length), 3);
+  // 他端末で完了（done = true）になった場合も競合検知で確定しない
+  await page.getByRole('button', { name: 'まとめて確認' }).click();
+  await page.evaluate(() => { db.items.find((i) => i.id === 'b').done = true; });
+  await page.getByRole('button', { name: '2件を確定' }).click();
+  assert.equal(await page.evaluate(() => db.items.find((i) => i.id === 'c').unverified), true);
   await done();
 });
 

@@ -76,13 +76,15 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        // 正常かつ未転送の応答だけを保存する（Cloudflare の /index.html → / 転送済みの応答を保存すると、
-        // オフラインの画面移動でブラウザがエラーにするため: #247）。クエリ付きのURLはクエリを外して1件に上書きする
-        if (res.ok && !res.redirected) {
+        // 正常（200）・未転送・非 Range の応答だけを保存する（206 Partial Content で cache.put が例外になること、
+        // Cloudflare の /index.html → / 転送済みの応答を保存してオフライン画面移動が壊れることを防ぐ: #247・#268）。
+        // クエリ付きのURLはクエリを外して1件に上書きする。容量超過等の保存失敗は握りつぶして応答を壊さない
+        const isRange = !!(event.request.headers && typeof event.request.headers.get === "function" && event.request.headers.get("range"));
+        if (res.status === 200 && !res.redirected && !isRange) {
           const copy = res.clone();
           const key = url.origin + url.pathname;
           // 保存が終わる前に Service Worker が止められないよう、待ってもらう
-          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(key, copy)));
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(key, copy)).catch(() => {}));
         }
         return res;
       })

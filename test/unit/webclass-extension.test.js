@@ -966,3 +966,112 @@ test('除外科目の設定で科目が半分以下になっても同期でき�
   assert.equal(out3.reason, 'count_drop');
 });
 
+test('background.js: sender.id 検証・getContexts 未定義フォールバック・Offscreen タイムアウト時のロック解除（#267）', async (t) => {
+  const prevChrome = globalThis.chrome;
+  const prevFetch = globalThis.fetch;
+  const listeners = { message: null };
+  let createCalls = 0;
+  let closeCalls = 0;
+  let sendMessageMode = 'hang';
+  const storageData = {
+    dtWcSettings: {
+      webclassOrigin: WC_ORIGIN,
+      trackerOrigin: TR_ORIGIN,
+      syncToken: WC_TOKEN,
+      term: '2026-fall',
+      termLabel: '2026年度 後期',
+      enabledModules: ['deadline-sync'],
+      adapterId: 'default-webclass',
+    },
+  };
+
+  let onSendMessage = null;
+  globalThis.chrome = {
+    runtime: {
+      id: 'ext-self-id',
+      getURL: (p) => `chrome-extension://ext-self-id/${p}`,
+      // getContexts を意図的に未定義にして Chrome 116 未満を模擬
+      onInstalled: { addListener: () => {} },
+      onStartup: { addListener: () => {} },
+      onMessage: { addListener: (fn) => { listeners.message = fn; } },
+      sendMessage: () => {
+        if (onSendMessage) onSendMessage();
+        return sendMessageMode === 'hang' ? new Promise(() => {}) : Promise.resolve({ ok: true, loginRequired: false, data: [] });
+      },
+    },
+    alarms: {
+      get: async () => ({ name: 'dt-wc-daily' }),
+      create: async () => {},
+      onAlarm: { addListener: () => {} },
+    },
+    permissions: { contains: async () => true },
+    action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
+    storage: {
+      local: {
+        get: async (keys) => {
+          if (Array.isArray(keys)) return Object.fromEntries(keys.map((k) => [k, storageData[k]]));
+          return { [keys]: storageData[keys] };
+        },
+        set: async (obj) => { Object.assign(storageData, obj); },
+      },
+    },
+    offscreen: {
+      createDocument: async () => { createCalls += 1; },
+      closeDocument: async () => { closeCalls += 1; },
+    },
+  };
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/webclass/failure')) return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    return new Response(TOP_HTML, { status: 200 });
+  };
+
+  t.after(() => {
+    globalThis.chrome = prevChrome;
+    globalThis.fetch = prevFetch;
+  });
+
+  const { MSG } = await import('../../extension/src/constants.js');
+  await import(`../../extension/src/background.js?t=${Date.now()}`);
+  assert.equal(typeof listeners.message, 'function');
+
+  // 1. 他拡張など sender.id が異なるメッセージは拒否する
+  let responded = false;
+  const retOther = listeners.message({ type: MSG.getState }, { id: 'other-ext-id' }, () => { responded = true; });
+  assert.equal(retOther, false);
+  assert.equal(responded, false);
+
+  // 2. 自拡張の getState は応答する
+  const state1 = await new Promise((resolve) => {
+    const ret = listeners.message({ type: MSG.getState }, { id: 'ext-self-id' }, resolve);
+    assert.equal(ret, true);
+  });
+  assert.equal(state1.ok, true);
+  assert.equal(state1.running, false);
+
+  // 3. Offscreen が応答不能になってもタイムアウトで終了し、running = false に戻り Offscreen も閉じられる
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent = new Promise((resolve) => { onSendMessage = resolve; });
+  const runPromise = new Promise((resolve) => {
+    listeners.message({ type: MSG.runSync, dry: true }, { id: 'ext-self-id' }, resolve);
+  });
+  await sent;
+  // parsePageViaOffscreen が setTimeout を登録した直後に 15 秒進める
+  await Promise.resolve();
+  t.mock.timers.tick(15001);
+  const runRes = await runPromise;
+  t.mock.timers.reset();
+
+  assert.equal(createCalls, 1, 'getContexts 未定義でも Offscreen を生成できる');
+  assert.ok(closeCalls >= 1, 'タイムアウト後に Offscreen を閉じる');
+  assert.equal(runRes.ok, true);
+  assert.equal(runRes.results[0].ok, false);
+  assert.match(runRes.results[0].error, /タイムアウト/);
+
+  // 同期完了後は running が false に戻っている
+  const state2 = await new Promise((resolve) => {
+    listeners.message({ type: MSG.getState }, { id: 'ext-self-id' }, resolve);
+  });
+  assert.equal(state2.running, false, 'タイムアウト後も running = true のまま残らない');
+});
+
+

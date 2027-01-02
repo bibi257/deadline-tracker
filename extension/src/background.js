@@ -33,15 +33,26 @@ async function ensureAlarm() {
   }
 }
 
+const OFFSCREEN_TIMEOUT_MS = 15000;
+
 async function ensureOffscreen() {
   const url = chrome.runtime.getURL('src/offscreen.html');
-  const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url] });
-  if (contexts.length) return;
+  if (typeof chrome.runtime.getContexts === 'function') {
+    const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url] });
+    if (contexts.length) return;
+  } else if (typeof self !== 'undefined' && typeof self.clients?.matchAll === 'function') {
+    const clients = await self.clients.matchAll({ includeUncontrolled: true });
+    if (clients.some((c) => c.url === url)) return;
+  }
   if (!creatingOffscreen) {
     creatingOffscreen = chrome.offscreen.createDocument({
       url: 'src/offscreen.html',
       reasons: ['DOM_PARSER'],
       justification: '取得した WebClass の HTML 文字列を安全に静的 DOM 解析するため（スクリプト非実行）。',
+    }).catch((e) => {
+      // getContexts 非対応ブラウザで既に Offscreen が開いている場合の重複作成エラーは無視する
+      if (/single offscreen/i.test(String(e?.message || e))) return;
+      throw e;
     }).finally(() => { creatingOffscreen = null; });
   }
   await creatingOffscreen;
@@ -53,19 +64,34 @@ async function closeOffscreenQuietly() {
   } catch { /* 既に閉じていれば無視 */ }
 }
 
-async function parsePageViaOffscreen({ adapterId, html, method, loginArgs, parseArgs }) {
+async function parsePageViaOffscreen({ adapterId, html, method, loginArgs, parseArgs }, timeoutMs = OFFSCREEN_TIMEOUT_MS) {
   await ensureOffscreen();
-  const res = await chrome.runtime.sendMessage({
-    target: 'offscreen',
-    type: MSG.parsePage,
-    adapterId,
-    html,
-    method,
-    loginArgs,
-    parseArgs,
-  });
-  if (!res || !res.ok) throw new Error(res?.error || 'Offscreen 解析に失敗しました');
-  return { loginRequired: !!res.loginRequired, data: res.data ?? null };
+  let timer = null;
+  let timedOut = false;
+  try {
+    const res = await Promise.race([
+      chrome.runtime.sendMessage({
+        target: 'offscreen',
+        type: MSG.parsePage,
+        adapterId,
+        html,
+        method,
+        loginArgs,
+        parseArgs,
+      }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          reject(new Error('Offscreen 解析がタイムアウトしました'));
+        }, timeoutMs);
+      }),
+    ]);
+    if (!res || !res.ok) throw new Error(res?.error || 'Offscreen 解析に失敗しました');
+    return { loginRequired: !!res.loginRequired, data: res.data ?? null };
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+    if (timedOut) await closeOffscreenQuietly();
+  }
 }
 
 function jstNowParts(ms = Date.now()) {
@@ -154,6 +180,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender?.id !== chrome.runtime.id) return false;
   if (!message || typeof message.type !== 'string' || !message.type.startsWith(MSG_PREFIX)) return false;
 
   if (message.type === MSG.runSync) {

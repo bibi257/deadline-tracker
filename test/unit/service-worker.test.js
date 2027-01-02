@@ -49,14 +49,20 @@ test('締切データ（/api/）と購読用の .ics（/ics/）は、Service Wor
 });
 
 /** fetch ハンドラを動かし、{ response, cached }（cache.put された [キー, 応答]）を返す。net は fetch の挙動、hit は caches.match の結果（または Map/関数） */
-async function runFetch(url, { net, hit, mode } = {}) {
+async function runFetch(url, { net, hit, mode, headers, putError } = {}) {
   const handlers = {};
   const cached = [];
   const ctx = vm.createContext({
     self: { addEventListener: (type, fn) => { handlers[type] = fn; }, clients: { claim() {} } },
     caches: {
       keys: async () => [], delete: async () => true,
-      open: async () => ({ put: async (k, v) => { cached.push([k, v]); }, addAll: async () => {} }),
+      open: async () => ({
+        put: async (k, v) => {
+          if (putError) throw putError;
+          cached.push([k, v]);
+        },
+        addAll: async () => {},
+      }),
       match: async (req, opts) => {
         const reqUrl = typeof req === 'string' ? req : req.url;
         ctx.__matchArgs = { url: reqUrl, opts };
@@ -70,7 +76,11 @@ async function runFetch(url, { net, hit, mode } = {}) {
   });
   vm.runInContext(SRC, ctx);
   let response; const waits = [];
-  handlers.fetch({ request: { method: 'GET', url, mode }, respondWith: (p) => { response = p; }, waitUntil: (p) => waits.push(p) });
+  handlers.fetch({
+    request: { method: 'GET', url, mode, headers: headers ? new Headers(headers) : new Headers() },
+    respondWith: (p) => { response = p; },
+    waitUntil: (p) => waits.push(p),
+  });
   const res = await response;
   await Promise.all(waits);
   return { res, cached, ctx };
@@ -163,4 +173,27 @@ test('転送済みの応答（redirected: true）とオフラインの /index.ht
   });
   assert.equal(missing.res.status, 503);
 });
+
+test('206 応答・Range リクエストはキャッシュせず、cache.put 失敗時も未処理エラーにならない（#268）', async () => {
+  const partial = await runFetch('https://x.test/assets/sound.mp3', {
+    net: async () => new Response('part', { status: 206 }),
+  });
+  assert.equal(partial.res.status, 206);
+  assert.deepEqual(partial.cached, [], '206 Partial Content はキャッシュしない');
+
+  const ranged = await runFetch('https://x.test/assets/sound.mp3', {
+    headers: { Range: 'bytes=0-99' },
+    net: async () => new Response('full', { status: 200 }),
+  });
+  assert.equal(ranged.res.status, 200);
+  assert.deepEqual(ranged.cached, [], 'Range リクエストはキャッシュしない');
+
+  const quota = await runFetch('https://x.test/js/app.js', {
+    net: async () => new Response('console.log(1)', { status: 200 }),
+    putError: new DOMException('Quota exceeded', 'QuotaExceededError'),
+  });
+  assert.equal(quota.res.status, 200);
+  assert.equal(await quota.res.text(), 'console.log(1)');
+});
+
 
