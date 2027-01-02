@@ -11,10 +11,10 @@ import { loadAppFunctions } from '../support/appFns.js';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
-test('一覧券: 残りだけの半券・読み上げ名・題名編集・メモ印・完了の折り畳みを描画する', () => {
+test('一覧券: 残りだけの半券・同日2件目の省略・読み上げ名・題名編集・メモ印・完了の折り畳みを描画する', () => {
   const view = read('js/app-view.js');
-  const list = read('js/app-list.js');
-  assert.doesNotMatch(view, /同じ日/); // 半券は残りだけ（利用者の指定）
+  assert.match(view, /sameDay/);
+  assert.match(view, /同じ日/);
   assert.match(view, /var accessible=dateLabel\+"、"\+statusLabel\+"、"\+it\.title/);
   assert.match(view, /class="title-open" aria-label="'\+escHtml\("編集: "\+it\.title\)/);
   assert.match(view, /class="memo-mark" aria-label="メモあり/);
@@ -25,7 +25,7 @@ test('一覧券: 残りだけの半券・読み上げ名・題名編集・メモ
   assert.match(view, /\.title"\)\.appendChild\(doneBtn\)/);
 });
 
-test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券の開閉ボタンを確認', () => {
+test('cardOf を vm で動かす: 締切半券・同日2件目省略の読み上げ名と、完了券の開閉ボタンを確認', () => {
   function node(){ return { children:[], attrs:{}, appendChild(x){ this.children.push(x); }, setAttribute(k,v){ this.attrs[k]=v; }, getAttribute(k){ return this.attrs[k]; }, querySelector(){ return null; } }; }
   let article, summary, titleNode;
   function h(html){
@@ -51,7 +51,11 @@ test('cardOf を vm で動かす: 締切半券の読み上げ名と、完了券�
   ctx.cardOf({id:'a',title:'予定A',due,cat:'仕事'});
   assert.match(article.html,/aria-label="12\/19、近い、予定A"/);
   assert.match(article.html,/<div class="left" aria-hidden="true"><span class="u stub-pre">あと<\/span><b class="n num">3<\/b><span class="u">日<\/span><\/div>/,'半券は「あと N日」だけ');
-  assert.doesNotMatch(article.html,/12月|曜|同じ日/,'半券に日付・曜日を出さない');
+  assert.doesNotMatch(article.html,/12月|曜|同じ日/,'1件目の半券に日付・曜日・同じ日を出さない');
+  ctx.cardOf({id:'a2',title:'予定A2',due,cat:'仕事'}, {sameDay:true});
+  assert.match(article.html,/aria-label="12\/19、近い、予定A2"/,'同日2件目も読み上げは全文');
+  assert.match(article.html,/class="card soon same-day"/);
+  assert.match(article.html,/<div class="left" aria-hidden="true"><b class="n word">〃<\/b><span class="u">同じ日<\/span><\/div>/,'同日2件目の半券は見た目だけ「〃 同じ日」');
   const stubOf=(remain)=>{ ctx.cardOf({id:'x',title:'x',due,cat:'仕事',remain}); return article.html.match(/<div class="left"[^>]*>(.*?)<\/div>/)[1].replace(/<[^>]+>/g,' ').trim().replace(/\s+/g,' '); };
   assert.equal(stubOf({n:'999+',u:'日後'}),'あと 999+ 日','999+ にも「あと」を付ける');
   assert.equal(stubOf({n:0,u:'時間後',w:'今日'}),'まもなく 締切','1時間未満は「あと 0 時間」にしない');

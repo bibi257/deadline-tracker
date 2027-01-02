@@ -2,9 +2,50 @@
 // 読み込み順は scripts/build.mjs の APP_SCRIPTS（index.html と同じ）。ファイルの先頭で実行する文は、読み込み順で前のファイルの名前しか使えない。
 "use strict";
 
-/* 今日から7日分を縦に並べる。予定のない日も行として出す（空白に意味がある） */
+/* 今週ビューの表示切替（一覧＝従来の7日縦リスト＋長押しドラッグ／時間軸＝週の時間軸グリッド）。既定は一覧 */
+var weekGridOffset=0;
+function weekMode(){ return store.get("week-mode")==="grid"?"grid":"list"; }
+function isNarrowWeek(){
+  try{ return !!(window.matchMedia && window.matchMedia("(max-width:720px)").matches); }catch(e){ return false; }
+}
+/* 1日分の時間帯予定を重なりクラスタごとに列割り当てする（今週時間軸・日表示で共有） */
+function layoutDayEvents(timed){
+  var evs=timed.map(function(i){
+    var r=timeRangeOf(i);
+    var visEnd=new Date(Math.max(r.end.getTime(), r.start.getTime()+20*60000));
+    return {it:i, s:r.start, e:r.end, ve:visEnd};
+  }).sort(function(a,b){ return a.s-b.s || b.ve-a.ve; });
+  var cluster=[], clusterEnd=null;
+  function flush(){
+    var cols=[];
+    cluster.forEach(function(ev){
+      var c=0; while(cols[c] && cols[c]>ev.s) c++;
+      cols[c]=ev.ve; ev.col=c;
+    });
+    cluster.forEach(function(ev){ ev.ncol=cols.length; });
+    cluster=[]; clusterEnd=null;
+  }
+  evs.forEach(function(ev){
+    if(clusterEnd && ev.s>=clusterEnd) flush();
+    cluster.push(ev);
+    clusterEnd=(!clusterEnd||ev.ve>clusterEnd)?ev.ve:clusterEnd;
+  });
+  flush();
+  return evs;
+}
+try{
+  if(window.matchMedia){
+    window.matchMedia("(max-width:720px)").addEventListener("change", function(){
+      if(view==="week" && weekMode()==="grid") render();
+    });
+  }
+}catch(e){}
+
+/* 今日から7日分を表示する。一覧（縦リスト）と時間軸（週グリッド）を切り替えられる */
 function renderWeek(){
   var ai=aiFilter();
+  var mode=weekMode();
+  document.body.classList.toggle("week-is-grid", mode==="grid");
   main.appendChild(filterRow());
   var today=startOfDay(new Date());
   var last=new Date(today.getFullYear(),today.getMonth(),today.getDate()+6,23,59,59);
@@ -14,8 +55,7 @@ function renderWeek(){
   db.items.filter(function(i){ return (filter==="ALL"||i.cat===filter)&&(ai==="all"||(ai==="only"?isAiAdded(i):!isAiAdded(i)))&&!i.done; })
     .forEach(function(i){ items=items.concat(expandOccurrences(i, today, last, true)); });
 
-  var wrap=h('<div class="week"></div>');
-  var total=0;
+  var days=[], total=0;
   for(var k=0;k<7;k++){
     var d=new Date(today.getFullYear(),today.getMonth(),today.getDate()+k);
     var key=toLocalISO(d);
@@ -27,8 +67,57 @@ function renderWeek(){
       return key>=toLocalISO(new Date(i.start)) && key<dueKey;
     }).sort(sortByDue);
     total+=hit.length;
+    days.push({k:k, d:d, key:key, hit:hit, hol:holidayName(key)});
+  }
 
-    var hol=holidayName(key);
+  // 一覧／時間軸の切替バー（ボタンに aria-pressed を使う）
+  var narrow=isNarrowWeek();
+  var bar=h('<div class="wk-bar"><div class="wk-seg" role="group" aria-label="今週の表示切替">'+
+    '<button type="button" class="chip wk-mode-btn" data-mode="list" aria-pressed="'+(mode==="list"?"true":"false")+'">一覧</button>'+
+    '<button type="button" class="chip wk-mode-btn" data-mode="grid" aria-pressed="'+(mode==="grid"?"true":"false")+'">時間軸</button>'+
+    '</div></div>');
+  bar.querySelectorAll(".wk-mode-btn").forEach(function(btn){
+    btn.onclick=function(){
+      var next=btn.getAttribute("data-mode");
+      if(next===mode) return;
+      store.set("week-mode", next);
+      render();
+      var el=main.querySelector('.wk-mode-btn[data-mode="'+next+'"]');
+      if(el) el.focus({preventScroll:true});
+    };
+  });
+  if(mode==="grid" && narrow){
+    weekGridOffset=Math.max(0, Math.min(4, weekGridOffset));
+    var s0=days[weekGridOffset].d, s1=days[weekGridOffset+2].d;
+    var nav=h('<div class="wk-slice"><button type="button" class="nav wk-prev" aria-label="前の日へ"'+(weekGridOffset<=0?' disabled':'')+'>‹</button>'+
+      '<span class="wk-range num">'+(s0.getMonth()+1)+'/'+s0.getDate()+'〜'+(s1.getMonth()+1)+'/'+s1.getDate()+'</span>'+
+      '<button type="button" class="nav wk-next" aria-label="次の日へ"'+(weekGridOffset>=4?' disabled':'')+'>›</button></div>');
+    nav.querySelector(".wk-prev").onclick=function(){
+      if(weekGridOffset>0){
+        weekGridOffset--; render();
+        var el=main.querySelector(weekGridOffset>0?".wk-prev":".wk-next");
+        if(el) el.focus({preventScroll:true});
+      }
+    };
+    nav.querySelector(".wk-next").onclick=function(){
+      if(weekGridOffset<4){
+        weekGridOffset++; render();
+        var el=main.querySelector(weekGridOffset<4?".wk-next":".wk-prev");
+        if(el) el.focus({preventScroll:true});
+      }
+    };
+    bar.appendChild(nav);
+  }
+  main.appendChild(bar);
+
+  if(mode==="grid"){
+    renderWeekGrid(days, total, narrow);
+    return;
+  }
+
+  var wrap=h('<div class="week"></div>');
+  days.forEach(function(day){
+    var k=day.k, d=day.d, key=day.key, hit=day.hit, hol=day.hol;
     var dowCls=(d.getDay()===0||hol?" sun":d.getDay()===6?" sat":"");
     var label=(k===0?"今日":k===1?"明日":"");
     // 予定のない日は細い行に詰める（予定のある日を一画面に収めやすくする）
@@ -62,11 +151,97 @@ function renderWeek(){
       });
     }
     wrap.appendChild(row);
-  }
+  });
   wireWeekDrag(wrap);
   main.appendChild(wrap);
   if(!total) main.appendChild(h('<div class="empty mt-14">この7日間に予定はありません。</div>'));
   main.appendChild(h('<p class="note mt-10">日付をタップすると、その日を時間軸で表示します。</p>'));
+}
+
+/* 今週の時間軸グリッド（PC 7日／スマホ 3日スライダー＋上部固定の終日・期間帯） */
+function renderWeekGrid(days, total, narrow){
+  var vis=narrow?days.slice(weekGridOffset, weekGridOffset+3):days;
+  var todayKey=toLocalISO(new Date());
+  var colsCls=narrow?" is-3day":"";
+  var shell=h('<div class="wgrid-shell"></div>');
+  var scroll=h('<div class="wgrid-scroll"></div>');
+  var head=h('<div class="wgrid-head'+colsCls+'"></div>');
+  var dayRow=h('<div class="wgrid-row'+colsCls+'"><div class="wgrid-corner" aria-hidden="true">時間</div></div>');
+  var alldayRow=h('<div class="wgrid-row wgrid-allday-row'+colsCls+'"><div class="wgrid-corner">終日</div></div>');
+  var anyBand=false, earliestHour=null, hasTodayVis=false;
+  var colMeta=[];
+
+  vis.forEach(function(day){
+    var timed=[], bands=[];
+    day.hit.forEach(function(i){ (timeRangeOf(i)?timed:bands).push(i); });
+    if(bands.length) anyBand=true;
+    var isToday=(day.key===todayKey);
+    if(isToday) hasTodayVis=true;
+    var btn=h('<button type="button" class="wgrid-day-btn'+(isToday?" is-today":"")+'" title="この日を時間軸で見る">'+
+      '<span class="wgrid-dow">'+DOW[day.d.getDay()]+(day.k===0?" · 今日":day.k===1?" · 明日":"")+'</span>'+
+      '<span class="wgrid-date num">'+(day.d.getMonth()+1)+'/'+day.d.getDate()+'</span></button>');
+    btn.onclick=(function(key){ return function(){ openDayView(key); }; })(day.key);
+    dayRow.appendChild(btn);
+
+    var bcell=h('<div class="wgrid-allday-cell"></div>');
+    bands.forEach(function(i){
+      var b=h('<button type="button" class="dv-band wgrid-band'+(isRepeating(i)?" routine":"")+'">'+
+        (isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期 </span>':"")+
+        escHtml(i.title)+'</button>');
+      b.onclick=(function(it){ return function(){ openFromDayView(it); }; })(i);
+      bcell.appendChild(b);
+    });
+    alldayRow.appendChild(bcell);
+
+    var evs=layoutDayEvents(timed);
+    if(evs.length){
+      var h0=evs[0].s.getHours();
+      if(earliestHour===null || h0<earliestHour) earliestHour=h0;
+    }
+    colMeta.push({day:day, evs:evs, isToday:isToday});
+  });
+
+  head.appendChild(dayRow);
+  if(anyBand) head.appendChild(alldayRow);
+  scroll.appendChild(head);
+
+  var hh=48;
+  var body=h('<div class="wgrid-body'+colsCls+'"></div>');
+  var hours=h('<div class="wgrid-hours" aria-hidden="true"></div>');
+  for(var hr=0;hr<24;hr++){
+    hours.appendChild(h('<div class="wgrid-hour" data-st="top:calc('+hr+' * var(--hh))">'+pad(hr)+':00</div>'));
+  }
+  body.appendChild(hours);
+
+  var byCat=calColorMode()==="cat";
+  colMeta.forEach(function(cm){
+    var col=h('<div class="wgrid-col'+(cm.isToday?" is-today":"")+'" data-key="'+cm.day.key+'"></div>');
+    cm.evs.forEach(function(ev){
+      var top=(ev.s.getHours()*60+ev.s.getMinutes())/60*hh;
+      var mins=Math.max(24,(ev.e-ev.s)/60000);
+      var i=ev.it, cls=isRepeating(i)?"routine":statusOf(i), state=statusOf(i), stamp=STATE_STAMP[state];
+      var when=(i.start?fmtTime(ev.s)+"–":"")+fmtTime(ev.e)+(i.start?"":" 締切");
+      var el=h('<button type="button" class="dv-ev wgrid-ev '+cls+(byCat?" bycat":"")+'" aria-label="'+escHtml((cm.day.d.getMonth()+1)+'/'+cm.day.d.getDate()+' '+(stamp?stamp[1]:"締切")+'：'+i.title+'、'+when)+'" data-st="top:'+top+'px;height:'+(mins/60*hh-2)+'px;'+(byCat?'--cc:'+itemColor(i)+';':'')+
+        'left:calc('+(ev.col*100/ev.ncol)+'% + 2px);width:calc('+(100/ev.ncol)+'% - 4px)">'+
+        '<b>'+(isRepeating(i)?'<i class="rt-mark" aria-hidden="true">↻</i><span class="visually-hidden">定期 </span>':"")+escHtml(i.title)+'</b>'+
+        '<span class="num">'+escHtml(when)+'</span></button>');
+      el.onclick=(function(it){ return function(){ openFromDayView(it); }; })(i);
+      col.appendChild(el);
+    });
+    if(cm.isToday){
+      var n=new Date();
+      col.appendChild(h('<div class="dv-now" data-st="top:'+((n.getHours()*60+n.getMinutes())/60*hh)+'px"></div>'));
+    }
+    body.appendChild(col);
+  });
+
+  scroll.appendChild(body);
+  shell.appendChild(scroll);
+  main.appendChild(shell);
+  if(!total) main.appendChild(h('<div class="empty mt-14">この7日間に予定はありません。</div>'));
+  main.appendChild(h('<p class="note mt-10">日付をタップすると1日の詳細へ、予定をタップすると編集を開きます。</p>'));
+  var firstH=hasTodayVis?Math.max(0,new Date().getHours()-1):(earliestHour!==null?Math.max(0,earliestHour-1):7);
+  setTimeout(function(){ scroll.scrollTop=firstH*hh; },0);
 }
 
 /* ボタンにできない要素（つかんで動かす予定など）を、キーボードと読み上げでも押せるようにする。Enter と Space は、押したのと同じ */
@@ -294,27 +469,7 @@ function renderDay(){
   for(var hr=0;hr<24;hr++) grid.appendChild(h('<div class="dv-hour" data-st="top:calc('+hr+' * var(--hh))">'+hr+':00</div>'));
 
   // 重なる予定は横に並べる。重なりの塊ごとに列を割り当てる（0:00 締切などの幅0分も描画の最小20分ぶんの重なりとして並べる）
-  var evs=timed.map(function(i){
-    var r=timeRangeOf(i);
-    var visEnd=new Date(Math.max(r.end.getTime(), r.start.getTime()+20*60000));
-    return {it:i, s:r.start, e:r.end, ve:visEnd};
-  }).sort(function(a,b){ return a.s-b.s || b.ve-a.ve; });
-  var cluster=[], clusterEnd=null;
-  function flush(){
-    var cols=[];
-    cluster.forEach(function(ev){
-      var c=0; while(cols[c] && cols[c]>ev.s) c++;
-      cols[c]=ev.ve; ev.col=c;
-    });
-    cluster.forEach(function(ev){ ev.ncol=cols.length; });
-    cluster=[]; clusterEnd=null;
-  }
-  evs.forEach(function(ev){
-    if(clusterEnd && ev.s>=clusterEnd) flush();
-    cluster.push(ev);
-    clusterEnd=(!clusterEnd||ev.ve>clusterEnd)?ev.ve:clusterEnd;
-  });
-  flush();
+  var evs=layoutDayEvents(timed);
   var hh=44;
   evs.forEach(function(ev){
     var top=(ev.s.getHours()*60+ev.s.getMinutes())/60*hh;

@@ -226,3 +226,49 @@ test('日付ピッカーで矢印・PageUp/PageDown・Home/End が閉じずに�
   await done();
 });
 
+test('深藍v4: 同日2件目の半券省略・タブの矢印キー移動・今週の時間軸グリッド（PC7日／スマホ3日）が動く', async () => {
+  const { page, card, tab, done } = await app.open({
+    items: [
+      item('a', '午前レポート', '12-22 11:00'),
+      item('b', '夕方ゼミ発表', '12-22 16:00', { start: at('12-22 15:00') }),
+      item('c', '終日イベント', '12-23 23:59', { allDay: true }),
+    ],
+  });
+  // 同日2件目のみ見た目「〃 同じ日」、読み上げ名（aria-label）は全文
+  assert.equal(await card('午前レポート').locator('.left').innerText().then((s) => s.includes('同じ日')), false);
+  assert.match(await card('夕方ゼミ発表').locator('.left').innerText(), /〃\s*同じ日/);
+  assert.match(await card('夕方ゼミ発表').getAttribute('aria-label'), /^12\/22（火）、今日、夕方ゼミ発表$/);
+
+  // WAI-ARIA tablist の左右矢印・End・Home キー移動
+  await page.locator('.tab[data-view="list"]').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => document.body.dataset.view), 'week');
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.view), 'week');
+  await page.keyboard.press('End');
+  assert.equal(await page.evaluate(() => document.body.dataset.view), 'done');
+  await page.keyboard.press('Home');
+  assert.equal(await page.evaluate(() => document.body.dataset.view), 'list');
+
+  // 今週の時間軸グリッド切替（PC 7日 + 終日帯 + 予定タップで編集）
+  await tab('week');
+  await page.locator('.wk-mode-btn[data-mode="grid"]').click();
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset?.mode), 'grid', '切替後もフォーカスを保持');
+  assert.equal(await page.locator('.wgrid-col').count(), 7);
+  assert.equal(await page.locator('.wgrid-band', { hasText: '終日イベント' }).count(), 1);
+  await page.locator('.wgrid-ev', { hasText: '夕方ゼミ発表' }).click();
+  assert.equal(await page.locator('#fTitle').inputValue(), '夕方ゼミ発表');
+  await page.keyboard.press('Escape');
+
+  // スマホ幅では 3日スライダーに切り替わり、前後ボタンで移動できる
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.wgrid-col').first().waitFor();
+  assert.equal(await page.locator('.wgrid-col').count(), 3);
+  const beforeRange = await page.locator('.wk-range').innerText();
+  await page.locator('.wk-next').click();
+  assert.notEqual(await page.locator('.wk-range').innerText(), beforeRange);
+  await page.locator('.wk-prev').click();
+  assert.equal(await page.locator('.wk-range').innerText(), beforeRange);
+  await done();
+});
+
+
