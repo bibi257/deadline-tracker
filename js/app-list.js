@@ -294,7 +294,7 @@ function todaySummary(){
     '<button type="button" class="sum-toggle" aria-expanded="'+open+'">'+(open?"▴ 閉じる":"▾ 予定")+'</button></div></section>');
   var cells=el.querySelector(".sum-cells");
   function cell(n,label,title,cls,fn){
-    var c=h('<button type="button" class="sum-cell '+(n&&cls?cls:"")+'" title="'+title+'"><small>'+label+'</small><span class="num" data-to="'+n+'">'+n+'</span></button>');
+    var c=h('<button type="button" class="sum-cell '+(n&&cls?cls:"")+'" title="'+title+'"><small>'+label+'</small><span class="num" data-to="'+n+'" aria-hidden="true">'+n+'</span><span class="visually-hidden">'+n+'件</span></button>');
     c.onclick=fn; cells.appendChild(c);
   }
   function go(v){ return function(){ view=v; window.scrollTo(0,0); render(); }; }
@@ -369,7 +369,12 @@ function renderListBody(){
     } else {
       body.appendChild(h('<div class="group-label">'+escHtml(title)+'</div>'));
     }
-    arr.forEach(function(i){ body.appendChild(cardOf(i)); });
+    var prevDay=null;
+    arr.forEach(function(i){
+      var dk=toLocalISO(parseItemDate(i));
+      body.appendChild(cardOf(i, {sameDay:prevDay===dk}));
+      prevDay=dk;
+    });
   });
   appendHiddenNotes(body, notes, now);
   var all=h('<div class="list-foot"><button class="act primary">表示中の予定をまとめてカレンダーへ書き出す</button><button type="button" class="act">定期予定の一覧 ›</button></div>');
@@ -431,7 +436,12 @@ function renderOverdue(){
     arr.forEach(function(i){ used[i.id]=1; });
     if(!arr.length) return;
     main.appendChild(h('<div class="group-label">'+g[0]+'（'+arr.length+'件）</div>'));
-    arr.forEach(function(i){ main.appendChild(cardOf(i)); });
+    var prevDay=null;
+    arr.forEach(function(i){
+      var dk=toLocalISO(parseItemDate(i));
+      main.appendChild(cardOf(i, {sameDay:prevDay===dk}));
+      prevDay=dk;
+    });
   });
 
   // まとめて片付けるための導線

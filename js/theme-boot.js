@@ -3,13 +3,13 @@
    選んだテーマはこの端末のブラウザ（localStorage）にだけ保存する。同期しない。 */
 (function(root){
   var THEMES=["kaki","dark"];
-  var THEME_NAMES={kaki:"柿",dark:"墨"};
+  var THEME_NAMES={kaki:"深藍",dark:"墨紺青"};
   var KEY="deadline-tracker-theme";
 
   function prefersDark(){
     try{ return !!(root.matchMedia && root.matchMedia("(prefers-color-scheme: dark)").matches); }catch(e){ return false; }
   }
-  /* 保存された値と端末の設定から、使うテーマを決める。まだ選んでいない（または2つ以外の値。以前のテーマ名も含む）なら、端末がダークなら墨、それ以外は柿 */
+  /* 保存された値と端末の設定から、使うテーマを決める。まだ選んでいない（または2つ以外の値。以前のテーマ名も含む）なら、端末がダークなら墨紺青、それ以外は深藍 */
   function resolveTheme(saved,dark){
     return THEMES.indexOf(saved)>=0 ? saved : (dark ? "dark" : "kaki");
   }

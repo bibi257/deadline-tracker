@@ -75,235 +75,235 @@
   --color-fx-accept:#3FC1A5; --color-fx-accept-deep:#1E5E52; --color-fx-accept-title:#E6FFF7; --color-fx-accept-glow:rgba(63,193,165,.45);
   --color-fx-clear:#FFD34D; --color-fx-clear-deep:#B98A16; --color-fx-clear-title:#FFF3C4; --color-fx-clear-glow:rgba(255,211,77,.35);
 }
-/* 柿（既定・明るい）：青灰色の地に、白い券。青緑は主ボタンと選択に使う */
+/* 深藍（既定・明るい。保存キーは後方互換のため kaki）：青灰〜深藍系の地に白い券。主ボタンは深藍 #3649B8 */
 :root, html[data-theme="kaki"]{
   color-scheme:light;
-  --color-background-body:#DCE3EA; /* 案6：青灰色の地 */
-  --color-background-surface:#FFFFFF; /* 案6：白い券 */
-  --color-background-muted:#EDF1F5; /* 案6：半券の地 */
-  --color-overlay:rgba(20,24,32,.45); --color-overlay-light:rgba(20,24,32,.22);
-  --color-text-primary:#0B1622;
-  --color-text-secondary:#3C4957;
-  --color-text-tertiary:#3C4957;
+  --color-background-body:#E8ECF3; /* 青灰〜深藍系の落ち着いた地 */
+  --color-background-surface:#FFFFFF; /* 白い券 */
+  --color-background-muted:#EDF0F5; /* 無彩色半券・沈み面 */
+  --color-overlay:rgba(20,24,36,.48); --color-overlay-light:rgba(20,24,36,.24);
+  --color-text-primary:#141824;
+  --color-text-secondary:#3F4759;
+  --color-text-tertiary:#50596C;
   --color-on-accent:#FFFFFF;
   --color-on-danger:#FFFFFF;
-  --color-on-mark:#0B1622; /* --color-text-primary と同じ */
-  --color-border:#B9C3CD;
-  --color-border-subtle:#B9C3CD;
-  --color-border-strong:#66737F;
-  --color-accent:#005A60; /* 案6：深い青緑 */
-  --color-accent-hover:#004B50;
-  --color-accent-soft:#DCEFF0; /* 案6：選択面 */
-  --color-accent-ink:#005A60; /* 案6：選択文字 */
-  --color-focus:#005A60; /* --color-accent-ink と同じ */
-  --color-mark:#DCEFF0; /* --color-accent-soft と同じ */
-  --color-danger:#B0101A; /* 案6の超過色 */
-  --color-warning:#3C4957; --color-info:#3C4957; --color-routine:#3C4957; /* 1色1役割のため色を持たせない（--color-text-secondary と同じ） */
-  --color-status-overdue-text:#B0101A;
-  --color-status-overdue-bg:#FCE1E1;
-  --color-status-today-text:#8A3A00; --color-status-today-bg:#FFE4CC;
-  --color-status-soon-text:#0B1622; --color-status-soon-bg:#EDF1F5;
-  --color-status-later-text:#3C4957; --color-status-later-bg:#EDF1F5;
-  --color-heat-0:#ECEFF2; --color-heat-1:#A4D888; --color-heat-2:#7EC356; --color-heat-3:#4D9900; --color-heat-4:#346A00; --color-heat-edge:rgba(36,40,48,.08);
-  --color-band-bg:#FFFFFF; --color-band-text:#0B1622; --color-band-border:#B9C3CD; --color-band-sub:#3C4957; --color-band-mark:#005A60;
-  --color-band-focus:#005A60;
-  --color-band-danger:#B0101A; /* 帯の中の赤（オフラインの星） */
-  --shadow-rec:0 2px 6px rgba(11,22,34,.08), 0 12px 26px -8px rgba(11,22,34,.16);
-  /* メモ用紙（見本の値を写したもの。配色の比は §5 のテストで見張る） */
-  --color-paper:#FFFFFF; /* 案6：白い券 */
-  --color-tape:rgba(0,90,96,.16); /* 案6：青緑の薄い紙テープ */
-  --color-tape-alt:rgba(60,73,87,.12); /* 案6：青灰色の隅飾り */
-  --color-stripe:rgba(0,90,96,.10); --color-stripe-2:rgba(60,73,87,.07); /* 下端のストライプ */
-  --color-hole:#DCE3EA; /* パンチ穴：地（背景）と同じ色 */
-  --color-hole-edge:rgba(60,73,87,.16); /* パンチ穴の青灰色の縁 */
-  --color-deco:#9AA6B2; --color-deco-2:#B9C3CD; /* ✦と点 */
-  --color-seal-bg:#DCEFF0; --color-seal-text:#005A60; /* 丸シール */
-  --color-strip-date-bg:#EDF1F5; /* 日時の帯 */
-  --color-strip-field-bg:#DCEFF0; /* 区分・繰り返しの帯 */
-  --color-rule-dotted:#76828F; /* 点線の下線：入力欄の境目なので 3 以上（WCAG 1.4.11） */
-  --shadow-paper:0 4px 12px rgba(11,22,34,.10), 0 22px 48px -12px rgba(11,22,34,.26);
-  --shadow-popover:0 2px 6px rgba(11,22,34,.07), 0 14px 32px -6px rgba(11,22,34,.17);
-  /* 予定カード（付箋）：地は白い面。縁なしの穏やかな影で地から浮かせる */
+  --color-on-mark:#141824; /* --color-text-primary と同じ */
+  --color-border:#C1CAD6;
+  --color-border-subtle:#D6DCE6;
+  --color-border-strong:#687285;
+  --color-accent:#3649B8; /* 主ボタン・深藍 */
+  --color-accent-hover:#2A3A9C;
+  --color-accent-soft:#E4E8FA; /* 選択面 */
+  --color-accent-ink:#253698; /* 選択文字 */
+  --color-focus:#253698; /* --color-accent-ink と同じ */
+  --color-mark:#E4E8FA; /* --color-accent-soft と同じ */
+  --color-danger:#B51A20; /* 超過の赤 */
+  --color-warning:#3F4759; --color-info:#3F4759; --color-routine:#3F4759; /* 1色1役割のため色を持たせない（--color-text-secondary と同じ） */
+  --color-status-overdue-text:#B51A20;
+  --color-status-overdue-bg:#FCE6E6;
+  --color-status-today-text:#8A3A00; --color-status-today-bg:#FDECD9;
+  --color-status-soon-text:#141824; --color-status-soon-bg:#EDF0F5;
+  --color-status-later-text:#3F4759; --color-status-later-bg:#EDF0F5;
+  --color-heat-0:#EAEEF5; --color-heat-1:#B6C4F4; --color-heat-2:#7B92E6; --color-heat-3:#4A60CC; --color-heat-4:#2C3D9E; --color-heat-edge:rgba(20,24,36,.08);
+  --color-band-bg:#FFFFFF; --color-band-text:#141824; --color-band-border:#C1CAD6; --color-band-sub:#3F4759; --color-band-mark:#3649B8;
+  --color-band-focus:#253698;
+  --color-band-danger:#B51A20; /* 帯の中の赤（オフラインの星） */
+  --shadow-rec:0 2px 6px rgba(20,24,36,.08), 0 12px 26px -8px rgba(54,73,184,.18);
+  /* メモ用紙・設定の紙 */
+  --color-paper:#FFFFFF; /* 白い券・設定の紙 */
+  --color-tape:rgba(54,73,184,.16); /* 深藍の薄い紙テープ */
+  --color-tape-alt:rgba(63,71,89,.12); /* 青灰色の隅飾り */
+  --color-stripe:rgba(54,73,184,.10); --color-stripe-2:rgba(63,71,89,.07);
+  --color-hole:#E8ECF3; /* パンチ穴：地（背景）と同じ色 */
+  --color-hole-edge:rgba(63,71,89,.16);
+  --color-deco:#8B96AC; --color-deco-2:#B8C2D1;
+  --color-seal-bg:#E4E8FA; --color-seal-text:#253698;
+  --color-strip-date-bg:#EDF0F5; /* 日時の帯 */
+  --color-strip-field-bg:#E4E8FA; /* 区分・繰り返しの帯 */
+  --color-rule-dotted:#6C7688; /* 点線の下線：入力欄の境目なので 3 以上（WCAG 1.4.11） */
+  --shadow-paper:0 4px 12px rgba(20,24,36,.10), 0 22px 48px -12px rgba(20,24,36,.24);
+  --shadow-popover:0 2px 6px rgba(20,24,36,.07), 0 14px 32px -6px rgba(20,24,36,.16);
+  /* 予定カード（半券）：地は白い面。半券は超過（赤）と今日（橙）だけ着色し、それ以外は無彩色 */
   --color-sticky:#FFFFFF;
-  --color-sticky-done:#EEF1F4;
-  --color-stub:#EDF1F5; --color-perf:#9AA6B2; --color-edge:#B9C3CD; --color-stag-line:#F2C4C4;
-  --img-washi:none; /* 案6の段階1では単色の地にする */
-  --sticky-tint:0%; /* 案6：券に予定色を混ぜない */
-  --stub-tint:22%;--stub-unit-text:var(--color-text-secondary); /* 半券（日数の列）の地：予定（カテゴリ）の色をこの割合で面の色に混ぜる */
+  --color-sticky-done:#F1F3F8;
+  --color-stub:#EDF0F5; --color-perf:#A6B1C2; --color-edge:#C1CAD6; --color-stag-line:#EAB5B7;
+  --img-washi:none; /* ライトは単色の地＋微光グラデーション */
+  --sticky-tint:0%; /* 券に予定色を混ぜない */
+  --stub-tint:0%; --stub-unit-text:var(--color-text-secondary); /* 半券は超過・今日以外無彩色 */
   --tt-tint:14%; /* 時間割の授業色の混ぜ率 */
-  --shadow-sticky:0 1px 3px rgba(11,22,34,.08), 0 5px 12px -4px rgba(11,22,34,.13);
-  --shadow-sticky-hover:0 2px 5px rgba(11,22,34,.10), 0 8px 16px -4px rgba(11,22,34,.16);
-  --shadow-sheet:0 1px 2px rgba(11,22,34,.07), 0 7px 14px -9px rgba(11,22,34,.22); /* 設定の紙（.sec）：付箋より低く、机に置いた紙ほど */
-  /* v6 立体感トークン（柿） */
-  --color-header-bg:#EEF3F8;
-  --shadow-header:0 1px 2px rgba(11,22,34,.08), 0 6px 16px -6px rgba(11,22,34,.12);
+  --shadow-sticky:0 1px 2px rgba(20,24,36,.06), 0 6px 14px -5px rgba(54,73,184,.12);
+  --shadow-sticky-hover:0 2px 6px rgba(20,24,36,.09), 0 10px 20px -5px rgba(54,73,184,.17);
+  --shadow-sheet:0 1px 2px rgba(20,24,36,.07), 0 7px 14px -9px rgba(20,24,36,.20);
+  /* 立体感トークン（深藍） */
+  --color-header-bg:#EFF3F9;
+  --shadow-header:0 1px 2px rgba(20,24,36,.08), 0 6px 16px -6px rgba(54,73,184,.12);
   --color-gear-bg:#FFFFFF;
-  --shadow-gear:0 1px 3px rgba(11,22,34,.14), 0 4px 10px -4px rgba(11,22,34,.14);
-  --shadow-gear-hover:0 2px 6px rgba(11,22,34,.17), 0 6px 14px -4px rgba(11,22,34,.18);
-  --color-streak-bg:#E2E9F0;
-  --color-gauge-track:#CFD9E3;
-  --color-gauge-fill:#233342;
-  --shadow-inset-gauge:inset 0 1.5px 3px rgba(11,22,34,.18);
+  --shadow-gear:0 1px 3px rgba(20,24,36,.12), 0 4px 10px -4px rgba(54,73,184,.14);
+  --shadow-gear-hover:0 2px 6px rgba(20,24,36,.15), 0 6px 14px -4px rgba(54,73,184,.18);
+  --color-streak-bg:#E2E8F2;
+  --color-gauge-track:#CFD8E6;
+  --color-gauge-fill:#3649B8;
+  --shadow-inset-gauge:inset 0 1.5px 3px rgba(20,24,36,.16);
   --color-quick-bg:#FFFFFF;
-  --shadow-quick:0 1px 3px rgba(11,22,34,.07), 0 4px 10px -5px rgba(11,22,34,.10);
-  --color-quick-btn-bg:#EDF1F5;
-  --color-quick-btn-hover:#E2E9F0;
+  --shadow-quick:0 1px 3px rgba(20,24,36,.07), 0 4px 10px -5px rgba(54,73,184,.10);
+  --color-quick-btn-bg:#EDF0F5;
+  --color-quick-btn-hover:#E2E7F0;
   --color-sum-bg:#FFFFFF;
-  --shadow-sum:0 1px 2px rgba(11,22,34,.07), 0 4px 10px -5px rgba(11,22,34,.10);
-  --color-chip-sel-bg:#CBE9EB;
+  --shadow-sum:0 1px 2px rgba(20,24,36,.06), 0 5px 12px -5px rgba(54,73,184,.11);
+  --color-chip-sel-bg:#DCE3FC;
   --color-chip-tool-bg:#FFFFFF;
-  --shadow-chip:0 1px 2px rgba(11,22,34,.08);
+  --shadow-chip:0 1px 2px rgba(20,24,36,.08);
   --color-card-bg:#FFFFFF;
-  --color-done-btn-hover:#EEF3F7;
-  --color-more-hover:#DCE3EA;
+  --color-done-btn-hover:#EEF1FA;
+  --color-more-hover:#E2E7F0;
   --color-hero-bg:#FFFFFF;
-  --color-rec-do-bg:#005A60;
-  --color-rec-do-hover:#004B50;
+  --color-rec-do-bg:#3649B8;
+  --color-rec-do-hover:#2A3A9C;
   --color-rec-do-text:#FFFFFF;
   --color-rec-do-border:transparent;
-  --shadow-fab:0 3px 8px rgba(11,22,34,.16), 0 10px 22px -6px rgba(11,22,34,.26);
-  --shadow-fab-hover:0 5px 12px rgba(11,22,34,.20), 0 14px 28px -6px rgba(11,22,34,.32);
+  --shadow-fab:0 3px 8px rgba(20,24,36,.16), 0 10px 22px -6px rgba(54,73,184,.32);
+  --shadow-fab-hover:0 5px 12px rgba(20,24,36,.20), 0 14px 28px -6px rgba(54,73,184,.38);
   --color-dock-bg:#FFFFFF;
-  --shadow-dock:0 2px 6px rgba(11,22,34,.10), 0 10px 26px -6px rgba(11,22,34,.22);
+  --shadow-dock:0 2px 6px rgba(20,24,36,.10), 0 10px 26px -6px rgba(54,73,184,.20);
   --color-dialog-bg:#FFFFFF;
-  /* 案3 リキッドガラス トークン（柿） */
-  --bg-ambient:radial-gradient(620px 380px at 12% 8%,rgba(0,128,136,.22),transparent 62%), radial-gradient(540px 360px at 88% 18%,rgba(86,138,210,.22),transparent 60%), radial-gradient(640px 420px at 78% 72%,rgba(232,162,102,.16),transparent 62%), radial-gradient(520px 360px at 16% 80%,rgba(72,168,126,.16),transparent 60%);
-  --color-glass-header:rgba(244,248,252,.52);
-  --color-glass-dock:rgba(255,255,255,.46);
-  --color-glass-gear:rgba(255,255,255,.52);
-  --color-glass-tab-active:rgba(255,255,255,.78);
-  --color-glass-streak:rgba(255,255,255,.48);
-  --color-glass-chip-tool:rgba(255,255,255,.60);
-  --color-glass-popover:rgba(255,255,255,.82);
-  --color-glass-dialog:rgba(250,252,254,.84);
-  --color-glass-dialog-acts:rgba(250,252,254,.92);
-  --glass-sheen:linear-gradient(165deg,rgba(255,255,255,.44) 0%,rgba(255,255,255,.04) 48%,rgba(255,255,255,.14) 100%);
+  /* リキッドガラス トークン（深藍） */
+  --bg-ambient:radial-gradient(620px 380px at 12% 8%,rgba(54,73,184,.16),transparent 62%), radial-gradient(540px 360px at 88% 18%,rgba(92,132,216,.16),transparent 60%), radial-gradient(640px 420px at 78% 72%,rgba(148,163,212,.14),transparent 62%), radial-gradient(520px 360px at 16% 80%,rgba(68,128,196,.12),transparent 60%);
+  --color-glass-header:rgba(246,248,252,.66);
+  --color-glass-dock:rgba(255,255,255,.68);
+  --color-glass-gear:rgba(255,255,255,.66);
+  --color-glass-tab-active:rgba(228,232,250,.88);
+  --color-glass-streak:rgba(255,255,255,.62);
+  --color-glass-chip-tool:rgba(255,255,255,.72);
+  --color-glass-popover:rgba(255,255,255,.86);
+  --color-glass-dialog:rgba(250,251,254,.88);
+  --color-glass-dialog-acts:rgba(250,251,254,.94);
+  --glass-sheen:linear-gradient(165deg,rgba(255,255,255,.46) 0%,rgba(255,255,255,.04) 48%,rgba(255,255,255,.14) 100%);
   --shadow-glass-rim:inset 0 1.5px 0 rgba(255,255,255,.92), inset 0 -1px 0 rgba(255,255,255,.36), inset 1px 0 0 rgba(255,255,255,.32);
-  --shadow-glass-rim-soft:inset 0 1px 0 rgba(255,255,255,.82);
-  --shadow-glass-tab-active:inset 0 1px 0 rgba(255,255,255,.82), 0 2px 8px rgba(11,22,34,.08);
-  --shadow-glass:0 2px 6px rgba(11,22,34,.08), 0 12px 30px -8px rgba(11,22,34,.18);
-  --shadow-glass-sm:0 2px 6px rgba(11,22,34,.06), 0 6px 16px -6px rgba(11,22,34,.14);
-  --color-glass-panel:rgba(255,255,255,.64);
-  --color-glass-inner:rgba(255,255,255,.52);
-  --color-glass-band:rgba(255,255,255,.82);
-  --color-cal-load1:rgba(11,22,34,.06);
-  --color-cal-load2:rgba(11,22,34,.12);
-  --color-cal-load3:rgba(11,22,34,.18);
+  --shadow-glass-rim-soft:inset 0 1px 0 rgba(255,255,255,.84);
+  --shadow-glass-tab-active:inset 0 1px 0 rgba(255,255,255,.82), 0 2px 8px rgba(54,73,184,.12);
+  --shadow-glass:0 2px 6px rgba(20,24,36,.08), 0 12px 30px -8px rgba(54,73,184,.18);
+  --shadow-glass-sm:0 2px 6px rgba(20,24,36,.06), 0 6px 16px -6px rgba(54,73,184,.14);
+  --color-glass-panel:rgba(255,255,255,.74);
+  --color-glass-inner:rgba(244,246,251,.72);
+  --color-glass-band:rgba(255,255,255,.86);
+  --color-cal-load1:rgba(54,73,184,.07);
+  --color-cal-load2:rgba(54,73,184,.14);
+  --color-cal-load3:rgba(54,73,184,.22);
 }
-/* 墨（ダーク）：同じ役割の値を、単調な明度階段（#13100D -> #2E2822）にそろえる。判子は記号＋文字を必ず併記（赤↔琥珀の色覚差が注意域のため） */
+/* 墨紺青（ダーク）：墨紺青の地 #101219 と券 #1B1E2A、強調は紺青 #6F85EE。判子は記号＋文字を併記 */
 html[data-theme="dark"]{
   color-scheme:dark;
-  --color-background-body:#191511; /* oklch(20% 0.01 70) */
-  --color-background-surface:#201C18; /* oklch(23% 0.01 70) */
-  --color-background-muted:#292420; /* oklch(26.5% 0.011 70) */
-  --color-overlay:rgba(0,0,0,.6); --color-overlay-light:rgba(0,0,0,.35);
-  --color-text-primary:#EDEBE8; /* oklch(94% 0.005 70) */
-  --color-text-secondary:#B4B0AC; /* oklch(76% 0.008 70) */
-  --color-text-tertiary:#9C9792; /* oklch(68% 0.01 70)：調整（見本 60%、WCAG のため 66% から引き上げ） */
-  --color-on-accent:#291507; /* oklch(22% 0.04 55) */
-  --color-on-danger:#191511; /* --color-background-body と同じ */
-  --color-on-mark:#EDEBE8; /* --color-text-primary と同じ */
-  --color-border:#37322D; /* oklch(32% 0.011 70) */
-  --color-border-subtle:#292420; /* --color-background-muted と同じ */
-  --color-border-strong:#75716B; /* oklch(55% 0.01 70)：沈み面の上でも 3 以上になるよう見本（52%）より明るく調整 */
-  --color-accent:#E9A679; /* oklch(78% 0.10 55)：主ボタンの面だけ */
-  --color-accent-hover:#DF9767;
-  --color-accent-soft:#412C1E; /* oklch(31.5% 0.04 55)：選択中の面 */
-  --color-accent-ink:#F3C2A3; /* oklch(85% 0.07 55)：選択中の文字・今日の印 */
-  --color-focus:#F3C2A3; /* --color-accent-ink と同じ */
-  --color-mark:#412C1E; /* --color-accent-soft と同じ */
-  --color-danger:#F47B74; /* oklch(72% 0.15 25)。超過・同期と通知の失敗など（方針は冒頭） */
-  --color-warning:#B4B0AC; --color-info:#B4B0AC; --color-routine:#B4B0AC; /* --color-text-secondary と同じ */
-  --color-status-overdue-text:#FF958D; /* oklch(78% 0.13 25) */
-  --color-status-overdue-bg:#381E1C; /* oklch(27% 0.04 25) */
-  --color-status-today-text:#F3C2A3; --color-status-today-bg:#412C1E; /* 今日の印（--color-accent-ink・--color-accent-soft と同じ） */
-  --color-status-soon-text:#EDEBE8; --color-status-soon-bg:#292420; /* 3日以内（--color-text-primary・--color-background-muted と同じ） */
-  --color-status-later-text:#B4B0AC; --color-status-later-bg:#292420; /* それより先（--color-text-secondary・--color-background-muted と同じ） */
-  --color-heat-0:#292420; --color-heat-1:#183A00; --color-heat-2:#306600; --color-heat-3:#4D9900; --color-heat-4:#80D43A; --color-heat-edge:rgba(255,255,255,.06);
-  --color-band-bg:#F4F5F7; --color-band-text:#1B2025; --color-band-border:#D5D8DB; --color-band-sub:#53595F; --color-band-mark:#8A5435; /* 白系の帯。文字は墨の本文色、印は茶色 */
-  --color-band-focus:#8A5435; /* 帯の中のフォーカス枠（白系の帯の上で 3 以上） */
-  --color-band-danger:#A21A1B; /* 帯の中の赤 */
-  --shadow-rec:0 3px 8px rgba(0,0,0,.42), 0 12px 26px -8px rgba(0,0,0,.62);
-  /* メモ用紙：墨は「夜のメモ」（飾りはそのまま、色だけ暗く淡く） */
-  --color-paper:#201C18; /* 設定の紙＝基準面 */
-  --color-tape:rgba(253,168,86,.16);
-  --color-tape-alt:rgba(236,222,190,.09);
-  --color-stripe:rgba(253,168,86,.08); --color-stripe-2:rgba(236,222,190,.05);
-  --color-hole:#191511; /* 地（背景）と同じ */
+  --color-background-body:#101219; /* 墨紺青の地 */
+  --color-background-surface:#1B1E2A; /* 墨紺青の券 */
+  --color-background-muted:#242838; /* 無彩色半券・沈み面 */
+  --color-overlay:rgba(6,8,14,.64); --color-overlay-light:rgba(6,8,14,.40);
+  --color-text-primary:#F1F3F9;
+  --color-text-secondary:#C0C6D6;
+  --color-text-tertiary:#A4ADC2;
+  --color-on-accent:#0D1120;
+  --color-on-danger:#101219;
+  --color-on-mark:#F1F3F9; /* --color-text-primary と同じ */
+  --color-border:#30364A;
+  --color-border-subtle:#242838;
+  --color-border-strong:#737D96;
+  --color-accent:#6F85EE; /* 強調・紺青 */
+  --color-accent-hover:#8498F4;
+  --color-accent-soft:#242C52; /* 選択中の面 */
+  --color-accent-ink:#B4C4FF; /* 選択中の文字・今日の印 */
+  --color-focus:#B4C4FF; /* --color-accent-ink と同じ */
+  --color-mark:#242C52; /* --color-accent-soft と同じ */
+  --color-danger:#FF8C8E; /* 超過・同期と通知の失敗など */
+  --color-warning:#C0C6D6; --color-info:#C0C6D6; --color-routine:#C0C6D6;
+  --color-status-overdue-text:#FFA0A2;
+  --color-status-overdue-bg:#3A191E;
+  --color-status-today-text:#FFBC85; --color-status-today-bg:#3A2513;
+  --color-status-soon-text:#F1F3F9; --color-status-soon-bg:#242838;
+  --color-status-later-text:#C0C6D6; --color-status-later-bg:#242838;
+  --color-heat-0:#212636; --color-heat-1:#243166; --color-heat-2:#374C9C; --color-heat-3:#536BD0; --color-heat-4:#8196F7; --color-heat-edge:rgba(255,255,255,.06);
+  --color-band-bg:#F2F4F9; --color-band-text:#141824; --color-band-border:#C5CDD9; --color-band-sub:#444C5E; --color-band-mark:#3649B8;
+  --color-band-focus:#253698;
+  --color-band-danger:#B51A20;
+  --shadow-rec:0 3px 8px rgba(0,0,0,.44), 0 12px 26px -8px rgba(0,0,0,.64);
+  /* メモ用紙・設定の紙（墨紺青） */
+  --color-paper:#1B1E2A;
+  --color-tape:rgba(111,133,238,.20);
+  --color-tape-alt:rgba(180,196,255,.10);
+  --color-stripe:rgba(111,133,238,.10); --color-stripe-2:rgba(180,196,255,.05);
+  --color-hole:#101219; /* 地（背景）と同じ */
   --color-hole-edge:rgba(255,255,255,.06);
-  --color-deco:#5A4A3A; --color-deco-2:#4A3D31;
-  --color-seal-bg:#3A2220; --color-seal-text:#E88A80;
-  --color-strip-date-bg:#221C16; /* ダイアログ最前面 #2B251F より一段暗く */
-  --color-strip-field-bg:#201E1A; /* 2本の帯のトーンをそろえつつ点線比 3.5 以上を維持 */
-  --color-rule-dotted:#6F757B; /* 用紙・ダイアログ・2つの帯の上で 3 以上 */
-  --shadow-paper:0 6px 16px rgba(0,0,0,.50), 0 24px 52px -12px rgba(0,0,0,.80);
-  --shadow-popover:0 0 0 1px rgba(255,255,255,.06), 0 10px 24px -6px rgba(0,0,0,.55);
-  /* 予定カード（付箋）：墨では地 #191511 より明度の高い #25201B */
-  --color-sticky:#25201B;
-  --color-sticky-done:#1D1915;
-  --color-stub:#292420; --color-perf:#6F757B; --color-edge:#37322D; --color-stag-line:#6B3A3A;
-  --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨では、地の色のまま繊維がかすかに見える程度に暗く薄くしたもの */
-  --sticky-tint:14%; /* 36色すべてのカード上で WCAG AA（最低 5.49:1）を保つ混色率 */
-  --stub-tint:30%;--stub-unit-text:var(--color-text-primary); /* 半券の地（墨では暗い面に混ぜるので、少し強く） */
+  --color-deco:#5A6480; --color-deco-2:#464F68;
+  --color-seal-bg:#242C52; --color-seal-text:#B4C4FF;
+  --color-strip-date-bg:#191C28;
+  --color-strip-field-bg:#1D2130;
+  --color-rule-dotted:#6F7990;
+  --shadow-paper:0 6px 16px rgba(0,0,0,.52), 0 24px 52px -12px rgba(0,0,0,.82);
+  --shadow-popover:0 0 0 1px rgba(255,255,255,.06), 0 10px 24px -6px rgba(0,0,0,.58);
+  /* 予定カード（半券）：墨紺青の面 #1B1E2A。超過・今日以外の半券は無彩色 #242838 */
+  --color-sticky:#1B1E2A;
+  --color-sticky-done:#161923;
+  --color-stub:#242838; --color-perf:#66708A; --color-edge:#30364A; --color-stag-line:#7A363E;
+  --img-washi:url("../assets/texture/washi-dark.webp"); /* 墨紺青の地に和紙繊維がかすかに見えるタイル */
+  --sticky-tint:0%; /* 墨紺青の券は純粋な面を保つ */
+  --stub-tint:0%; --stub-unit-text:var(--color-text-secondary);
   --tt-tint:14%; /* 時間割の授業色の混ぜ率 */
-  --shadow-sticky:0 2px 5px rgba(0,0,0,.42), 0 6px 14px -4px rgba(0,0,0,.55);
-  --shadow-sticky-hover:0 3px 8px rgba(0,0,0,.50), 0 9px 18px -4px rgba(0,0,0,.64);
-  --shadow-sheet:0 0 0 1px rgba(255,255,255,.05), 0 7px 14px -9px rgba(0,0,0,.7);
-  /* v6 立体感トークン（墨：単調明度階段 L-1 #13100D -> L4 #2E2822） */
-  --color-header-bg:#211D18;
-  --shadow-header:0 1px 2px rgba(0,0,0,.45), 0 6px 16px -4px rgba(0,0,0,.55);
-  --color-gear-bg:#2E2822;
+  --shadow-sticky:0 2px 5px rgba(0,0,0,.40), 0 6px 14px -4px rgba(0,0,0,.52);
+  --shadow-sticky-hover:0 3px 8px rgba(0,0,0,.48), 0 10px 20px -4px rgba(0,0,0,.62);
+  --shadow-sheet:0 0 0 1px rgba(255,255,255,.05), 0 7px 14px -9px rgba(0,0,0,.72);
+  /* 立体感トークン（墨紺青） */
+  --color-header-bg:#161924;
+  --shadow-header:0 1px 2px rgba(0,0,0,.46), 0 6px 16px -4px rgba(0,0,0,.56);
+  --color-gear-bg:#242838;
   --shadow-gear:0 2px 6px rgba(0,0,0,.45);
-  --shadow-gear-hover:0 4px 10px rgba(0,0,0,.55);
-  --color-streak-bg:#1D1915;
-  --color-gauge-track:#13100D;
-  --color-gauge-fill:#D8D2C9;
+  --shadow-gear-hover:0 4px 10px rgba(0,0,0,.56);
+  --color-streak-bg:#171A26;
+  --color-gauge-track:#0E1018;
+  --color-gauge-fill:#8A9DF5;
   --shadow-inset-gauge:inset 0 1.5px 3px rgba(0,0,0,.55);
-  --color-quick-bg:#211D18;
+  --color-quick-bg:#1B1E2A;
   --shadow-quick:0 2px 5px rgba(0,0,0,.35);
-  --color-quick-btn-bg:#2C2620;
-  --color-quick-btn-hover:#352E27;
-  --color-sum-bg:#211D18;
+  --color-quick-btn-bg:#242838;
+  --color-quick-btn-hover:#2E3449;
+  --color-sum-bg:#1B1E2A;
   --shadow-sum:0 1px 3px rgba(0,0,0,.40), 0 4px 10px -4px rgba(0,0,0,.48);
   --color-chip-sel-bg:transparent;
-  --color-chip-tool-bg:#25201B;
+  --color-chip-tool-bg:#1F2332;
   --shadow-chip:0 1px 3px rgba(0,0,0,.38);
-  --color-card-bg:#25201B;
-  --color-done-btn-hover:rgba(255,255,255,.08);
+  --color-card-bg:#1B1E2A;
+  --color-done-btn-hover:rgba(111,133,238,.12);
   --color-more-hover:rgba(255,255,255,.08);
-  --color-hero-bg:#2A241E;
-  --color-rec-do-bg:#362F28;
-  --color-rec-do-hover:#403830;
-  --color-rec-do-text:#EDEBE8;
-  --color-rec-do-border:#75716B;
-  --shadow-fab:0 3px 8px rgba(0,0,0,.45), 0 10px 22px -6px rgba(0,0,0,.68);
-  --shadow-fab-hover:0 5px 12px rgba(0,0,0,.54), 0 14px 28px -6px rgba(0,0,0,.78);
-  --color-dock-bg:#2B251F;
+  --color-hero-bg:#1F2333;
+  --color-rec-do-bg:#6F85EE;
+  --color-rec-do-hover:#8498F4;
+  --color-rec-do-text:#0D1120;
+  --color-rec-do-border:#8A9DF5;
+  --shadow-fab:0 3px 8px rgba(0,0,0,.45), 0 10px 22px -6px rgba(16,18,25,.72);
+  --shadow-fab-hover:0 5px 12px rgba(0,0,0,.54), 0 14px 28px -6px rgba(16,18,25,.80);
+  --color-dock-bg:#1F2332;
   --shadow-dock:0 4px 12px rgba(0,0,0,.45), 0 12px 26px -6px rgba(0,0,0,.72);
-  --color-dialog-bg:#2B251F;
-  /* 案3 リキッドガラス トークン（墨） */
-  --bg-ambient:radial-gradient(620px 380px at 14% 10%,rgba(233,166,121,.22),transparent 62%), radial-gradient(560px 380px at 88% 20%,rgba(92,148,198,.19),transparent 62%), radial-gradient(620px 420px at 76% 74%,rgba(164,118,200,.15),transparent 62%), radial-gradient(500px 360px at 18% 82%,rgba(62,168,138,.15),transparent 60%);
-  --color-glass-header:rgba(40,34,28,.48);
-  --color-glass-dock:rgba(44,38,32,.64);
-  --color-glass-gear:rgba(58,50,42,.48);
-  --color-glass-tab-active:rgba(243,194,163,.16);
+  --color-dialog-bg:#1F2332;
+  /* リキッドガラス トークン（墨紺青） */
+  --bg-ambient:radial-gradient(620px 380px at 14% 10%,rgba(111,133,238,.20),transparent 62%), radial-gradient(560px 380px at 88% 20%,rgba(74,106,214,.18),transparent 62%), radial-gradient(620px 420px at 76% 74%,rgba(128,108,206,.14),transparent 62%), radial-gradient(500px 360px at 18% 82%,rgba(62,118,188,.14),transparent 60%);
+  --color-glass-header:rgba(22,25,36,.64);
+  --color-glass-dock:rgba(28,32,46,.74);
+  --color-glass-gear:rgba(36,40,56,.62);
+  --color-glass-tab-active:rgba(111,133,238,.22);
   --color-glass-streak:rgba(255,255,255,.07);
-  --color-glass-chip-tool:rgba(58,50,42,.50);
-  --color-glass-popover:rgba(46,40,34,.84);
-  --color-glass-dialog:rgba(43,37,31,.82);
-  --color-glass-dialog-acts:rgba(43,37,31,.92);
-  --glass-sheen:linear-gradient(165deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.01) 48%,rgba(255,255,255,.05) 100%);
-  --shadow-glass-rim:inset 0 1.5px 0 rgba(255,255,255,.26), inset 0 -1px 0 rgba(255,255,255,.07), inset 1px 0 0 rgba(255,255,255,.08);
-  --shadow-glass-rim-soft:inset 0 1px 0 rgba(255,255,255,.14);
+  --color-glass-chip-tool:rgba(36,40,56,.62);
+  --color-glass-popover:rgba(29,33,48,.88);
+  --color-glass-dialog:rgba(27,30,42,.88);
+  --color-glass-dialog-acts:rgba(27,30,42,.94);
+  --glass-sheen:linear-gradient(165deg,rgba(255,255,255,.11) 0%,rgba(255,255,255,.01) 48%,rgba(255,255,255,.05) 100%);
+  --shadow-glass-rim:inset 0 1.5px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(255,255,255,.06), inset 1px 0 0 rgba(255,255,255,.07);
+  --shadow-glass-rim-soft:inset 0 1px 0 rgba(255,255,255,.12);
   --shadow-glass-tab-active:inset 0 1px 0 rgba(255,255,255,.14), 0 2px 8px rgba(0,0,0,.32);
   --shadow-glass:0 3px 10px rgba(0,0,0,.38), 0 14px 32px -8px rgba(0,0,0,.62);
   --shadow-glass-sm:0 2px 6px rgba(0,0,0,.32), 0 8px 18px -6px rgba(0,0,0,.50);
-  --color-glass-panel:rgba(46,40,34,.60);
-  --color-glass-inner:rgba(34,29,25,.52);
-  --color-glass-band:rgba(243,194,163,.16);
-  --color-cal-load1:rgba(255,255,255,.06);
-  --color-cal-load2:rgba(255,255,255,.12);
-  --color-cal-load3:rgba(255,255,255,.18);
+  --color-glass-panel:rgba(29,33,48,.72);
+  --color-glass-inner:rgba(22,25,36,.64);
+  --color-glass-band:rgba(111,133,238,.20);
+  --color-cal-load1:rgba(180,196,255,.07);
+  --color-cal-load2:rgba(180,196,255,.14);
+  --color-cal-load3:rgba(180,196,255,.22);
 }
 
 
@@ -409,9 +409,9 @@ html[data-theme="dark"] .chip[aria-pressed="true"]{background:transparent;border
   transition:box-shadow 180ms var(--motion-ease-out)
 }
 .card .body{padding:8px 0 8px 10px;min-width:0;grid-column:3;grid-row:1}
-html[data-theme="dark"] .card{background:color-mix(in srgb,var(--card-col,var(--color-card-bg)) var(--sticky-tint),var(--color-card-bg));box-shadow:var(--shadow-sticky)}
+html[data-theme="dark"] .card{background:var(--color-card-bg);box-shadow:var(--shadow-sticky)}
 html[data-theme="dark"] .card.over{background:var(--color-card-bg)}
-/* 完了：色あせた付箋。地は不透明（透明にすると固定の背景の装飾が透けて、カードの上に出て見える） */
+/* 完了：色あせた券。地は不透明（透明にすると固定の背景の装飾が透けて、カードの上に出て見える） */
 .card.done{border:1px dashed var(--color-border);background:var(--color-sticky-done);box-shadow:none;min-height:44px}
 html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shadow:none}
 .left{
@@ -419,18 +419,20 @@ html[data-theme="dark"] .card.done{background:var(--color-sticky-done);box-shado
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   text-align:center;padding:10px var(--spacing-1);
   grid-column:1;grid-row:1;border-radius:var(--radius-glass-item) 0 0 var(--radius-glass-item);
-  /* 1行目は color-mix に対応しない古いブラウザ用の代わりの地 */
-  background:var(--color-background-muted);
-  background:color-mix(in srgb,var(--card-col,var(--color-background-muted)) var(--stub-tint),var(--color-card-bg))
+  /* 半券に色を付けるのは超過（赤）と今日（橙）だけ。それ以外は無彩色 */
+  background:var(--color-background-muted)
 }
 .perforation{grid-column:2;grid-row:1;background:radial-gradient(circle,var(--color-perf,var(--color-border-strong)) 1px,transparent 1.2px) center top/4px 6px repeat-y}
-/* 今日も地はカテゴリの色のまま（利用者の指定）。今日は文字を太くして示す。超過だけは赤い地（1色1役割） */
-.card.today .left .n,.card.today .left .u{color:var(--color-text-primary);font-weight:var(--font-weight-bold)}
+/* 今日（橙）と超過（赤）だけ半券を着色する */
+.card.today .left{background:var(--color-status-today-bg)}
+.card.today .left .n,.card.today .left .u{color:var(--color-status-today-text);font-weight:var(--font-weight-bold)}
 /* 「あと」は数字の上に付く前置き。上の余白を消し、数字に寄せる */
 .left .u.stub-pre{margin-top:0;margin-bottom:2px}
 .card.over .left{background:var(--color-status-overdue-bg)}
 .card.over .left .n,.card.over .left .u{color:var(--color-status-overdue-text)}
 .card.stale .left{background-image:repeating-linear-gradient(135deg,transparent 0 5px,var(--color-stag-line) 5px 6px)}
+.card.same-day .left .n{font-size:var(--font-size-xl);line-height:1.1}
+.card.same-day .left .u{font-size:var(--font-size-xs)}
 .card.done .left,.card.done .perforation{display:none}.card.done .body{grid-column:1/5;padding:0 6px}
 .card.over .meta-when .num{color:var(--color-status-overdue-text)}
 .left .n{font-family:var(--font-family-num);font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);line-height:1;display:block}
@@ -654,6 +656,44 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .move-row input{font:inherit;color:inherit;background:var(--color-background-surface);border:1px solid var(--color-border);border-radius:var(--radius-element);padding:var(--spacing-1) var(--spacing-2)}
 @media (max-width:420px){ .wday:not(.wday-empty){grid-template-columns:78px 1fr;gap:var(--spacing-2)} .wday:not(.wday-empty) .wday-head{display:flex;flex-wrap:wrap;gap:0 3px} .wcat{display:none} }
 
+/* ---- 今週の時間軸グリッド（PC 7日／スマホ 3日スライダー＋上部固定の終日帯） ---- */
+.wk-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--spacing-2);margin-top:var(--spacing-3)}
+.wk-seg{display:inline-flex;gap:var(--spacing-1)}
+.wk-mode-btn{min-height:var(--target-min);padding:0 var(--spacing-4)}
+.wk-slice{display:inline-flex;align-items:center;gap:var(--spacing-2)}
+.wk-slice .nav{min-width:var(--target-min);min-height:var(--target-min);border-radius:var(--radius-full)}
+.wk-slice .nav:disabled{opacity:.35;cursor:default}
+.wk-range{font-size:var(--font-size-m);color:var(--color-text-secondary)}
+.wgrid-shell{margin-top:var(--spacing-3);border:1px solid var(--color-border);border-radius:var(--radius-glass-card);background:var(--color-background-surface);box-shadow:var(--shadow-sticky);overflow:hidden}
+.wgrid-scroll{max-height:66vh;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
+.wgrid-head{position:sticky;top:0;z-index:12;background:var(--color-background-surface);border-bottom:1px solid var(--color-border);min-width:740px}
+.wgrid-head.is-3day{min-width:0}
+.wgrid-row{display:grid;grid-template-columns:52px repeat(7,minmax(98px,1fr))}
+.wgrid-row.is-3day{grid-template-columns:46px repeat(3,minmax(0,1fr))}
+.wgrid-corner{position:sticky;left:0;z-index:14;display:flex;align-items:center;justify-content:center;padding:var(--spacing-1);font-size:var(--font-size-xs);color:var(--color-text-tertiary);background:var(--color-background-surface);border-right:1px solid var(--color-border)}
+.wgrid-day-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--target-min);padding:6px var(--spacing-1);border:0;border-right:1px solid var(--color-border-subtle);background:transparent;color:var(--color-text-primary);cursor:pointer}
+.wgrid-day-btn:last-child{border-right:0}
+.wgrid-day-btn.is-today{background:var(--color-accent-soft);color:var(--color-accent-ink)}
+.wgrid-dow{font-size:var(--font-size-xs);color:var(--color-text-secondary)}
+.wgrid-day-btn.is-today .wgrid-dow{color:var(--color-accent-ink);font-weight:var(--font-weight-bold)}
+.wgrid-date{font-size:var(--font-size-l)}
+.wgrid-allday-row{border-top:1px dashed var(--color-border);background:var(--color-background-muted)}
+.wgrid-allday-row .wgrid-corner{background:var(--color-background-muted)}
+.wgrid-allday-cell{display:flex;flex-direction:column;gap:2px;padding:var(--spacing-1);border-right:1px solid var(--color-border-subtle);min-width:0}
+.wgrid-allday-cell:last-child{border-right:0}
+.wgrid-band{font-size:var(--font-size-xs);padding:3px 6px}
+@media (pointer:coarse){ .wgrid-band{min-height:var(--target-min);display:flex;align-items:center} }
+.wgrid-body{--hh:48px;display:grid;grid-template-columns:52px repeat(7,minmax(98px,1fr));min-width:740px;height:calc(24 * var(--hh))}
+.wgrid-body.is-3day{grid-template-columns:46px repeat(3,minmax(0,1fr));min-width:0}
+.wgrid-hours{position:sticky;left:0;z-index:6;background:var(--color-background-surface);border-right:1px solid var(--color-border)}
+.wgrid-hour{position:absolute;left:0;right:0;height:var(--hh);padding:2px var(--spacing-1) 0;font-family:var(--font-family-num);font-size:var(--font-size-xs);color:var(--color-text-tertiary);text-align:right;border-top:1px dashed var(--color-border-subtle)}
+.wgrid-hour:first-child{border-top:0}
+.wgrid-col{position:relative;height:100%;border-right:1px solid var(--color-border-subtle);background-image:repeating-linear-gradient(to bottom,var(--color-border-subtle) 0 1px,transparent 1px var(--hh));background-size:100% var(--hh)}
+.wgrid-col:last-child{border-right:0}
+.wgrid-col.is-today{background-color:color-mix(in srgb,var(--color-accent-soft) 32%,var(--color-background-surface))}
+.wgrid-ev{font-size:var(--font-size-xs);padding:2px 5px}
+.wgrid-ev .num{font-size:var(--font-size-xs)}
+
 /* ---- 日表示（時間軸） ---- */
 .dv-head{display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-2);margin:var(--spacing-4) 0 10px}
 .dv-head h2{margin:0;font-size:var(--font-size-xl);font-weight:var(--font-weight-regular)}
@@ -671,7 +711,8 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
   position:absolute;box-sizing:border-box;border-radius:var(--radius-element);padding:1px 6px;font-size:var(--font-size-s);line-height:1.35;overflow:hidden;cursor:pointer;
   background:var(--color-background-body);border:1px solid var(--color-text-tertiary);color:var(--color-text-primary)
 }
-.dv-ev.over,.dv-ev.today{border-color:var(--color-status-overdue-text);background:var(--color-status-overdue-bg)}
+.dv-ev.over{border-color:var(--color-status-overdue-text);background:var(--color-status-overdue-bg)}
+.dv-ev.today{border-color:var(--color-status-today-text);background:var(--color-status-today-bg)}
 .dv-ev.soon{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .dv-ev.near{border-color:var(--color-status-soon-text);background:var(--color-status-soon-bg)}
 .dv-ev.routine{border-color:var(--color-routine);background:color-mix(in srgb,var(--color-routine) 12%,var(--color-background-surface))}
@@ -736,7 +777,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 .field{display:block;margin:0 0 var(--spacing-3)}
 .field span{display:block;font-size:var(--font-size-s);letter-spacing:.08em;color:var(--color-text-secondary);margin-bottom:var(--spacing-1)}
 input[type=text],input[type=date],input[type=time],input[type=password],select,textarea{
-  width:100%;background:var(--color-background-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-element);padding:9px 10px
+  width:100%;min-width:0;max-width:100%;background:var(--color-background-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-element);padding:9px 10px
 }
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--color-focus)}
 /* スマホの誤操作対策（2/2）。指で操作する端末だけに効かせる（ほかの箇所と同じ (pointer:coarse)）。
@@ -754,7 +795,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--color-fo
 }
 textarea{resize:vertical;min-height:64px}
 #searchBox{margin-top:0}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:var(--spacing-2)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--spacing-2)}
+.two>*{min-width:0}
 .endTimeCell{width:calc(50% - var(--spacing-2)/2)}
 .tag-line{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .cat-list{margin-bottom:var(--spacing-3)}
@@ -1318,9 +1360,9 @@ html.techo .card.done::after{content:"済";position:absolute;right:12px;top:10px
 @media (min-width:960px){
   .wrap{max-width:1040px}
   /* 今週・日表示・設定は縦に読む画面なので、これまでの幅のまま */
-  body[data-view="week"] #main,body[data-view="day"] #main,body[data-view="set"] #main{max-width:720px}
+  body[data-view="week"]:not(.week-is-grid) #main,body[data-view="day"] #main,body[data-view="set"] #main{max-width:720px}
   /* 幅を絞った画面は、中央ではなく、上の見出し・タブと同じ左端にそろえる（.wrap の左端 = (100% - 1040px) / 2） */
-  body[data-view="week"] #main,body[data-view="day"] #main,body[data-view="set"] #main,
+  body[data-view="week"]:not(.week-is-grid) #main,body[data-view="day"] #main,body[data-view="set"] #main,
   body[data-cols="1"][data-view="list"] #main,body[data-cols="1"][data-view="over"] #main,
   body[data-cols="1"][data-view="rep"] #main,body[data-cols="1"][data-view="done"] #main{
     margin-left:max(0px,calc((100% - 1040px) / 2));margin-right:0}

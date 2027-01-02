@@ -189,8 +189,21 @@ main.addEventListener("focusout",function(){
 });
 
 /* ========== 起動 ========== */
-document.querySelectorAll(".tab").forEach(function(t){
+var _tabs=Array.prototype.slice.call(document.querySelectorAll(".tab"));
+_tabs.forEach(function(t, idx){
   t.onclick=function(){ view=t.dataset.view; window.scrollTo(0,0); render(); };
+  t.addEventListener("keydown", function(e){
+    var next=-1;
+    if(e.key==="ArrowRight") next=(idx+1)%_tabs.length;
+    else if(e.key==="ArrowLeft") next=(idx-1+_tabs.length)%_tabs.length;
+    else if(e.key==="Home") next=0;
+    else if(e.key==="End") next=_tabs.length-1;
+    if(next<0) return;
+    e.preventDefault();
+    var target=_tabs[next];
+    view=target.dataset.view; window.scrollTo(0,0); render();
+    target.focus();
+  });
 });
 document.getElementById("gearBtn").onclick=function(){ view=(view==="set")?"list":"set"; window.scrollTo(0,0); render(); };
 document.getElementById("themeBtn").onclick=function(){

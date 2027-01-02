@@ -171,10 +171,14 @@ function render(){
   // 日表示は今週タブ、超過・定期予定は一覧タブの一部として扱う（設定はメニュー（☰）なので、どのタブも選ばない）
   var tabView=(view==="day")?"week":(view==="over"||view==="rep")?"list":view;
   var tabsChanged=(tabView!==_lastTabView);
-  document.querySelectorAll(".tab").forEach(function(t){
-    t.setAttribute("aria-selected", t.dataset.view===tabView?"true":"false");
+  var tabs=Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  var hasSelectedTab=tabs.some(function(t){ return t.dataset.view===tabView; });
+  tabs.forEach(function(t, idx){
+    var sel=(t.dataset.view===tabView);
+    t.setAttribute("aria-selected", sel?"true":"false");
+    t.setAttribute("tabindex", sel || (!hasSelectedTab && idx===0) ? "0" : "-1");
     // 1行で横に流すタブなので、切り替えた時だけ選んだタブが見える位置へ寄せる
-    if(t.dataset.view===tabView && tabView!==_lastTabView && t.parentNode.scrollWidth>t.parentNode.clientWidth){
+    if(sel && tabView!==_lastTabView && t.parentNode.scrollWidth>t.parentNode.clientWidth){
       var bar=t.parentNode, l=t.offsetLeft-bar.offsetLeft, r=l+t.offsetWidth;
       if(l<bar.scrollLeft || r>bar.scrollLeft+bar.clientWidth-24) bar.scrollLeft=Math.max(0,l-bar.clientWidth/2+t.offsetWidth/2);
     }
@@ -566,10 +570,13 @@ function cardOf(it, opts){
     r.u==="時間後"&&r.n===0?{pre:"",n:"まもなく",u:it.start?"開始":"締切"}:
     {pre:"あと",n:r.n,u:r.u==="時間後"?"時間":r.u==="日後開始"?"日で開始":"日"};
   var dispClass=disp.n===r.n?numClass:tileNumClass({n:disp.n});
-  var stub=(disp.pre?'<span class="u stub-pre">'+disp.pre+'</span>':'')+
-    '<b class="n num'+(dispClass?" "+dispClass:"")+'">'+escHtml(String(disp.n))+'</b><span class="u">'+escHtml(disp.u)+'</span>';
+  var sameDay=!it.done && !!opts.sameDay;
+  var stub=sameDay
+    ? '<b class="n word">〃</b><span class="u">同じ日</span>'
+    : (disp.pre?'<span class="u stub-pre">'+disp.pre+'</span>':'')+
+      '<b class="n num'+(dispClass?" "+dispClass:"")+'">'+escHtml(String(disp.n))+'</b><span class="u">'+escHtml(disp.u)+'</span>';
   var accessible=dateLabel+"、"+statusLabel+"、"+it.title;
-  var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+'" data-id="'+escHtml(it.id)+'" aria-label="'+escHtml(accessible)+'">'+
+  var el=h('<article class="card '+st+(isRepeating(it)&&!it.done?" routine":"")+(isStale(it)&&!it.done?" stale":"")+(sameDay?" same-day":"")+'" data-id="'+escHtml(it.id)+'" aria-label="'+escHtml(accessible)+'">'+
     '<div class="left" aria-hidden="true">'+stub+'</div><div class="perforation" aria-hidden="true"></div>'+
     '<div class="body">'+
       '<h3 class="title">'+(it.done||isCopy?escHtml(it.title):'<button type="button" class="title-open" aria-label="'+escHtml("編集: "+it.title)+'">'+escHtml(it.title)+'</button>')+'</h3>'+
