@@ -15,7 +15,7 @@
                                  └─ /ics/<トークン>.ics ──→ カレンダーの購読（メモなし）
 ```
 
-> **旧環境について**：GitHub Pages ＋ 非公開リポジトリ `deadline-data` ＋ GitHub Actions による運用は終了しました。アプリ側の GitHub 同期および Discord への直接送信コードは v4.0 で削除済みです（経緯は `docs/cloudflare-migration.md` を参照）。
+> **旧環境について**：GitHub Pages ＋ 非公開リポジトリ `deadline-data` ＋ GitHub Actions による運用は終了しました。アプリ側の GitHub 同期および Discord への直接送信コードは v4.0 で削除済みです。
 
 ---
 
@@ -447,7 +447,7 @@ deadline-tracker（Public）
 ├── web/                                  Worker 配信用ビルド成果物（Git 管理外）
 ├── wrangler.jsonc                        Worker・D1・Cron・静的配信設定
 ├── test/                                 単体テスト（unit・node --test / node:sqlite 使用）と、画面を動かすテスト（e2e・Playwright）
-├── docs/                                 計画表・設計記録・移行の経緯・スクリーンショット（[`WEBCLASS-IMPORT.md`](docs/WEBCLASS-IMPORT.md) 含む）
+├── docs/                                 運用・機能ドキュメント（[`WEBCLASS-IMPORT.md`](docs/WEBCLASS-IMPORT.md)・[`DISCORD-IMPORT.md`](docs/DISCORD-IMPORT.md)・[`ASSETS.md`](docs/ASSETS.md) など）
 ├── .claude/                              Claude Code の自動レビュー（pr-review）の手順と視点
 └── .github/                              CI・Dependabot・マージ通知メール
 ```
